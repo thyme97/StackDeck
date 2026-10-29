@@ -39,12 +39,12 @@
   --border: #e3e8f0;
   --border-soft: #edf0f6;
   --text: #1a2233;
-  --text-2: #5b6577;
-  --text-3: #9aa3b5;
+  --text-2: #525d70;
+  --text-3: #76808f;
   --accent: #3568e4;
   --accent-2: #0ea5c9;
-  --ok: #10b981;
-  --warn: #d97706;
+  --ok: #059669;
+  --warn: #b45309;
   --err: #dc2626;
   --shadow: 0 8px 24px rgba(23, 32, 58, 0.08);
   --shadow-sm: 0 2px 8px rgba(23, 32, 58, 0.06);

@@ -34,7 +34,19 @@ const BRAND: Record<string, { bg: string; fg?: string; label: string }> = {
   composer: { bg: '#885630', label: 'Cp' }
 }
 
-const brand = computed(() => BRAND[props.id] ?? { bg: '#5d6880', label: props.id.slice(0, 2) })
+// 未知服务回退：id 哈希出稳定色相（同 id 恒同色、可区分、两主题可读），标签取词首字母两枚
+function fallbackFor(id: string) {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
+  const hue = h % 360
+  const chunks = id.split(/[^a-z0-9]+/i).filter(Boolean)
+  const label = chunks.length >= 2
+    ? (chunks[0][0] + chunks[1][0]).toUpperCase()
+    : (chunks[0]?.slice(0, 2) ?? id.slice(0, 2)).toUpperCase()
+  return { bg: `hsl(${hue} 42% 42%)`, label }
+}
+
+const brand = computed(() => BRAND[props.id] ?? fallbackFor(props.id))
 const fontSize = computed(() => Math.max(8, Math.round(props.size * 0.4)))
 </script>
 
