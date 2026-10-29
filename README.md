@@ -144,15 +144,16 @@ src/
 └── components/  # Modal / FileViewer / CommandPalette
 ```
 
-## Roadmap（对标 FlyEnv 的后续方向）
-- [x] ~~本地站点管理：域名绑定 + 自动生成 Nginx vhost~~（v0.2.0）
-- [x] ~~HTTPS 证书：mkcert 一键签发~~（v0.2.0）
-- [x] ~~计划任务 crontab 编辑器~~（v0.2.0）
-- [x] ~~多版本共存与切换~~（v0.2.1：版本列表 / 指定版本安装 / brew link 切换默认）
-- [x] ~~内置 MCP Server~~（v0.2.1：`stackdeck --mcp`，8 个工具，设置页一键复制配置）
-- [x] ~~项目扫描：识别本地项目一键启动 dev server~~（v0.2.2：两层扫描 + 进程组管理 + 日志）
-- [x] ~~环境变量管理~~（v0.2.4：只读 shell 环境浏览 + PATH 可视化 + 应用级覆盖注入 dev server；有意不写 shell profile 以避免破坏用户配置）
-- [ ] Windows / Linux 支持
+## Roadmap
+
+详细的中长期开发规划见 [ROADMAP.md](ROADMAP.md)。
+
+已完成：本地站点管理 / mkcert SSL / crontab / 多版本切换 / MCP Server（21 工具）/ 项目 dev server / 环境变量 / 工具箱 21 项 / 启动组 / 服务可见性 / 资源占用与趋势线 / 桌面级操作。
+
+- [ ] **v0.8**：诊断体检中心（一键健康检查 + 修复）、配置变更快照与回滚、系统通知与错误落盘
+- [ ] **v0.9**：GitHub Actions CI、自动更新（updater）、站点深化、PHP 扩展管理、项目框架识别
+- [ ] **v1.0**：签名公证、首次启动向导、文档站、前端测试
+- [ ] **v1.1+**：跨平台（ServiceProvider 抽象：brew → scoop/winget/apt）、插件机制
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
