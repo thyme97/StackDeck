@@ -778,6 +778,17 @@ export async function mockInvoke<T>(
       phpExtManaged = phpExtManaged.filter((n) => n !== name)
       return [true, `${name} 已停用，CLI 立即生效；Web（php-fpm）需重启 PHP 后生效`] as unknown as T
     }
+    case 'svc_port_edit_info':
+      return {
+        supported: true,
+        config_file: '/opt/homebrew/etc/redis.conf',
+        line_no: 8,
+        current: 6379,
+        active: true,
+        note: '保存时将替换该行并自动备份原文件'
+      } as T
+    case 'svc_port_edit_save':
+      return { ok: true, config_file: '/opt/homebrew/etc/redis.conf', backup_file: '/opt/homebrew/etc/redis.conf.stackdeck-bak', note: `已替换端口行（${args.newPort}），重启服务后生效` } as T
     case 'db_list':
       return structuredClone(mockDbs) as T
     case 'db_create': {

@@ -6,8 +6,9 @@ import { invoke, listen } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
+import { confirmDialog } from '../composables/confirm'
 import { t } from '../i18n'
-import type { InstallProgress, ProbeResult, ResourceUsage, ServiceInfo, VersionInfo } from '../types'
+import type { InstallProgress, PortEditInfo, ProbeResult, ResourceUsage, ServiceInfo, VersionInfo } from '../types'
 import Modal from '../components/Modal.vue'
 import FileViewer from '../components/FileViewer.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
@@ -63,6 +64,34 @@ function togglePick(id: string) {
   const next = new Set(selectedIds.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
+  selectedIds.value = next
+  lastPickedId = id
+}
+
+// Shift 范围选择：从上次点击项到当前项（按当前过滤后的展示顺序）
+let lastPickedId = ''
+const flatVisibleIds = computed(() => filteredGroups.value.flatMap((g) => g.services.map((s) => s.id)))
+function pickClick(s: ServiceInfo, e: MouseEvent) {
+  if (e.shiftKey && lastPickedId && lastPickedId !== s.id) {
+    const ids = flatVisibleIds.value
+    const a = ids.indexOf(lastPickedId)
+    const b = ids.indexOf(s.id)
+    if (a >= 0 && b >= 0) {
+      const next = new Set(selectedIds.value)
+      const [lo, hi] = a < b ? [a, b] : [b, a]
+      for (let i = lo; i <= hi; i++) next.add(ids[i])
+      selectedIds.value = next
+      lastPickedId = s.id
+      return
+    }
+  }
+  togglePick(s.id)
+}
+function pickAll() {
+  selectedIds.value = new Set(flatVisibleIds.value)
+}
+function pickInvert() {
+  const next = new Set(flatVisibleIds.value.filter((id) => !selectedIds.value.has(id)))
   selectedIds.value = next
 }
 const batchBusy = ref(false)
@@ -159,6 +188,49 @@ const installTarget = ref<ServiceInfo | null>(null)
 const installFormula = ref<string | null>(null)
 const installLogs = ref<string[]>([])
 const installDone = ref<null | boolean>(null)
+
+// ---- 端口可视化修改（redis/mysql/mariadb/postgresql）----
+const PORT_EDIT_IDS = ['redis', 'mysql', 'mariadb', 'postgresql']
+const portEditSupported = computed(() => !!selected.value && PORT_EDIT_IDS.includes(selected.value.id))
+const portEdit = ref<PortEditInfo | null>(null)
+const portEditOpen = ref(false)
+const newPort = ref<number | null>(null)
+const portSaving = ref(false)
+
+async function openPortEdit() {
+  if (!selected.value) return
+  try {
+    portEdit.value = await invoke<PortEditInfo>('svc_port_edit_info', { id: selected.value.id })
+    newPort.value = portEdit.value.current ?? selected.value.ports[0] ?? null
+    portEditOpen.value = true
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function savePortEdit() {
+  if (!selected.value || !newPort.value || newPort.value < 1 || newPort.value > 65535) {
+    toasts.error(t('svc.portRange'))
+    return
+  }
+  portSaving.value = true
+  try {
+    const r = await invoke<{ ok: boolean; note: string }>('svc_port_edit_save', {
+      id: selected.value.id,
+      newPort: newPort.value
+    })
+    portEditOpen.value = false
+    toasts.success(r.note)
+    // 重启生效
+    if (await confirmDialog(t('svc.portRestartConfirm'))) {
+      await services.act(selected.value.id, 'restart')
+    }
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    portSaving.value = false
+  }
+}
 
 const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
 
@@ -436,6 +508,8 @@ onMounted(() => {
         "
       >
         <span class="muted" style="font-size: 12px">{{ selectedIds.size }}</span>
+        <button class="btn sm" :disabled="batchBusy" @click="pickAll">{{ t('svc.selectAll') }}</button>
+        <button class="btn sm" :disabled="batchBusy" @click="pickInvert">{{ t('svc.selectInvert') }}</button>
         <button class="btn sm primary" :disabled="batchBusy" @click="batchAction('start')">
           {{ t('dash.groupStartAll') }}
         </button>
@@ -463,7 +537,7 @@ onMounted(() => {
           :key="s.id"
           class="svc-item"
           :class="{ active: !selectMode && s.id === selectedId }"
-          @click="selectMode ? togglePick(s.id) : (selectedId = s.id)"
+          @click="selectMode ? pickClick(s, $event) : (selectedId = s.id)"
           @contextmenu="svcMenu($event, s)"
         >
           <input
@@ -562,6 +636,13 @@ onMounted(() => {
             </span>
           </template>
           <template v-else>—</template>
+          <button
+            v-if="portEditSupported"
+            class="btn sm"
+            style="margin-left: 6px"
+            :title="t('svc.portEditTitle')"
+            @click="openPortEdit"
+          >✎</button>
         </span></div>
         <div class="kv"><span class="k">{{ t('svc.binaries') }}</span><span class="v mono">
           <template v-if="selected.binaries.length">
@@ -746,6 +827,32 @@ onMounted(() => {
     </div>
     <template #footer>
       <button class="btn" @click="installTarget = null">{{ t('common.close') }}</button>
+    </template>
+  </Modal>
+
+  <!-- 修改服务端口 -->
+  <Modal v-if="portEditOpen && selected" :title="t('svc.portEditTitle')" :subtitle="selected.id" @close="portEditOpen = false">
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <div class="kv" style="display: flex; gap: 10px; font-size: 12.5px">
+        <span class="muted" style="width: 80px; flex: none">{{ t('svc.portCurrent') }}</span>
+        <span class="mono">
+          {{ portEdit?.current ?? '—' }}
+          <span v-if="portEdit && !portEdit.active && portEdit.current" class="tag warn" style="font-size: 10px">{{ t('svc.portCommented') }}</span>
+        </span>
+      </div>
+      <div class="kv" style="display: flex; gap: 10px; font-size: 12.5px">
+        <span class="muted" style="width: 80px; flex: none">{{ t('svc.portFile') }}</span>
+        <span class="mono" style="word-break: break-all">{{ portEdit?.configFile || '—' }}</span>
+      </div>
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 80px; flex: none">{{ t('svc.portNew') }}</span>
+        <input class="input mono" type="number" min="1" max="65535" v-model.number="newPort" style="width: 120px" @keyup.enter="savePortEdit" />
+      </label>
+      <div class="muted" style="font-size: 11.5px">{{ portEdit?.note }} {{ t('svc.portBackupHint') }}</div>
+    </div>
+    <template #footer>
+      <button class="btn" @click="portEditOpen = false">{{ t('common.cancel') }}</button>
+      <button class="btn primary" :disabled="portSaving" @click="savePortEdit">{{ t('common.save') }}</button>
     </template>
   </Modal>
 </template>

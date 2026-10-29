@@ -17,6 +17,7 @@ mod probe;
 mod projects;
 mod services;
 mod settings;
+mod svcport;
 mod sites;
 mod tray;
 mod sysinfo;
@@ -208,6 +209,8 @@ pub fn run() {
             db::db_list,
             db::db_create,
             db::db_drop,
+            svcport::svc_port_edit_info,
+            svcport::svc_port_edit_save,
             php_ext::php_ext_toggle,
             tray::update_tray_menu,
             window_bounds::set_window_title,

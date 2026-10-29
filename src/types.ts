@@ -119,6 +119,15 @@ export interface RedisValue {
   value: string
 }
 
+export interface PortEditInfo {
+  supported: boolean
+  configFile: string
+  lineNo: number | null
+  current: number | null
+  active: boolean
+  note: string
+}
+
 export interface DbEntry {
   name: string
   system: boolean
