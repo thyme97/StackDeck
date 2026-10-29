@@ -10,6 +10,7 @@ mod files;
 mod hosts;
 pub mod mcp;
 mod netutil;
+mod php_ext;
 mod ports;
 mod probe;
 mod projects;
@@ -202,6 +203,8 @@ pub fn run() {
             redis_browser::redis_get_value,
             redis_browser::redis_delete_key,
             redis_browser::redis_expire,
+            php_ext::php_ext_list,
+            php_ext::php_ext_toggle,
             tray::update_tray_menu,
             window_bounds::set_window_title,
         ])

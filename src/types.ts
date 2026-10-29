@@ -119,6 +119,21 @@ export interface RedisValue {
   value: string
 }
 
+export interface PhpExtReport {
+  phpFound: boolean
+  bin: string
+  version: string
+  iniPath: string
+  scanDir: string
+  managedPath: string
+  extDir: string
+  loaded: string[]
+  iniEnabled: string[]
+  managedEnabled: string[]
+  iniSources: [string, string][]
+  available: string[]
+}
+
 export interface ServiceEvent {
   timestampMs: number
   service: string

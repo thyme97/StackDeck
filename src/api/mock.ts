@@ -288,6 +288,8 @@ const groups: CatalogGroup[] = [
 ]
 
 let flipCount = 0
+// mock PHP 托管扩展（php_ext_toggle 在 mock 模式下的内存态）
+let phpExtManaged: string[] = ['redis']
 const ports: PortEntry[] = [
   { port: 80, pid: 921, command: 'nginx', user: 'root', addr: '*:80' },
   { port: 443, pid: 921, command: 'nginx', user: 'root', addr: '*:443' },
@@ -735,6 +737,38 @@ export async function mockInvoke<T>(
       } as T
     case 'redis_delete_key':
       return true as T
+    case 'php_ext_list': {
+      const managed = [...phpExtManaged]
+      const sources: [string, string][] = [
+        ['mbstring', '/opt/homebrew/etc/php/8.3/php.ini'],
+        ['pdo_mysql', '/opt/homebrew/etc/php/8.3/php.ini'],
+        ['opcache', '/opt/homebrew/etc/php/8.3/conf.d/ext-opcache.ini']
+      ]
+      for (const m of managed) sources.push([m + '.so', '/opt/homebrew/etc/php/8.3/conf.d/stackdeck-extensions.ini'])
+      return {
+        phpFound: true,
+        bin: '/opt/homebrew/bin/php',
+        version: '8.3.14',
+        iniPath: '/opt/homebrew/etc/php/8.3/php.ini',
+        scanDir: '/opt/homebrew/etc/php/8.3/conf.d',
+        managedPath: '/opt/homebrew/etc/php/8.3/conf.d/stackdeck-extensions.ini',
+        extDir: '/opt/homebrew/lib/php/8.3/pecl/20230831',
+        loaded: ['Core', 'date', 'json', 'mbstring', 'PDO', 'pdo_mysql', 'curl', 'Zend OPcache', ...managed],
+        iniEnabled: ['mbstring', 'pdo_mysql', 'opcache', ...managed],
+        managedEnabled: managed,
+        iniSources: sources,
+        available: ['redis', 'imagick', 'xdebug', 'swoole', 'opcache', ...managed]
+      } as unknown as T
+    }
+    case 'php_ext_toggle': {
+      const name = String(args.name).replace(/\.so$/i, '')
+      if (args.enable) {
+        if (!phpExtManaged.includes(name)) phpExtManaged.push(name)
+        return [true, `${name} 已写入 stackdeck-extensions.ini，CLI 立即生效；Web（php-fpm）需重启 PHP 后生效`] as unknown as T
+      }
+      phpExtManaged = phpExtManaged.filter((n) => n !== name)
+      return [true, `${name} 已停用，CLI 立即生效；Web（php-fpm）需重启 PHP 后生效`] as unknown as T
+    }
     case 'redis_expire':
       return true as T
     case 'ping_host':

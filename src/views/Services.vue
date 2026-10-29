@@ -12,6 +12,7 @@ import Modal from '../components/Modal.vue'
 import FileViewer from '../components/FileViewer.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
 import RedisBrowser from './RedisBrowser.vue'
+import PhpExtensions from './PhpExtensions.vue'
 import Sparkline from '../components/Sparkline.vue'
 
 const services = useServicesStore()
@@ -29,7 +30,7 @@ const router = useRouter()
 
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
-const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis'>('info')
+const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext'>('info')
 const logPath = ref('')
 const logContent = ref('')
 const logLoading = ref(false)
@@ -524,6 +525,9 @@ onMounted(() => {
         <button v-if="selected.id === 'redis'" class="tab" :class="{ active: tab === 'redis' }" @click="tab = 'redis'">
           {{ t('svc.redisBrowser') }}
         </button>
+        <button v-if="selected.id === 'php'" class="tab" :class="{ active: tab === 'ext' }" @click="tab = 'ext'">
+          {{ t('svc.extensions') }}
+        </button>
         <button v-if="selected.kind === 'service' || selected.binaries.length" class="tab" :class="{ active: tab === 'versions' }" @click="tab = 'versions'">
           {{ t('svc.versions') }}
         </button>
@@ -686,6 +690,11 @@ onMounted(() => {
       <!-- Redis 键值浏览 -->
       <div v-else-if="tab === 'redis'">
         <RedisBrowser />
+      </div>
+
+      <!-- PHP 扩展管理 -->
+      <div v-else-if="tab === 'ext'">
+        <PhpExtensions />
       </div>
     </div>
   </div>
