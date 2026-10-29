@@ -613,7 +613,7 @@ mod tests {
         assert!(names.contains(&"app-a"), "两层深度应能发现 {names:?}");
         assert!(names.contains(&"top"));
         assert!(!names.contains(&".hidden"));
-        assert_eq!(found.iter().filter(|f| f.0 == "app-a").next().unwrap().2, "go");
+        assert_eq!(found.iter().find(|f| f.0 == "app-a").unwrap().2, "go");
         let _ = fs::remove_dir_all(&base);
     }
 

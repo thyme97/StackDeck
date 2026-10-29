@@ -1,0 +1,259 @@
+<script setup lang="ts">
+// Redis 键值浏览器（对标 FlyEnv Redis 客户端）
+import { onMounted, ref } from 'vue'
+import { invoke } from '../api/client'
+import { useToastStore } from '../stores/services'
+import { errText } from '../utils'
+import { t } from '../i18n'
+import { confirmDialog } from '../composables/confirm'
+import { useCopy } from '../composables/useCopy'
+import type { RedisKeyInfo, RedisValue } from '../types'
+
+const toasts = useToastStore()
+const { copy } = useCopy()
+
+const port = ref(6379)
+const db = ref(0)
+const pattern = ref('*')
+const keys = ref<RedisKeyInfo[]>([])
+const selectedKey = ref<RedisValue | null>(null)
+const loading = ref(false)
+
+async function scan() {
+  loading.value = true
+  try {
+    keys.value = await invoke<RedisKeyInfo[]>('redis_scan', {
+      port: port.value,
+      db: db.value,
+      pattern: pattern.value || '*'
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function viewKey(key: string) {
+  try {
+    selectedKey.value = await invoke<RedisValue>('redis_get_value', {
+      port: port.value,
+      db: db.value,
+      key
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function delKey(key: string) {
+  if (!(await confirmDialog(t('redis.deleteConfirm', { key })))) return
+  try {
+    await invoke('redis_delete_key', { port: port.value, db: db.value, key })
+    toasts.success(t('redis.deleted'))
+    keys.value = keys.value.filter((k) => k.key !== key)
+    if (selectedKey.value?.key === key) selectedKey.value = null
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function setTtl(key: string, seconds: number) {
+  try {
+    await invoke('redis_expire', { port: port.value, db: db.value, key, seconds })
+    toasts.success(t('redis.ttlSet', { n: seconds }))
+    await scan()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+onMounted(scan)
+</script>
+
+<template>
+  <div class="redis-browser">
+    <!-- 顶部：端口 / DB / 过滤 -->
+    <div class="rb-toolbar">
+      <span class="rb-conn mono">redis://127.0.0.1:{{ port }}</span>
+      <select class="input" v-model.number="db" style="width: 92px" @change="scan">
+        <option v-for="i in 16" :key="i - 1" :value="i - 1">DB {{ i - 1 }}</option>
+      </select>
+      <input class="input mono" v-model="pattern" placeholder="模式，如 app:*" style="flex: 1" @keyup.enter="scan" />
+      <button class="btn sm primary" :disabled="loading" @click="scan">
+        <span v-if="loading" class="spin"></span>
+        {{ t('common.search') }}
+      </button>
+    </div>
+
+    <div class="rb-body">
+      <!-- 左：键列表 -->
+      <div class="rb-keys">
+        <div v-if="keys.length" class="rb-keylist">
+          <div
+            v-for="k in keys"
+            :key="k.key"
+            class="rb-key mono"
+            :class="{ on: selectedKey?.key === k.key }"
+            @click="viewKey(k.key)"
+          >
+            <span class="tag" :class="'type-' + k.keyType" style="font-size: 9px; padding: 1px 6px">{{ k.keyType }}</span>
+            <span class="rb-keyname">{{ k.key }}</span>
+            <span v-if="k.ttl > 0" class="muted rb-ttl">TTL {{ k.ttl }}s</span>
+            <button class="rb-keybtn" :title="t('common.copy')" @click.stop="copy(k.key)">⧉</button>
+            <button class="rb-keybtn danger" title="EXPIRE 60s" @click.stop="setTtl(k.key, 60)">⏱</button>
+            <button class="rb-keybtn danger" :title="t('common.delete')" @click.stop="delKey(k.key)">✕</button>
+          </div>
+        </div>
+        <div v-else class="empty" style="padding: 24px 0">
+          <span class="empty-icon">🔑</span>
+          {{ loading ? t('common.loading') : t('redis.noKeys') }}
+        </div>
+        <div v-if="keys.length" class="muted" style="font-size: 11px; padding: 6px 4px 0">
+          {{ keys.length }} 个键
+        </div>
+      </div>
+
+      <!-- 右：键值查看器 -->
+      <div class="rb-value">
+        <template v-if="selectedKey">
+          <div class="rb-valuehead">
+            <span class="mono rb-valuekey">{{ selectedKey.key }}</span>
+            <span class="tag info" style="font-size: 10px">{{ selectedKey.keyType }}</span>
+            <span v-if="selectedKey.ttl > 0" class="tag mono" style="font-size: 10px">TTL {{ selectedKey.ttl }}s</span>
+            <span style="flex: 1"></span>
+            <button class="btn sm" @click="setTtl(selectedKey.key, 3600)">TTL 1h</button>
+            <button class="btn sm" @click="copy(selectedKey.value)">{{ t('common.copy') }}</button>
+            <button class="btn sm danger" @click="delKey(selectedKey.key)">{{ t('common.delete') }}</button>
+          </div>
+          <div class="log-box rb-valuebody mono">{{ selectedKey.value || '（空）' }}</div>
+          <div class="muted" style="font-size: 11px; padding: 6px 2px 0">
+            {{ selectedKey.value.length }} 字符
+          </div>
+        </template>
+        <div v-else class="empty" style="min-height: 200px; display: flex; align-items: center; justify-content: center">
+          {{ t('redis.selectKey') }}
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.redis-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rb-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.rb-conn {
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 0 4px;
+}
+.rb-body {
+  display: grid;
+  grid-template-columns: minmax(260px, 5fr) 7fr;
+  gap: 12px;
+  align-items: start;
+}
+.rb-keylist {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 5px;
+  background: var(--bg-1);
+}
+.rb-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.rb-key:hover {
+  background: var(--bg-2);
+}
+.rb-key.on {
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent));
+}
+.rb-keyname {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rb-ttl {
+  font-size: 10px;
+}
+.rb-keybtn {
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.rb-key:hover .rb-keybtn {
+  opacity: 1;
+}
+.rb-keybtn:hover {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+.rb-keybtn.danger:hover {
+  color: var(--danger, #e5484d);
+}
+.rb-valuehead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.rb-valuekey {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-all;
+}
+.rb-valuebody {
+  max-height: 340px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+/* 类型标签配色 */
+.type-string {
+  background: color-mix(in srgb, #4c8dff 16%, transparent);
+  color: #4c8dff;
+}
+.type-hash {
+  background: color-mix(in srgb, #e8a33d 18%, transparent);
+  color: #d98a1f;
+}
+.type-list {
+  background: color-mix(in srgb, #40b66b 16%, transparent);
+  color: #2f9d56;
+}
+.type-set {
+  background: color-mix(in srgb, #b05de8 16%, transparent);
+  color: #a04fd6;
+}
+.type-zset {
+  background: color-mix(in srgb, #e5484d 15%, transparent);
+  color: #e5484d;
+}
+.type-stream {
+  background: color-mix(in srgb, #14b8c4 16%, transparent);
+  color: #0ea5ad;
+}
+</style>

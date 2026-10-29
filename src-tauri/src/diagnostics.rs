@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn test_brew_error_detected() {
-        let catalog = [group("g", json!([svc_json("nginx", true, false, vec![])]))];
+        let _catalog = [group("g", json!([svc_json("nginx", true, false, vec![])]))];
         // 直接改 brewState 不可行（svc_json 固定），构造 error 用另一条路径：
         let mut catalog = [group("g", json!([svc_json("nginx", true, false, vec![])]))];
         catalog[0].services[0].brew_state = "error".into();

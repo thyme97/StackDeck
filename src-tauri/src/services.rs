@@ -852,7 +852,7 @@ mod tests {
         assert_eq!(map.get("redis").unwrap(), "started");
         assert_eq!(map.get("mysql@8.4").unwrap(), "stopped");
         assert_eq!(map.get("nginx").unwrap(), "error");
-        assert!(map.get("Name").is_none());
+        assert!(!map.contains_key("Name"));
     }
 
     #[test]

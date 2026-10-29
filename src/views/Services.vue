@@ -11,6 +11,7 @@ import type { InstallProgress, ProbeResult, ResourceUsage, ServiceInfo, VersionI
 import Modal from '../components/Modal.vue'
 import FileViewer from '../components/FileViewer.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
+import RedisBrowser from './RedisBrowser.vue'
 import Sparkline from '../components/Sparkline.vue'
 
 const services = useServicesStore()
@@ -28,7 +29,7 @@ const router = useRouter()
 
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
-const tab = ref<'info' | 'versions' | 'configs' | 'logs'>('info')
+const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis'>('info')
 const logPath = ref('')
 const logContent = ref('')
 const logLoading = ref(false)
@@ -268,6 +269,10 @@ watch(selectedId, async (id) => {
     router.replace({ query: { ...route.query, svc: id } })
   }
   tab.value = 'info'
+  // Redis 运行中时直接打开键值浏览器
+  if (id === 'redis' && services.byId(id)?.running) {
+    tab.value = 'redis'
+  }
   probeMap.value = {}
   versions.value = []
   const s = services.byId(id)
@@ -516,6 +521,9 @@ onMounted(() => {
 
       <div class="tabs">
         <button class="tab" :class="{ active: tab === 'info' }" @click="tab = 'info'">{{ t('svc.info') }}</button>
+        <button v-if="selected.id === 'redis'" class="tab" :class="{ active: tab === 'redis' }" @click="tab = 'redis'">
+          {{ t('svc.redisBrowser') }}
+        </button>
         <button v-if="selected.kind === 'service' || selected.binaries.length" class="tab" :class="{ active: tab === 'versions' }" @click="tab = 'versions'">
           {{ t('svc.versions') }}
         </button>
@@ -646,7 +654,7 @@ onMounted(() => {
       </div>
 
       <!-- 日志 -->
-      <div v-else>
+      <div v-else-if="tab === 'logs'">
         <div v-if="!selected.logs.length" class="empty">{{ t('svc.noLogs') }}</div>
         <template v-else>
           <div class="path-row">
@@ -673,6 +681,11 @@ onMounted(() => {
             {{ t('svc.logTail', { n: 300 }) }}
           </div>
         </template>
+      </div>
+
+      <!-- Redis 键值浏览 -->
+      <div v-else-if="tab === 'redis'">
+        <RedisBrowser />
       </div>
     </div>
   </div>

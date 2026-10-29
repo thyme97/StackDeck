@@ -215,31 +215,36 @@ onMounted(() => {
     <button class="btn primary sm" @click="add">{{ t('sites.add') }}</button>
   </div>
 
-  <div class="grid-2" style="margin-bottom: 14px; align-items: start">
-    <div class="card" style="grid-column: 1 / -1" v-if="sites.sites.length">
-      <div
-        v-for="s in sites.sites"
-        :key="s.id"
-        class="path-row"
-        :style="s.enabled ? '' : 'opacity: 0.55'"
-        @contextmenu="siteMenu($event, s)"
-      >
-        <span>{{ s.ssl ? '🔒' : '🌐' }}</span>
-        <span class="path mono" style="font-weight: 700">{{ s.domain }}</span>
-        <span class="tag" :class="s.enabled ? 'ok' : ''">{{ s.enabled ? 'ON' : 'OFF' }}</span>
+  <div class="site-grid" v-if="sites.sites.length">
+    <div
+      v-for="s in sites.sites"
+      :key="s.id"
+      class="site-card"
+      :class="{ off: !s.enabled }"
+      @contextmenu="siteMenu($event, s)"
+    >
+      <div class="site-head">
+        <span class="site-glyph">{{ s.ssl ? '🔒' : '🌐' }}</span>
+        <span class="site-domain mono">{{ s.domain }}</span>
+        <span class="tag" :class="s.enabled ? 'ok' : ''" style="font-size: 9.5px">{{ s.enabled ? 'ON' : 'OFF' }}</span>
+      </div>
+      <div class="site-tags">
         <span class="tag info">{{ s.server }}</span>
         <span v-if="s.php" class="tag" :class="phpRunning() ? '' : 'warn'" :title="phpRunning() ? '' : t('sites.phpNotRunning')">
           {{ t('sites.php') }}<template v-if="!phpRunning()"> ⚠</template>
         </span>
         <span v-if="s.ssl" class="tag">SSL</span>
-        <span v-if="s.enabled" class="tag mono" :class="inHosts(s) ? 'ok' : ''" style="font-size: 10.5px">
+        <span v-if="s.enabled" class="tag mono" :class="inHosts(s) ? 'ok' : ''" style="font-size: 10px">
           {{ inHosts(s) ? 'hosts ✓' : 'hosts —' }}
         </span>
-        <span v-if="probeMap[s.id]" class="tag mono" :class="probeMap[s.id].ok ? 'ok' : 'err'" style="font-size: 10.5px">
+        <span class="spacer" style="flex: 1"></span>
+        <span v-if="probeMap[s.id]" class="tag mono" :class="probeMap[s.id].ok ? 'ok' : 'err'" style="font-size: 10px">
           {{ probeMap[s.id].ok ? '✓' : '✕' }}
           <template v-if="probeMap[s.id].ok">{{ probeMap[s.id].latencyMs }}ms<template v-if="probeMap[s.id].status"> · {{ probeMap[s.id].status }}</template></template>
         </span>
-        <span class="muted mono" style="font-size: 11px; flex: 1; text-align: left">{{ s.root }}</span>
+      </div>
+      <div class="site-root mono" :title="s.root">{{ s.root }}</div>
+      <div class="site-actions">
         <button class="btn sm" :disabled="probingId === s.id" @click="probeSite(s)">
           <span v-if="probingId === s.id" class="spin"></span>
           {{ t('svc.probe') }}
@@ -247,14 +252,17 @@ onMounted(() => {
         <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: s.root }).catch((e) => toasts.error(String(e)))">📂</button>
         <button class="btn sm" @click="openSite(s)">{{ t('sites.open') }}</button>
         <button class="btn sm" @click="viewConf(s)">{{ t('sites.conf') }}</button>
+        <span style="flex: 1"></span>
         <button class="btn sm" @click="edit(s)">{{ t('common.edit') }}</button>
         <button class="btn sm danger" @click="del(s)">✕</button>
       </div>
     </div>
-    <div class="card" v-else style="grid-column: 1 / -1">
-      <div class="empty"><span class="empty-icon">🌐</span>{{ t('sites.empty') }}</div>
-    </div>
+  </div>
+  <div class="card" v-else style="margin-bottom: 14px">
+    <div class="empty"><span class="empty-icon">🌐</span>{{ t('sites.empty') }}</div>
+  </div>
 
+  <div class="grid-2" style="align-items: start">
     <!-- mkcert 证书 -->
     <div class="card">
       <h3>🔐 {{ t('sites.mkcert') }}</h3>
@@ -363,3 +371,67 @@ onMounted(() => {
     </template>
   </Modal>
 </template>
+
+<style scoped>
+/* 站点卡片网格（对齐启动组/服务卡片风格） */
+.site-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.site-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-soft);
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+.site-card:hover {
+  border-color: var(--border);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 8%, transparent);
+}
+.site-card.off {
+  opacity: 0.55;
+}
+.site-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.site-glyph {
+  font-size: 15px;
+}
+.site-domain {
+  font-weight: 700;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.site-tags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.site-root {
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.site-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+</style>

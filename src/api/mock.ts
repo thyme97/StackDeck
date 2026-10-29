@@ -287,6 +287,7 @@ const groups: CatalogGroup[] = [
   }
 ]
 
+let flipCount = 0
 const ports: PortEntry[] = [
   { port: 80, pid: 921, command: 'nginx', user: 'root', addr: '*:80' },
   { port: 443, pid: 921, command: 'nginx', user: 'root', addr: '*:443' },
@@ -485,8 +486,17 @@ export async function mockInvoke<T>(
     }
     case 'app_info':
       return appInfo as T
-    case 'get_ports':
-      return structuredClone(ports) as T
+    case 'get_ports': {
+      const list = structuredClone(ports) as PortEntry[]
+      // 测试钩子：window.__flipPort 指定端口按调用次数交替出现/消失，用于验证关注端口通知
+      const flip = (globalThis as unknown as { __flipPort?: number }).__flipPort
+      if (flip) {
+        flipCount++
+        const idx = list.findIndex((e) => e.port === flip)
+        if (idx >= 0 && flipCount % 2 === 0) list.splice(idx, 1)
+      }
+      return list as unknown as T
+    }
     case 'check_port': {
       const p = ports.find((e) => e.port === args.port)
       return (p ? structuredClone(p) : null) as T
@@ -709,8 +719,24 @@ export async function mockInvoke<T>(
       ] as T
     case 'files_hash_batch':
       return ((args.paths as string[]) || []).map(p => ({ path: p, hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', ok: true })) as T
-    case 'checksum_manifest':
-      return 'e3b0c44...  /path/to/file.txt' as T
+    case 'redis_scan':
+      return [
+        { key: 'user:1001', keyType: 'hash', ttl: -1 },
+        { key: 'session:abc', keyType: 'string', ttl: 3600 },
+        { key: 'queue:tasks', keyType: 'list', ttl: -1 },
+        { key: 'config:app', keyType: 'string', ttl: -1 }
+      ] as T
+    case 'redis_get_value':
+      return {
+        key: args.key,
+        keyType: 'string',
+        ttl: 3600,
+        value: 'mock-value-for-' + args.key
+      } as T
+    case 'redis_delete_key':
+      return true as T
+    case 'redis_expire':
+      return true as T
     case 'ping_host':
       return {
         ok: true,

@@ -4,6 +4,7 @@ mod catalog;
 mod crontab;
 mod data;
 mod diagnostics;
+mod redis_browser;
 mod envs;
 mod files;
 mod hosts;
@@ -195,9 +196,12 @@ pub fn run() {
             tools::file_hash,
             tools::file_base64,
             tools::files_hash_batch,
-            tools::checksum_manifest,
             tools::save_png_base64,
             diagnostics::run_diagnostics,
+            redis_browser::redis_scan,
+            redis_browser::redis_get_value,
+            redis_browser::redis_delete_key,
+            redis_browser::redis_expire,
             tray::update_tray_menu,
             window_bounds::set_window_title,
         ])

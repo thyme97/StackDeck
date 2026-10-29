@@ -106,6 +106,19 @@ export interface DiagnosticReport {
   issues: DiagnosticIssue[]
 }
 
+export interface RedisKeyInfo {
+  key: string
+  keyType: string
+  ttl: number
+}
+
+export interface RedisValue {
+  key: string
+  keyType: string
+  ttl: number
+  value: string
+}
+
 export interface ServiceEvent {
   timestampMs: number
   service: string

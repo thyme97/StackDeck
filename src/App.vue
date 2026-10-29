@@ -5,6 +5,7 @@ import { useSettingsStore } from './stores/settings'
 import { useServicesStore, useToastStore } from './stores/services'
 import { useSitesStore } from './stores/sites'
 import { invoke, isTauri, listen } from './api/client'
+import { startPortWatch, stopPortWatch } from './composables/portWatch'
 import { t } from './i18n'
 import CommandPalette from './components/CommandPalette.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
@@ -54,6 +55,7 @@ onMounted(async () => {
   await poll()
   restartPolling()
   listen('services://changed', () => poll())
+  startPortWatch()
   if (!isTauri) {
     toasts.push(t('settings.browserMode'), 'info')
   }
@@ -63,6 +65,7 @@ watch(() => settings.settings.refreshSec, restartPolling)
 
 onBeforeUnmount(() => {
   if (pollTimer) window.clearInterval(pollTimer)
+  stopPortWatch()
 })
 
 const nav = [
