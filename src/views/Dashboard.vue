@@ -298,32 +298,35 @@ async function toggle(id: string, running: boolean) {
     <span style="margin-left: 10px">{{ t('dash.brewMissing') }}</span>
   </div>
 
-  <div class="grid-4" style="margin-bottom: 14px">
-    <div class="card stat">
-      <div class="num">{{ running }}<span class="muted" style="font-size: 14px"> / {{ total }}</span></div>
-      <div class="label">{{ t('dash.runningServices') }}</div>
+  <!-- Hero 主视觉：大号运行数 + 指标瓦片 -->
+  <div class="dash-hero" style="margin-bottom: 14px">
+    <div class="dash-hero-main">
+      <div class="dash-hero-num">{{ running }}<span class="dash-hero-total">/ {{ total }}</span></div>
+      <div class="dash-hero-label">{{ t('dash.runningServices') }}</div>
     </div>
-    <div class="card stat">
-      <div class="num">{{ portsCount }}</div>
-      <div class="label">{{ t('dash.listeningPorts') }}</div>
-    </div>
-    <div class="card stat">
-      <div class="num">{{ sys?.cpuUsage != null ? sys.cpuUsage.toFixed(1) + '%' : '—' }}</div>
-      <div class="label">{{ t('dash.cpuUsage') }}</div>
-      <Sparkline :values="cpuHistory" :max="100" :height="24" />
-    </div>
-    <div class="card stat">
-      <div class="num">{{ fmtBytes(sys?.memUsed) }}</div>
-      <div class="label">
-        {{ t('dash.memory') }} · {{ memPct }}%
-        <span v-if="sys?.load1 != null" class="muted"> · {{ t('dash.loadAvg') }} {{ sys.load1.toFixed(2) }}</span>
+    <div class="dash-hero-tiles">
+      <div class="dash-tile">
+        <div class="num">{{ portsCount }}</div>
+        <div class="label">{{ t('dash.listeningPorts') }}</div>
       </div>
-      <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
-      <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" />
+      <div class="dash-tile">
+        <div class="num">{{ sys?.cpuUsage != null ? sys.cpuUsage.toFixed(1) + '%' : '—' }}</div>
+        <div class="label">{{ t('dash.cpuUsage') }}</div>
+        <Sparkline :values="cpuHistory" :max="100" :height="24" />
+      </div>
+      <div class="dash-tile dash-tile-wide">
+        <div class="num">{{ fmtBytes(sys?.memUsed) }}<span class="muted" style="font-size: 13px"> · {{ memPct }}%</span></div>
+        <div class="label">
+          {{ t('dash.memory') }}<span v-if="sys?.load1 != null" class="muted"> · {{ t('dash.loadAvg') }} {{ sys.load1.toFixed(2) }}</span>
+        </div>
+        <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
+        <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" />
+      </div>
     </div>
   </div>
 
-  <div class="card" style="margin-bottom: 14px">
+  <div class="dash-cols" style="margin-bottom: 14px">
+  <div class="card dash-side-a" style="margin-bottom: 14px">
     <h3>
       {{ t('dash.bookmarks') }}
       <span style="margin-left: auto"></span>
@@ -354,7 +357,7 @@ async function toggle(id: string, running: boolean) {
     <div v-else class="muted" style="font-size: 12px">{{ t('dash.bookmarkEmpty') }}</div>
   </div>
 
-  <div class="card" v-if="recentEvents.length" style="margin-bottom: 14px">
+  <div class="card dash-side-b" v-if="recentEvents.length" style="margin-bottom: 14px">
     <h3>{{ t('dash.recentEvents') }}</h3>
     <div v-for="(e, i) in recentEvents" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
       <span class="dot" :class="e.action === 'start' ? 'ok' : ''" style="width: 7px; height: 7px"></span>
@@ -364,7 +367,7 @@ async function toggle(id: string, running: boolean) {
     </div>
   </div>
 
-  <div class="card" style="margin-bottom: 14px">
+  <div class="card dash-main-card" style="margin-bottom: 14px">
     <h3>
       {{ t('dash.serviceGroups') }}
       <template v-if="settings.settings.serviceGroups?.length">({{ settings.settings.serviceGroups.length }})</template>
@@ -486,6 +489,7 @@ async function toggle(id: string, running: boolean) {
       </template>
     </Modal>
   </div>
+  </div>
 
   <div class="card" v-if="runningProjects.length" style="margin-bottom: 14px">
     <h3>
@@ -552,3 +556,107 @@ async function toggle(id: string, running: boolean) {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Hero 主视觉：大号运行数 + 右侧指标瓦片 */
+.dash-hero {
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  padding: 18px 22px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 55%),
+    var(--panel-2);
+  flex-wrap: wrap;
+}
+.dash-hero-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 150px;
+}
+.dash-hero-num {
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -1px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.dash-hero-total {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-3);
+  margin-left: 6px;
+  -webkit-text-fill-color: var(--text-3);
+}
+.dash-hero-label {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.dash-hero-tiles {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+  min-width: 300px;
+}
+.dash-tile {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dash-tile .num {
+  font-size: 17px;
+  font-weight: 700;
+}
+.dash-tile .label {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* 两栏区：启动组主列 + 书签/动态侧列 */
+.dash-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.dash-cols > .card {
+  margin-bottom: 0 !important;
+}
+.dash-main-card {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.dash-side-a {
+  grid-column: 2;
+  grid-row: 1;
+}
+.dash-side-b {
+  grid-column: 2;
+  grid-row: 2;
+}
+@media (max-width: 1020px) {
+  .dash-cols {
+    grid-template-columns: 1fr;
+  }
+  .dash-main-card,
+  .dash-side-a,
+  .dash-side-b {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+</style>

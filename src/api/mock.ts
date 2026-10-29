@@ -290,6 +290,15 @@ const groups: CatalogGroup[] = [
 let flipCount = 0
 // mock PHP 托管扩展（php_ext_toggle 在 mock 模式下的内存态）
 let phpExtManaged: string[] = ['redis']
+// mock 数据库列表（db_create/db_drop 在 mock 模式下的内存态）
+let mockDbs: { name: string; system: boolean }[] = [
+  { name: 'myapp', system: false },
+  { name: 'blog', system: false },
+  { name: 'information_schema', system: true },
+  { name: 'mysql', system: true },
+  { name: 'performance_schema', system: true },
+  { name: 'sys', system: true }
+]
 const ports: PortEntry[] = [
   { port: 80, pid: 921, command: 'nginx', user: 'root', addr: '*:80' },
   { port: 443, pid: 921, command: 'nginx', user: 'root', addr: '*:443' },
@@ -768,6 +777,22 @@ export async function mockInvoke<T>(
       }
       phpExtManaged = phpExtManaged.filter((n) => n !== name)
       return [true, `${name} 已停用，CLI 立即生效；Web（php-fpm）需重启 PHP 后生效`] as unknown as T
+    }
+    case 'db_list':
+      return structuredClone(mockDbs) as T
+    case 'db_create': {
+      const name = String(args.name)
+      if (mockDbs.some((d) => d.name === name)) throw new Error(`数据库 ${name} 已存在`)
+      mockDbs.push({ name, system: false })
+      return { ok: true, message: `数据库 ${name} 已创建` } as T
+    }
+    case 'db_drop': {
+      const name = String(args.name)
+      const found = mockDbs.find((d) => d.name === name)
+      if (!found) throw new Error(`数据库 ${name} 不存在`)
+      if (found.system) throw new Error('系统数据库不允许删除')
+      mockDbs = mockDbs.filter((d) => d.name !== name)
+      return { ok: true, message: `数据库 ${name} 已删除` } as T
     }
     case 'redis_expire':
       return true as T

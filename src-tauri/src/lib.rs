@@ -3,6 +3,7 @@
 mod catalog;
 mod crontab;
 mod data;
+mod db;
 mod diagnostics;
 mod redis_browser;
 mod envs;
@@ -204,6 +205,9 @@ pub fn run() {
             redis_browser::redis_delete_key,
             redis_browser::redis_expire,
             php_ext::php_ext_list,
+            db::db_list,
+            db::db_create,
+            db::db_drop,
             php_ext::php_ext_toggle,
             tray::update_tray_menu,
             window_bounds::set_window_title,

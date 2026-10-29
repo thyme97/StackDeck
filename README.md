@@ -23,6 +23,7 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **版本探测**：自动读取二进制版本（PATH / `/opt/homebrew` 全覆盖，GUI 无 PATH 也能工作）
 - **配置文件 & 日志**：每项服务列出其配置文件与日志路径，支持查看 / 编辑 / 在 Finder 中显示 / 日志尾部浏览
 - **资源占用与 Web 管理页**：运行中服务显示 CPU/内存占用（ps 聚合）；带 Web UI 的服务（RabbitMQ/MinIO/Mailpit/ES 等）一键打开管理页
+- **数据库一键管理**：MySQL/MariaDB/PostgreSQL 服务详情内直接列出/创建/删除数据库（库名白名单校验，无需命令行）
 
 ### 本地站点管理（对标 FlyEnv 虚拟主机）
 - 域名绑定本地目录，自动生成 **Nginx vhost** 到 brew 的 `servers/` 目录（自动 reload）

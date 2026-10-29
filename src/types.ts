@@ -119,6 +119,11 @@ export interface RedisValue {
   value: string
 }
 
+export interface DbEntry {
+  name: string
+  system: boolean
+}
+
 export interface PhpExtReport {
   phpFound: boolean
   bin: string

@@ -13,6 +13,7 @@ import FileViewer from '../components/FileViewer.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
 import RedisBrowser from './RedisBrowser.vue'
 import PhpExtensions from './PhpExtensions.vue'
+import Databases from './Databases.vue'
 import Sparkline from '../components/Sparkline.vue'
 
 const services = useServicesStore()
@@ -30,7 +31,7 @@ const router = useRouter()
 
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
-const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext'>('info')
+const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db'>('info')
 const logPath = ref('')
 const logContent = ref('')
 const logLoading = ref(false)
@@ -263,6 +264,13 @@ async function setDefault(formula: string) {
     toasts.error(errText(e))
   }
 }
+
+// URL 是选中状态的源头：同路由下 ?svc= 变化（如 php→mysql 的深链跳转）也要跟随
+watch(() => route.query.svc, (v) => {
+  if (typeof v === 'string' && v && v !== selectedId.value && services.byId(v)) {
+    selectedId.value = v
+  }
+})
 
 watch(selectedId, async (id) => {
   // 选中状态同步到 URL（刷新/分享链接保持同一服务详情）
@@ -528,6 +536,9 @@ onMounted(() => {
         <button v-if="selected.id === 'php'" class="tab" :class="{ active: tab === 'ext' }" @click="tab = 'ext'">
           {{ t('svc.extensions') }}
         </button>
+        <button v-if="['mysql', 'mariadb', 'postgresql'].includes(selected.id)" class="tab" :class="{ active: tab === 'db' }" @click="tab = 'db'">
+          {{ t('svc.databases') }}
+        </button>
         <button v-if="selected.kind === 'service' || selected.binaries.length" class="tab" :class="{ active: tab === 'versions' }" @click="tab = 'versions'">
           {{ t('svc.versions') }}
         </button>
@@ -695,6 +706,11 @@ onMounted(() => {
       <!-- PHP 扩展管理 -->
       <div v-else-if="tab === 'ext'">
         <PhpExtensions />
+      </div>
+
+      <!-- 数据库管理 -->
+      <div v-else-if="tab === 'db'">
+        <Databases :service-id="selected.id" :port="selected.ports[0] ?? 0" />
       </div>
     </div>
   </div>
