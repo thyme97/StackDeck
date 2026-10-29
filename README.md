@@ -30,6 +30,8 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **hosts 托管块**：站点域名以托管块形式合并进 `/etc/hosts`，保留用户原有内容，可随时同步
 - 站点启用/停用（写入/移除 conf）、一键在浏览器打开、Caddy 配置生成
 - PHP 站点支持（FastCGI → php-fpm 9000）
+- **重写规则模板**：WordPress / Laravel / ThinkPHP / 前端 SPA history 模式一键套用
+- 站点卡片式管理：探活延迟徽章、hosts 注册状态、PHP 未运行警告一眼可见
 
 ### 项目一键启动（吸取 Laragon Quick App 思路）
 - **自动扫描**：`~/Projects`（可自定义根目录，最多两层深）自动发现本地项目，识别 package.json（npm run dev/start）、Laravel artisan、docker-compose、Cargo.toml、go.mod、.git
@@ -45,6 +47,11 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 ### 独特功能
 - **⌘K 命令面板**：全局快速搜索——服务启停、页面跳转、站点打开、主题切换，键盘导航
 - **服务健康探活**：TCP 连接测试 + HTTP 状态码探测与延迟测量，同时显示端口占用进程名（排查端口冲突零跳转）
+- **诊断体检中心**：8 类检查器一键体检（brew 报错/PHP 依赖/hosts 异常/端口冲突/PATH 失效/磁盘不足等）+ 健康分 + 一键修复
+- **端口关注列表 + 状态通知**：星标端口置顶，开始/停止监听时发系统通知（Web Notification，toast 兜底），离开端口页也生效
+- **服务事件时间线**：每次启停落盘记录（时间/服务/动作/来源），总览页「最近动态」回溯
+- **常用入口书签板**：总览页自定义 URL 快捷入口，一键打开常用本地服务页面
+- **Redis 键值浏览器**：服务详情内直接 SCAN/查看/TTL/删除键（redis-cli 子进程，零依赖）
 - **内置 MCP Server**：`StackDeck.app/Contents/MacOS/stackdeck --mcp` 即是标准 MCP 服务端（手写 stdio JSON-RPC，零依赖），暴露 **21 个工具**（服务列表/启停/版本家族、启动组批量启停、项目 dev server 启停/扫描、端口/探活、结束进程、站点、系统信息、crontab 读写、hosts 读取、shell 环境、Ping/DNS 网络诊断、文件读取）——把设置页的配置 JSON 复制进 ZCode / Claude Desktop，AI 即可直接管理本地服务
 - **浏览器开发模式**：前端自带 mock 数据层，`npm run dev` 即可在浏览器里调试全部 UI
 
@@ -58,7 +65,7 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
   - 生成器：UUID、雪花 ID（生成+解析）、假数据（身份证/手机/姓名/邮箱/银行卡/IPv4/MAC，校验位按规范计算）、二维码生成（保存 PNG）
   - 转换：时间戳、2~36 进制大整数、颜色 HEX↔RGB
   - 网络：Ping 延迟统计、DNS A/AAAA 查询
-  - 文件：文件哈希（MD5/SHA）、文件 Base64（Data URI）
+  - 文件：文件哈希（MD5/SHA）、文件 Base64（Data URI）、**批量校验清单**（多文件批量哈希 + GNU 格式清单导出/校验）
 - **正则测试**保留在编码分类外（原工具箱能力）
 - **系统总览**：CPU / 内存 / 负载 / 运行服务数 / 监听端口数，按分组快捷启停；CPU 与内存带 40 点历史迷你趋势线
 
