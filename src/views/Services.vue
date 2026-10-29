@@ -11,11 +11,13 @@ import type { InstallProgress, ProbeResult, ResourceUsage, ServiceInfo, VersionI
 import Modal from '../components/Modal.vue'
 import FileViewer from '../components/FileViewer.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
+import Sparkline from '../components/Sparkline.vue'
 
 const services = useServicesStore()
 const settings = useSettingsStore()
 const toasts = useToastStore()
 const route = useRoute()
+onBeforeUnmount(() => stopResTimer())
 
 // 服务可见性过滤（null = 全部；数组 = 仅列出的可见）
 const isVisible = (id: string) => {
@@ -107,23 +109,41 @@ const versionsLoading = ref(false)
 const probeMap = ref<Record<number, ProbeResult>>({})
 const probing = ref(false)
 
-// 资源占用（运行中服务）
+// 资源占用（运行中服务）+ 历史曲线（40 点，详情页停留时 5s 采样）
 const resources = ref<ResourceUsage | null>(null)
 const resLoading = ref(false)
+const resHistory = ref<number[]>([])
+let resTimer: number | undefined
 
 async function loadResources(id: string) {
   const s = services.byId(id)
   if (!s || !s.running) {
     resources.value = null
+    resHistory.value = []
     return
   }
   resLoading.value = true
   try {
     resources.value = await invoke<ResourceUsage>('service_resources', { id })
+    resHistory.value.push(resources.value.cpu)
+    if (resHistory.value.length > 40) resHistory.value.shift()
   } catch {
     resources.value = null
   } finally {
     resLoading.value = false
+  }
+}
+
+function startResTimer(id: string) {
+  stopResTimer()
+  resTimer = window.setInterval(() => {
+    if (selectedId.value === id) loadResources(id)
+  }, 5000)
+}
+function stopResTimer() {
+  if (resTimer) {
+    window.clearInterval(resTimer)
+    resTimer = undefined
   }
 }
 
@@ -264,6 +284,9 @@ watch(selectedId, async (id) => {
   }
   if (s && s.running) {
     loadResources(s.id)
+    startResTimer(s.id)
+  } else {
+    stopResTimer()
   }
 })
 
@@ -559,6 +582,13 @@ onMounted(() => {
             <button class="btn sm" style="margin-left: 8px" @click="loadResources(selected.id)">
               {{ t('common.refresh') }}
             </button>
+            <Sparkline
+              v-if="resHistory.length >= 2"
+              :values="resHistory"
+              :max="100"
+              :height="22"
+              color="var(--accent-2)"
+            />
           </span>
         </div>
       </div>

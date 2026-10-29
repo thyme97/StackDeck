@@ -132,6 +132,7 @@ const zh: Dict = {
   'hosts.saved': '已保存（原文件已备份）',
   'hosts.noEntries': '暂无条目',
   'hosts.deleteConfirm': '删除该条目？',
+  'hosts.rowDeleted': '条目已删除（保存前生效）',
   'hosts.dupConfirm': '以下条目重复，仍要保存吗？\n{keys}',
 
   'settings.theme': '主题',
@@ -512,6 +513,7 @@ const en: Dict = {
   'hosts.saved': 'Saved (previous file backed up)',
   'hosts.noEntries': 'No entries',
   'hosts.deleteConfirm': 'Delete this entry?',
+  'hosts.rowDeleted': 'Row removed (applied on save)',
   'hosts.dupConfirm': 'Duplicate entries detected. Save anyway?\n{keys}',
 
   'settings.theme': 'Theme',

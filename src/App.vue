@@ -111,6 +111,14 @@ function onGlobalKey(e: KeyboardEvent) {
     settings.save({ theme: settings.settings.theme === 'dark' ? 'light' : 'dark' }).catch(() => {})
     return
   }
+  // ⌘F 聚焦当前页第一个搜索/输入框
+  if (key === 'f') {
+    e.preventDefault()
+    const el = document.querySelector<HTMLInputElement>('.main input.input:not([type=checkbox]):not([type=number])')
+    el?.focus()
+    el?.select()
+    return
+  }
   // ⌘/ 快捷键帮助
   if (key === '/' ) {
     e.preventDefault()

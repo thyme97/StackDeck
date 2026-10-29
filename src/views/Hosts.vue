@@ -155,9 +155,16 @@ function addEntry() {
 }
 
 async function removeRow(i: number) {
-  if (!(await confirmDialog(t('hosts.deleteConfirm')))) return
+  const removed = rows.value[i]
   rows.value.splice(i, 1)
   dirty.value = true
+  toasts.push(t('hosts.rowDeleted'), 'info', {
+    label: t('common.undo'),
+    run: () => {
+      rows.value.splice(Math.min(i, rows.value.length), 0, removed)
+      dirty.value = true
+    }
+  })
 }
 
 const entryCount = computed(() => rows.value.filter((r) => r.type === 'entry').length)
