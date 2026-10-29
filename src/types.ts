@@ -129,6 +129,8 @@ export interface AppSettings {
   enabledServices: string[] | null
   /** 端口关注列表（星标端口） */
   watchedPorts: number[]
+  /** 常用入口书签 */
+  bookmarks: { id: string; label: string; url: string }[]
   serviceGroups: ServiceGroup[]
   /** 默认启动组 id */
   defaultGroupId: string | null

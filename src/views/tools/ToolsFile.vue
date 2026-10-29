@@ -18,6 +18,61 @@ const b64Result = ref<{ path: string; size: number; base64: string } | null>(nul
 const dataUri = ref(false)
 const busy = ref(false)
 
+// 批量校验（KitBox 文件批量校验）
+const batchPaths = ref('')
+const batchAlgo = ref('sha256')
+const batchBusy = ref(false)
+interface BatchEntry { path: string; hash: string; ok: boolean }
+const batchResult = ref<BatchEntry[]>([])
+const manifestText = ref('')
+
+async function runBatch() {
+  const paths = batchPaths.value.split('\n').map(s => s.trim()).filter(Boolean)
+  if (!paths.length) return
+  batchBusy.value = true
+  try {
+    batchResult.value = await invoke<BatchEntry[]>('files_hash_batch', { paths, algo: batchAlgo.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+async function exportManifest() {
+  const ok = batchResult.value.filter(e => e.ok)
+  if (!ok.length) return
+  const manifest = ok.map(e => `${e.hash}  ${e.path}`).join('\n')
+  try {
+    await navigator.clipboard.writeText(manifest)
+    toasts.success(t('common.copied'))
+  } catch {
+    await invoke('copy_text', { text: manifest })
+    toasts.success(t('common.copied'))
+  }
+}
+
+async function verifyAgainst(expected: string) {
+  const pairs = expected.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const parts = l.split(/\s{2,}/)
+    return { hash: parts[0], path: parts.slice(1).join(' ')
+    }
+  })
+  batchBusy.value = true
+  try {
+    batchResult.value = await invoke<BatchEntry[]>('files_hash_batch', {
+      paths: pairs.map(p => p.path), algo: batchAlgo.value
+    }).then(list => list.map(e => {
+      const match = pairs.find(p => p.path === e.path)
+      return { ...e, ok: match ? match.hash === e.hash : false }
+    }))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    batchBusy.value = false
+  }
+}
+
 async function chooseFile() {
   const p = await pickFile()
   if (!p) return
@@ -83,6 +138,34 @@ function fmtSize(n: number): string {
         <div class="muted" style="font-size: 11.5px; margin-bottom: 4px">{{ fmtSize(hashResult.size) }} · {{ hashResult.algo.toUpperCase() }}</div>
         <div class="log-box mono" style="padding: 10px; word-break: break-all">{{ hashResult.hash }}</div>
         <button class="btn sm" style="margin-top: 8px" @click="copy(hashResult.hash)">{{ t('common.copy') }}</button>
+      </div>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('tools.batchCheck') }}</h3>
+      <textarea
+        class="input mono"
+        rows="4"
+        v-model="batchPaths"
+        :placeholder="t('tools.batchPlaceholder')"
+        style="margin-bottom: 10px"
+      ></textarea>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+        <select class="input" v-model="batchAlgo" style="width: 130px">
+          <option value="md5">MD5</option>
+          <option value="sha1">SHA-1</option>
+          <option value="sha256">SHA-256</option>
+          <option value="sha512">SHA-512</option>
+        </select>
+        <button class="btn sm primary" :disabled="batchBusy || !batchPaths.trim()" @click="runBatch">
+          <span v-if="batchBusy" class="spin"></span>
+          {{ t('tools.generate') }}
+        </button>
+      </div>
+      <div v-if="batchResult.length" class="log-box mono" style="max-height: 160px">
+        <div v-for="(e, i) in batchResult" :key="i" :style="{ color: e.ok ? 'var(--ok)' : 'var(--err)' }">
+          {{ e.ok ? '✓' : '✕' }} {{ e.path }} · {{ e.hash }}
+        </div>
       </div>
     </div>
 

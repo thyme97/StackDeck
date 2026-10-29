@@ -326,6 +326,10 @@ let mockSettingsState: Record<string, unknown> = {
   envOverrides: { HTTP_PROXY: 'http://127.0.0.1:7890', NODE_OPTIONS: '--max-old-space-size=4096' },
   enabledServices: null,
   watchedPorts: [80, 3306, 5173],
+  bookmarks: [
+    { id: 'b1', label: 'Vite Dev', url: 'http://localhost:5173' },
+    { id: 'b2', label: 'RabbitMQ 管理', url: 'http://127.0.0.1:15672' }
+  ],
   defaultGroupId: 'g-dev',
   serviceGroups: [
     { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
@@ -532,6 +536,10 @@ export async function mockInvoke<T>(
         envOverrides: { HTTP_PROXY: 'http://127.0.0.1:7890', NODE_OPTIONS: '--max-old-space-size=4096' },
         enabledServices: null,
         watchedPorts: [80, 3306, 5173],
+        bookmarks: [
+          { id: 'b1', label: 'Vite Dev', url: 'http://localhost:5173' },
+          { id: 'b2', label: 'RabbitMQ 管理', url: 'http://127.0.0.1:15672' }
+        ],
         defaultGroupId: 'g-dev',
         serviceGroups: [
           { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
@@ -699,6 +707,10 @@ export async function mockInvoke<T>(
         { timestampMs: Date.now() - 60000, service: 'mysql', action: 'start', source: 'app', ok: true },
         { timestampMs: Date.now() - 180000, service: 'redis', action: 'stop', source: 'tray', ok: true }
       ] as T
+    case 'files_hash_batch':
+      return ((args.paths as string[]) || []).map(p => ({ path: p, hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', ok: true })) as T
+    case 'checksum_manifest':
+      return 'e3b0c44...  /path/to/file.txt' as T
     case 'ping_host':
       return {
         ok: true,

@@ -194,6 +194,8 @@ pub fn run() {
             tools::snowflake_parse,
             tools::file_hash,
             tools::file_base64,
+            tools::files_hash_batch,
+            tools::checksum_manifest,
             tools::save_png_base64,
             diagnostics::run_diagnostics,
             tray::update_tray_menu,

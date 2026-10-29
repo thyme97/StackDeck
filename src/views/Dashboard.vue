@@ -25,6 +25,27 @@ async function loadEvents() {
 function fmtTime(ms: number) {
   return new Date(ms).toLocaleTimeString()
 }
+
+// 快捷入口书签
+const showBookmarkForm = ref(false)
+const bmLabel = ref('')
+const bmUrl = ref('')
+async function addBookmark() {
+  const label = bmLabel.value.trim()
+  const url = bmUrl.value.trim()
+  if (!label || !url.startsWith('http')) return
+  const bm = { id: `b-${Date.now()}`, label, url }
+  await settings.save({ bookmarks: [...(settings.settings.bookmarks ?? []), bm] })
+  bmLabel.value = ''
+  bmUrl.value = ''
+  showBookmarkForm.value = false
+}
+async function removeBookmark(id: string) {
+  await settings.save({ bookmarks: (settings.settings.bookmarks ?? []).filter((b) => b.id !== id) })
+}
+function openBookmark(url: string) {
+  invoke('open_url', { url }).catch((e) => toasts.error(errText(e)))
+}
 import { confirmDialog } from '../composables/confirm'
 
 const services = useServicesStore()
@@ -300,6 +321,37 @@ async function toggle(id: string, running: boolean) {
       <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
       <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" />
     </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 14px">
+    <h3>
+      {{ t('dash.bookmarks') }}
+      <span style="margin-left: auto"></span>
+      <button class="btn sm" style="font-weight: 500" @click="showBookmarkForm = !showBookmarkForm">
+        ＋ {{ t('dash.addBookmark') }}
+      </button>
+    </h3>
+    <div v-if="showBookmarkForm" style="display: flex; gap: 8px; margin-bottom: 10px">
+      <input class="input" v-model="bmLabel" :placeholder="t('dash.bookmarkLabel')" style="width: 130px" />
+      <input class="input mono" v-model="bmUrl" :placeholder="t('dash.bookmarkUrl')" style="flex: 1" @keyup.enter="addBookmark" />
+      <button class="btn sm primary" @click="addBookmark">{{ t('common.confirm') }}</button>
+    </div>
+    <div v-if="settings.settings.bookmarks?.length" style="display: flex; gap: 8px; flex-wrap: wrap">
+      <span
+        v-for="b in settings.settings.bookmarks"
+        :key="b.id"
+        class="tag"
+        style="cursor: pointer; font-size: 12px; padding: 4px 10px; gap: 6px"
+        @click="openBookmark(b.url)"
+      >
+        🔗 {{ b.label }}
+        <button
+          style="border: none; background: none; color: var(--text-3); cursor: pointer; padding: 0 2px"
+          @click.stop="removeBookmark(b.id)"
+        >✕</button>
+      </span>
+    </div>
+    <div v-else class="muted" style="font-size: 12px">{{ t('dash.bookmarkEmpty') }}</div>
   </div>
 
   <div class="card" v-if="recentEvents.length" style="margin-bottom: 14px">

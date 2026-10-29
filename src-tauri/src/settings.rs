@@ -29,6 +29,16 @@ pub struct Settings {
     pub default_group_id: Option<String>,
     /// 端口关注列表（星标端口，Ports 页置顶显示状态）
     pub watched_ports: Vec<u16>,
+    /// 常用入口书签（总览页一键打开）
+    pub bookmarks: Vec<Bookmark>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bookmark {
+    pub id: String,
+    pub label: String,
+    pub url: String,
 }
 
 impl Default for Settings {
@@ -42,6 +52,7 @@ impl Default for Settings {
             service_groups: vec![],
             default_group_id: None,
             watched_ports: vec![],
+            bookmarks: vec![],
         }
     }
 }
@@ -192,6 +203,7 @@ mod tests {
             env_overrides: std::collections::HashMap::new(),
             enabled_services: Some(vec!["redis".into()]),
             watched_ports: vec![],
+            bookmarks: vec![],
             service_groups: vec![ServiceGroup {
                 id: "g1".into(),
                 name: "dev".into(),

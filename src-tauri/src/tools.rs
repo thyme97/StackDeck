@@ -5,7 +5,8 @@ use std::io::Read;
 use std::path::Path;
 
 use base64::Engine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 fn hex_bytes(data: &[u8]) -> String {
     let mut s = String::with_capacity(data.len() * 2);
@@ -450,6 +451,65 @@ fn file_digest(path: &str, algo: &str) -> Result<String, String> {
         "sha512" => run!(sha2::Sha512),
         _ => return Err(format!("不支持的算法: {algo}")),
     })
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileHashEntry {
+    pub path: String,
+    pub hash: String,
+    pub ok: bool,
+}
+
+/// 批量文件哈希（KitBox 文件批量校验）
+#[tauri::command(async)]
+pub fn files_hash_batch(paths: Vec<String>, algo: String) -> Result<Vec<FileHashEntry>, String> {
+    if paths.is_empty() || paths.len() > 100 {
+        return Err("文件数需在 1~100 之间".into());
+    }
+    Ok(paths
+        .iter()
+        .map(|p| match file_digest(p, &algo) {
+            Ok(h) => FileHashEntry { path: p.clone(), hash: h, ok: true },
+            Err(e) => FileHashEntry { path: p.clone(), hash: format!("ERROR: {e}"), ok: false },
+        })
+        .collect())
+}
+
+/// 生成 GNU 格式校验清单文本（.sha256 等）
+#[tauri::command(async)]
+pub fn checksum_manifest(entries: Vec<FileHashEntry>, algo: String) -> Result<String, String> {
+    let mut lines = vec![];
+    for e in &entries {
+        if e.ok {
+            lines.push(format!("{}  {}", e.hash, e.path));
+        }
+    }
+    Ok(lines.join("\n"))
+}
+
+/// 按清单校验：期望 hash 与实际 hash 比对
+#[tauri::command(async)]
+pub fn checksum_verify(entries: Vec<FileHashEntry>, expected: Vec<(String, String)>) -> Result<Vec<serde_json::Value>, String> {
+    let _ = entries;
+    let mut out = vec![];
+    for (path, expected_hash) in &expected {
+        match file_digest(path, &algo_from_manifest(expected_hash)) {
+            Ok(actual) => out.push(json!({ "path": path, "expected": expected_hash, "actual": actual, "ok": actual == *expected_hash })),
+            Err(e) => out.push(json!({ "path": path, "ok": false, "error": e })),
+        }
+    }
+    Ok(out)
+}
+
+fn algo_from_manifest(hash: &str) -> &'static str {
+    match hash.len() {
+        32 => "md5",
+        40 => "sha1",
+        64 => "sha256",
+        128 => "sha512",
+        _ => "sha256",
+    }
 }
 
 #[tauri::command(async)]
