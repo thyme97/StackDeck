@@ -20,8 +20,8 @@
 - [ ] **DNS 通配符解析**：dnsmasq 管理 `*.test` 一键指向 127.0.0.1（FlyEnv/Laragon）。P2
 - [x] **Nginx 重写规则模板**：WordPress / Laravel / ThinkPHP / 前端 SPA history 模式，站点编辑弹窗选择（v0.8.0）
 - [x] **Composer / npm 镜像源切换**：工具箱「环境」卡，阿里/腾讯/官方一键切换并回显当前源（v0.8.0）
-- [ ] **Hosts 多方案切换**：多套方案文件（开发/测试/生产）保存与一键应用（FlyEnv）。P2
-- [ ] **SSL 证书信息与到期提醒**：已签发证书列表 + 有效期展示（mkcert 长期但自签证书有期）。P2
+- [x] **Hosts 多方案切换**：方案保存（读当前 /etc/hosts 落盘）/应用（走管理员授权 + 自动备份）/删除，Hosts 页方案卡（v0.12.0，FlyEnv）
+- [x] **SSL 证书信息与到期提醒**：certs 目录扫描（openssl -checkend 判过期/30 天内到期），站点卡 SSL 徽章悬浮显示到期日（v0.12.0）
 
 ### B. 对标 DevToys / 其他工具箱——继续移植 KitBox
 

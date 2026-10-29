@@ -5,7 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
-import type { HostEntry } from '../types'
+import type { HostEntry, HostsProfile } from '../types'
 
 const toasts = useToastStore()
 
@@ -169,7 +169,71 @@ async function removeRow(i: number) {
 
 const entryCount = computed(() => rows.value.filter((r) => r.type === 'entry').length)
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadProfiles()
+})
+
+// ---- 多方案切换 ----
+const profiles = ref<HostsProfile[]>([])
+const profileName = ref('')
+const profileBusy = ref(false)
+
+async function loadProfiles() {
+  try {
+    profiles.value = await invoke<HostsProfile[]>('hosts_profiles')
+  } catch {
+    profiles.value = []
+  }
+}
+
+async function saveProfile() {
+  const name = profileName.value.trim()
+  if (!name) return
+  if (!/^[A-Za-z0-9_-]+$/.test(name) || name.length > 32) {
+    toasts.error(t('hosts.profileName'))
+    return
+  }
+  profileBusy.value = true
+  try {
+    // 后端直接读取磁盘当前 /etc/hosts 存为方案（无需授权写入）
+    await invoke('hosts_profile_save', { name })
+    toasts.success(t('hosts.profileSaved'))
+    profileName.value = ''
+    await loadProfiles()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    profileBusy.value = false
+  }
+}
+
+async function applyProfile(name: string) {
+  if (!(await confirmDialog(t('hosts.profileApplyConfirm', { name })))) return
+  profileBusy.value = true
+  try {
+    const raw = await invoke<string>('hosts_profile_read', { name })
+    await invoke('write_hosts', { content: raw })
+    toasts.success(t('hosts.profileApplied'))
+    dirty.value = false
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    profileBusy.value = false
+  }
+}
+
+async function delProfile(name: string) {
+  if (!(await confirmDialog(t('hosts.profileDeleteConfirm', { name })))) return
+  try {
+    await invoke('hosts_profile_delete', { name })
+    toasts.success(t('hosts.profileDeleted'))
+    await loadProfiles()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
 </script>
 
 <template>
@@ -233,5 +297,35 @@ onMounted(load)
     <div class="muted" style="font-size: 11.5px; margin-top: 8px">
       {{ t('hosts.rawMode') }} — {{ t('hosts.saveHint') }}
     </div>
+  </div>
+
+  <!-- 多方案切换 -->
+  <div class="card" style="margin-top: 14px">
+    <h3>
+      {{ t('hosts.profiles') }} ({{ profiles.length }})
+      <span style="margin-left: auto"></span>
+      <input
+        class="input"
+        v-model="profileName"
+        :placeholder="t('hosts.profileName')"
+        style="width: 180px; padding: 4px 10px; font-size: 12px"
+        @keyup.enter="saveProfile"
+      />
+      <button class="btn sm primary" :disabled="profileBusy || !profileName.trim()" @click="saveProfile">
+        {{ t('hosts.profileSave') }}
+      </button>
+    </h3>
+    <div v-if="profiles.length">
+      <div v-for="p in profiles" :key="p.name" class="path-row">
+        <span>🗂️</span>
+        <span class="mono" style="font-weight: 700">{{ p.name }}</span>
+        <span class="muted" style="font-size: 11.5px">{{ t('hosts.profileEntries', { n: p.entryCount }) }}</span>
+        <span class="muted mono" style="font-size: 11px">{{ new Date(p.savedAtMs).toLocaleString() }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm primary" :disabled="profileBusy" @click="applyProfile(p.name)">{{ t('hosts.profileApply') }}</button>
+        <button class="btn sm danger" :disabled="profileBusy" @click="delProfile(p.name)">✕</button>
+      </div>
+    </div>
+    <div v-else class="muted" style="font-size: 12.5px">{{ t('hosts.profileEmpty') }}</div>
   </div>
 </template>

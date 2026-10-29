@@ -290,6 +290,11 @@ const groups: CatalogGroup[] = [
 let flipCount = 0
 // mock PHP 托管扩展（php_ext_toggle 在 mock 模式下的内存态）
 let phpExtManaged: string[] = ['redis']
+// mock hosts 方案（hosts_profile_* 在 mock 模式下的内存态）
+let mockProfiles: { name: string; savedAtMs: number; entryCount: number }[] = [
+  { name: 'dev', savedAtMs: Date.now() - 86400000, entryCount: 3 },
+  { name: 'prod', savedAtMs: Date.now() - 172800000, entryCount: 5 }
+]
 // mock 数据库列表（db_create/db_drop 在 mock 模式下的内存态）
 let mockDbs: { name: string; system: boolean }[] = [
   { name: 'myapp', system: false },
@@ -789,6 +794,27 @@ export async function mockInvoke<T>(
       } as T
     case 'svc_port_edit_save':
       return { ok: true, config_file: '/opt/homebrew/etc/redis.conf', backup_file: '/opt/homebrew/etc/redis.conf.stackdeck-bak', note: `已替换端口行（${args.newPort}），重启服务后生效` } as T
+    case 'certs_list':
+      return [
+        { domain: 'shop.test', file: '/certs/shop.test.pem', endDate: 'Aug 24 12:00:00 2028 GMT', expired: false, expiringSoon: false },
+        { domain: 'legacy.test', file: '/certs/legacy.test.pem', endDate: 'Nov 01 09:00:00 2026 GMT', expired: false, expiringSoon: true }
+      ] as T
+    case 'hosts_profiles':
+      return structuredClone(mockProfiles) as T
+    case 'hosts_profile_save': {
+      const name = String(args.name)
+      if (mockProfiles.some((p2) => p2.name === name)) {
+        mockProfiles = mockProfiles.map((p2) => (p2.name === name ? { ...p2, savedAtMs: Date.now() } : p2))
+      } else {
+        mockProfiles.push({ name, savedAtMs: Date.now(), entryCount: 4 })
+      }
+      return (mockProfiles.find((p2) => p2.name === name)) as T
+    }
+    case 'hosts_profile_read':
+      return '##\n# mock profile\n127.0.0.1 localhost\n' as T
+    case 'hosts_profile_delete':
+      mockProfiles = mockProfiles.filter((p2) => p2.name !== String(args.name))
+      return true as T
     case 'db_list':
       return structuredClone(mockDbs) as T
     case 'db_create': {

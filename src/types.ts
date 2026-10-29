@@ -128,6 +128,34 @@ export interface PortEditInfo {
   note: string
 }
 
+export interface CertEntry {
+  domain: string
+  file: string
+  endDate: string
+  expired: boolean
+  expiringSoon: boolean
+}
+
+export interface HostsProfile {
+  name: string
+  savedAtMs: number
+  entryCount: number
+}
+
+export interface CertEntry {
+  domain: string
+  file: string
+  endDate: string
+  expired: boolean
+  expiringSoon: boolean
+}
+
+export interface HostsProfile {
+  name: string
+  savedAtMs: number
+  entryCount: number
+}
+
 export interface DbEntry {
   name: string
   system: boolean

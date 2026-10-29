@@ -8,7 +8,7 @@ import { useSitesStore } from '../stores/sites'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { t } from '../i18n'
-import type { ProbeResult, Site } from '../types'
+import type { CertEntry, ProbeResult, Site } from '../types'
 import Modal from '../components/Modal.vue'
 
 const sites = useSitesStore()
@@ -25,6 +25,27 @@ const probingId = ref('')
 // hosts 注册状态
 const hostDomains = ref<Set<string>>(new Set())
 const syncingHosts = ref(false)
+
+// SSL 证书到期信息：domain → CertEntry
+const certMap = ref<Record<string, CertEntry>>({})
+const certTag = (s: Site) => {
+  const c = certMap.value[s.domain]
+  if (!c) return { cls: '', title: '' }
+  if (c.expired) return { cls: 'err', title: t('sites.certExpired', { date: c.endDate }) }
+  if (c.expiringSoon) return { cls: 'warn', title: t('sites.certExpiring', { date: c.endDate }) }
+  return { cls: '', title: t('sites.certOk', { date: c.endDate }) }
+}
+
+async function loadCerts() {
+  try {
+    const list = await invoke<CertEntry[]>('certs_list')
+    const m: Record<string, CertEntry> = {}
+    for (const c of list) m[c.domain] = c
+    certMap.value = m
+  } catch {
+    certMap.value = {}
+  }
+}
 
 async function loadHostDomains() {
   try {
@@ -200,6 +221,7 @@ async function genCert() {
 onMounted(() => {
   sites.load().catch((e) => toasts.error(errText(e)))
   loadHostDomains()
+  loadCerts()
 })
 </script>
 
@@ -233,7 +255,7 @@ onMounted(() => {
         <span v-if="s.php" class="tag" :class="phpRunning() ? '' : 'warn'" :title="phpRunning() ? '' : t('sites.phpNotRunning')">
           {{ t('sites.php') }}<template v-if="!phpRunning()"> ⚠</template>
         </span>
-        <span v-if="s.ssl" class="tag">SSL</span>
+        <span v-if="s.ssl" class="tag" :class="certTag(s).cls" :title="certTag(s).title">SSL</span>
         <span v-if="s.enabled" class="tag mono" :class="inHosts(s) ? 'ok' : ''" style="font-size: 10px">
           {{ inHosts(s) ? 'hosts ✓' : 'hosts —' }}
         </span>

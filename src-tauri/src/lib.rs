@@ -1,6 +1,7 @@
 //! StackDeck 应用入口：窗口、托盘、命令注册。
 
 mod catalog;
+mod certs;
 mod crontab;
 mod data;
 mod db;
@@ -8,6 +9,7 @@ mod diagnostics;
 mod redis_browser;
 mod envs;
 mod files;
+mod hostprofile;
 mod hosts;
 pub mod mcp;
 mod netutil;
@@ -211,6 +213,11 @@ pub fn run() {
             db::db_drop,
             svcport::svc_port_edit_info,
             svcport::svc_port_edit_save,
+            certs::certs_list,
+            hostprofile::hosts_profiles,
+            hostprofile::hosts_profile_save,
+            hostprofile::hosts_profile_read,
+            hostprofile::hosts_profile_delete,
             php_ext::php_ext_toggle,
             tray::update_tray_menu,
             window_bounds::set_window_title,
