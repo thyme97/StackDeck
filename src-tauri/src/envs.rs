@@ -4,6 +4,7 @@
 //! - 应用级覆盖变量注入到 dev server 启动进程（绝不改写 shell profile）
 
 use std::path::PathBuf;
+use std::process::Command;
 
 use serde::Serialize;
 
@@ -112,6 +113,74 @@ pub fn load_overrides(data_dir: &std::path::Path) -> Vec<EnvVar> {
         .unwrap_or_default()
 }
 
+// ---------------------------------------------------------------------------
+// npm / Composer 镜像源切换（国内生态刚需）
+// ---------------------------------------------------------------------------
+
+pub fn valid_registry_url(url: &str) -> bool {
+    url.starts_with("https://")
+        && url.len() > 8
+        && url.len() <= 200
+        && !url.chars().any(|c| c.is_whitespace())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryInfo {
+    pub current: String,
+    pub tool: String,
+}
+
+#[tauri::command(async)]
+pub fn registry_current_cmd(tool: String) -> Result<RegistryInfo, String> {
+    let tool_s = tool.as_str();
+    if tool_s != "npm" && tool_s != "composer" {
+        return Err(format!("不支持的工具: {tool}"));
+    }
+    let bin = crate::util::find_binary(tool_s, false)
+        .ok_or_else(|| format!("未找到 {tool_s}，请先安装"))?;
+    let args: Vec<&str> = if tool_s == "npm" {
+        vec!["config", "get", "registry"]
+    } else {
+        vec!["config", "-g", "repos.packagist.url"]
+    };
+    let out = Command::new(&bin)
+        .args(&args)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(RegistryInfo {
+        tool: tool_s.into(),
+        current: text,
+    })
+}
+
+#[tauri::command(async)]
+pub fn registry_set_cmd(tool: String, url: String) -> Result<String, String> {
+    let tool_s = tool.as_str();
+    if tool_s != "npm" && tool_s != "composer" {
+        return Err(format!("不支持的工具: {tool}"));
+    }
+    if !valid_registry_url(&url) {
+        return Err("镜像地址必须为 https:// 开头的合法 URL".into());
+    }
+    let bin = crate::util::find_binary(tool_s, false)
+        .ok_or_else(|| format!("未找到 {tool_s}，请先安装"))?;
+    let args: Vec<&str> = if tool_s == "npm" {
+        vec!["config", "set", "registry", url.as_str()]
+    } else {
+        vec!["config", "-g", "repos.packagist.url", url.as_str()]
+    };
+    let out = Command::new(&bin)
+        .args(&args)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok(format!("{tool_s} 镜像源已切换为 {url}"))
+}
+
 #[tauri::command(async)]
 pub fn get_env_info_cmd() -> EnvInfo {
     get_env_info()
@@ -140,6 +209,21 @@ mod tests {
         assert_eq!(dirs.len(), 4);
         assert!(dirs[0].exists, "/bin 必然存在");
         assert!(!dirs[3].exists);
+    }
+
+    #[test]
+    fn test_valid_registry_url() {
+        assert!(valid_registry_url("https://registry.npmmirror.com"));
+        assert!(valid_registry_url("https://mirrors.aliyun.com/composer/"));
+        assert!(!valid_registry_url("http://insecure.com"));
+        assert!(!valid_registry_url("https://has space.com"));
+        assert!(!valid_registry_url(""));
+    }
+
+    #[test]
+    fn test_registry_current_cmd_rejects_unknown_tool() {
+        let r = registry_current_cmd("yarn".into());
+        assert!(r.is_err());
     }
 
     #[test]

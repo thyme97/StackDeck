@@ -22,6 +22,9 @@ pub struct Site {
     pub ssl: bool,
     pub enabled: bool,
     pub created_at: u64,
+    /// 重写模板：none(通用) | wordpress | laravel | spa | thinkphp
+    #[serde(default)]
+    pub template: String,
 }
 
 impl Default for Site {
@@ -36,6 +39,7 @@ impl Default for Site {
             ssl: false,
             enabled: true,
             created_at: 0,
+            template: "none".into(),
         }
     }
 }
@@ -124,10 +128,29 @@ pub fn generate_nginx_conf(site: &Site, cert: Option<&str>, key: Option<&str>) -
     c.push_str("    index index.html index.htm index.php;\n");
     c.push_str("    charset utf-8;\n\n");
     c.push_str("    location / {\n");
-    if site.php {
-        c.push_str("        try_files $uri $uri/ /index.php?$query_string;\n");
-    } else {
-        c.push_str("        try_files $uri $uri/;\n");
+    // 模板优先：wordpress/laravel/thinkphp 是 PHP 应用框架路由；spa 是前端 history 路由
+    match site.template.as_str() {
+        "wordpress" => {
+            c.push_str("        try_files $uri $uri/ /index.php?$args;\n");
+        }
+        "laravel" => {
+            c.push_str("        try_files $uri $uri/ /index.php?$query_string;\n");
+        }
+        "spa" => {
+            c.push_str("        try_files $uri $uri/ /index.html;\n");
+        }
+        "thinkphp" => {
+            c.push_str("        if (!-e $request_filename) {\n");
+            c.push_str("            rewrite ^(.*)$ /index.php?s=$1 last;\n");
+            c.push_str("        }\n");
+        }
+        _ => {
+            if site.php {
+                c.push_str("        try_files $uri $uri/ /index.php?$query_string;\n");
+            } else {
+                c.push_str("        try_files $uri $uri/;\n");
+            }
+        }
     }
     c.push_str("    }\n");
     if site.php {
@@ -608,6 +631,7 @@ mod tests {
             ssl: false,
             enabled: true,
             created_at: 1,
+            template: "none".into(),
         }
     }
 
@@ -634,6 +658,20 @@ mod tests {
         assert!(conf.contains("ssl_certificate_key /certs/myapp.test.key"));
         assert!(!conf.contains("fastcgi_pass"));
         assert!(conf.contains("try_files $uri $uri/;"));
+    }
+
+    #[test]
+    fn test_generate_nginx_conf_templates() {
+        let mut s = site();
+        s.template = "wordpress".into();
+        let conf = generate_nginx_conf(&s, None, None);
+        assert!(conf.contains("try_files $uri $uri/ /index.php?$args;"), "{conf}");
+        s.template = "spa".into();
+        let conf = generate_nginx_conf(&s, None, None);
+        assert!(conf.contains("try_files $uri $uri/ /index.html;"), "{conf}");
+        s.template = "thinkphp".into();
+        let conf = generate_nginx_conf(&s, None, None);
+        assert!(conf.contains("rewrite ^(.*)$ /index.php?s=$1 last;"), "{conf}");
     }
 
     #[test]

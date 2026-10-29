@@ -165,6 +165,8 @@ export interface Site {
   ssl: boolean
   enabled: boolean
   createdAt: number
+  /** 重写模板：none(通用) | wordpress | laravel | spa | thinkphp */
+  template: string
 }
 
 export interface ProbeResult {

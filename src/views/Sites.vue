@@ -88,7 +88,8 @@ function emptySite(): Site {
     php: false,
     ssl: false,
     enabled: true,
-    createdAt: 0
+    createdAt: 0,
+    template: 'none'
   }
 }
 
@@ -98,11 +99,11 @@ async function browseRoot() {
 }
 
 function add() {
-  editing.value = emptySite()
+  editing.value = { ...emptySite(), template: 'none' }
   syncHosts.value = true
 }
 function edit(s: Site) {
-  editing.value = { ...s }
+  editing.value = { ...s, template: s.template || 'none' }
   syncHosts.value = false
 }
 
@@ -314,6 +315,16 @@ onMounted(() => {
         </select>
         <span class="muted" style="width: 40px; flex: none; text-align: right">{{ t('sites.port') }}</span>
         <input class="input mono" type="number" v-model.number="editing.port" style="width: 90px" />
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 110px; flex: none">{{ t('sites.rewriteTpl') }}</span>
+        <select class="input" v-model="editing.template" style="flex: 1">
+          <option value="none">{{ t('sites.tplNone') }}</option>
+          <option value="wordpress">WordPress</option>
+          <option value="laravel">Laravel</option>
+          <option value="thinkphp">ThinkPHP</option>
+          <option value="spa">{{ t('sites.tplSpa') }}</option>
+        </select>
       </label>
       <label style="display: flex; gap: 18px; font-size: 12.5px">
         <span style="display: flex; align-items: center; gap: 6px">

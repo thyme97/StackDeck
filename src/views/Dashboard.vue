@@ -127,6 +127,17 @@ async function confirmCreateGroup() {
   showCreateGroup.value = false
 }
 
+// 组内成员排序（↑↓，决定启动组执行顺序）
+async function moveMember(gid: string, idx: number, dir: -1 | 1) {
+  const groups = settings.settings.serviceGroups ?? []
+  const g = groups.find((x) => x.id === gid)
+  if (!g) return
+  const j = idx + dir
+  if (j < 0 || j >= g.services.length) return
+  ;[g.services[idx], g.services[j]] = [g.services[j], g.services[idx]]
+  await settings.save({ serviceGroups: groups })
+}
+
 // 可添加的候选服务（排除已在组内的）
 function addCandidates(gid: string) {
   const g = settings.settings.serviceGroups?.find((x) => x.id === gid)
@@ -317,7 +328,7 @@ async function toggle(id: string, running: boolean) {
         <button class="btn sm danger" @click="removeGroup(g.id, g.name)">✕</button>
       </div>
       <div
-        v-for="id in g.services"
+        v-for="(id, midx) in g.services"
         :key="id"
         class="group-member"
         :class="{ missing: services.byId(id)?.installed === false }"
@@ -333,6 +344,10 @@ async function toggle(id: string, running: boolean) {
           :title="t('dash.groupMemberMissing')"
         >⚠</span>
         <span style="flex: 1"></span>
+        <span style="display: flex; gap: 2px">
+          <button class="btn sm" style="padding: 1px 5px" :title="t('dash.moveUp')" @click.stop="moveMember(g.id, midx, -1)" :disabled="midx === 0">↑</button>
+          <button class="btn sm" style="padding: 1px 5px" :title="t('dash.moveDown')" @click.stop="moveMember(g.id, midx, 1)" :disabled="midx === g.services.length - 1">↓</button>
+        </span>
         <Toggle
           size="sm"
           :model-value="services.byId(id)?.running === true"

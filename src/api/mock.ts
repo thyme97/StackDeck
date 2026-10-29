@@ -338,6 +338,7 @@ const mockSites: Site[] = [
     port: 80,
     php: true,
     ssl: false,
+    template: 'none',
     enabled: true,
     createdAt: 1730000000
   },
@@ -349,6 +350,7 @@ const mockSites: Site[] = [
     port: 443,
     php: false,
     ssl: true,
+    template: 'none',
     enabled: true,
     createdAt: 1730001000
   },
@@ -360,6 +362,7 @@ const mockSites: Site[] = [
     port: 80,
     php: false,
     ssl: false,
+    template: 'spa',
     enabled: false,
     createdAt: 1730002000
   }

@@ -175,6 +175,8 @@ pub fn run() {
             projects::stop_project,
             projects::project_log,
             envs::get_env_info_cmd,
+            envs::registry_current_cmd,
+            envs::registry_set_cmd,
             data::export_data,
             data::import_data,
             netutil::ping_host,

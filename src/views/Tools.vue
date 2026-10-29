@@ -8,8 +8,9 @@ import ToolsGenerate from './tools/ToolsGenerate.vue'
 import ToolsConvert from './tools/ToolsConvert.vue'
 import ToolsNetwork from './tools/ToolsNetwork.vue'
 import ToolsFile from './tools/ToolsFile.vue'
+import ToolsEnv from './tools/ToolsEnv.vue'
 
-type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file'
+type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file' | 'env'
 const cat = ref<Cat>('encode')
 
 const cats: { id: Cat; label: () => string; comp: unknown }[] = [
@@ -18,7 +19,8 @@ const cats: { id: Cat; label: () => string; comp: unknown }[] = [
   { id: 'generate', label: () => t('tools.catGenerate'), comp: markRaw(ToolsGenerate) },
   { id: 'convert', label: () => t('tools.catConvert'), comp: markRaw(ToolsConvert) },
   { id: 'network', label: () => t('tools.catNetwork'), comp: markRaw(ToolsNetwork) },
-  { id: 'file', label: () => t('tools.catFile'), comp: markRaw(ToolsFile) }
+  { id: 'file', label: () => t('tools.catFile'), comp: markRaw(ToolsFile) },
+  { id: 'env', label: () => t('tools.catEnv'), comp: markRaw(ToolsEnv) }
 ]
 </script>
 

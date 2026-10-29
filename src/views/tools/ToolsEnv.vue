@@ -1,0 +1,114 @@
+<script setup lang="ts">
+// 环境：npm / Composer 镜像源切换（国内生态）
+import { onMounted, ref } from 'vue'
+import { invoke } from '../../api/client'
+import { useToastStore } from '../../stores/services'
+import { errText } from '../../utils'
+import { t } from '../../i18n'
+
+const toasts = useToastStore()
+
+const NPM_PRESETS = [
+  { label: '官方', url: 'https://registry.npmjs.org/' },
+  { label: '淘宝 npmmirror', url: 'https://registry.npmmirror.com' },
+  { label: '腾讯云', url: 'https://mirrors.cloud.tencent.com/npm/' }
+]
+const COMPOSER_PRESETS = [
+  { label: '官方 Packagist', url: 'https://packagist.org' },
+  { label: '阿里云', url: 'https://mirrors.aliyun.com/composer/' },
+  { label: '腾讯云', url: 'https://mirrors.cloud.tencent.com/composer/' }
+]
+
+const npmCurrent = ref('')
+const composerCurrent = ref('')
+const npmMissing = ref(false)
+const composerMissing = ref(false)
+const busy = ref(false)
+
+async function load() {
+  busy.value = true
+  try {
+    const npm = await invoke<{ current: string }>('registry_current_cmd', { tool: 'npm' })
+    npmCurrent.value = npm.current
+  } catch (e) {
+    npmMissing.value = errText(e).includes('未找到')
+    npmCurrent.value = ''
+  }
+  try {
+    const composer = await invoke<{ current: string }>('registry_current_cmd', { tool: 'composer' })
+    composerCurrent.value = composer.current
+  } catch (e) {
+    composerMissing.value = errText(e).includes('未找到')
+    composerCurrent.value = ''
+  } finally {
+    busy.value = false
+  }
+}
+
+async function setRegistry(tool: 'npm' | 'composer', url: string) {
+  busy.value = true
+  try {
+    await invoke('registry_set_cmd', { tool, url })
+    toasts.success(`✓ ${tool} → ${url}`)
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    busy.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="grid-2" style="align-items: start">
+    <div class="card">
+      <h3>npm 镜像源</h3>
+      <div v-if="npmMissing" class="muted" style="font-size: 12px">{{ t('tools.deskOnly') }}（未找到 npm）</div>
+      <template v-else>
+        <div class="mono muted" style="font-size: 11.5px; margin-bottom: 8px; word-break: break-all">
+          {{ npmCurrent || '—' }}
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <button
+            v-for="p in NPM_PRESETS"
+            :key="p.url"
+            class="btn sm"
+            :class="npmCurrent === p.url ? 'primary' : ''"
+            :disabled="busy || npmCurrent === p.url"
+            style="justify-content: flex-start; text-align: left"
+            @click="setRegistry('npm', p.url)"
+          >
+            {{ p.label }}
+            <span class="mono muted" style="font-size: 10px; margin-left: 6px">{{ p.url }}</span>
+          </button>
+        </div>
+      </template>
+    </div>
+
+    <div class="card">
+      <h3>Composer 镜像源</h3>
+      <div v-if="composerMissing" class="muted" style="font-size: 12px">未找到 Composer</div>
+      <template v-else>
+        <div class="mono muted" style="font-size: 11.5px; margin-bottom: 8px; word-break: break-all">
+          {{ composerCurrent || '—' }}
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <button
+            v-for="p in COMPOSER_PRESETS"
+            :key="p.url"
+            class="btn sm"
+            :class="composerCurrent === p.url ? 'primary' : ''"
+            :disabled="busy || composerCurrent === p.url"
+            style="justify-content: flex-start; text-align: left"
+            @click="setRegistry('composer', p.url)"
+          >
+            {{ p.label }}
+            <span class="mono muted" style="font-size: 10px; margin-left: 6px">{{ p.url }}</span>
+          </button>
+        </div>
+      </template>
+    </div>
+  </div>
+</template>

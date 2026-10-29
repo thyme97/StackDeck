@@ -18,8 +18,8 @@
 - [ ] **Apache 虚拟主机支持**：站点管理当前仅 nginx/caddy，补 httpd vhost 生成（FlyEnv）。P2
 - [ ] **Redis 键值浏览器**：KEYS/GET/SET/TTL/DEL 简易客户端（FlyEnv/Laragon）。P2
 - [ ] **DNS 通配符解析**：dnsmasq 管理 `*.test` 一键指向 127.0.0.1（FlyEnv/Laragon）。P2
-- [ ] **Nginx 重写规则模板**：WordPress / Laravel / ThinkPHP / 前端 SPA history 模式，插入站点 conf（Laragon）。P1
-- [ ] **Composer / npm 镜像源切换**：阿里/腾讯/官方一键切换并回显当前源（国内生态刚需）。P1
+- [x] **Nginx 重写规则模板**：WordPress / Laravel / ThinkPHP / 前端 SPA history 模式，站点编辑弹窗选择（v0.8.0）
+- [x] **Composer / npm 镜像源切换**：工具箱「环境」卡，阿里/腾讯/官方一键切换并回显当前源（v0.8.0）
 - [ ] **Hosts 多方案切换**：多套方案文件（开发/测试/生产）保存与一键应用（FlyEnv）。P2
 - [ ] **SSL 证书信息与到期提醒**：已签发证书列表 + 有效期展示（mkcert 长期但自签证书有期）。P2
 
