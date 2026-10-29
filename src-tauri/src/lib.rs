@@ -2,6 +2,7 @@
 
 mod catalog;
 mod certs;
+mod aesmodes;
 mod crontab;
 mod data;
 mod db;
@@ -214,6 +215,11 @@ pub fn run() {
             svcport::svc_port_edit_info,
             svcport::svc_port_edit_save,
             certs::certs_list,
+            aesmodes::aes_cbc_encrypt,
+            aesmodes::aes_cbc_decrypt,
+            aesmodes::aes_ecb_encrypt,
+            aesmodes::aes_ecb_decrypt,
+            aesmodes::random_key_hex,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

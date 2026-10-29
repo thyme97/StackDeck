@@ -211,6 +211,6 @@ onBeforeUnmount(() => {
         </tr>
       </tbody>
     </table>
-    <div v-else class="empty"><span class="empty-icon">🔌</span>{{ t('ports.noPorts') }}</div>
+    <EmptyState v-else kind="plug" :title="t('ports.noPorts')" />
   </div>
 </template>

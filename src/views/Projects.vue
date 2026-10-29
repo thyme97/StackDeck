@@ -9,6 +9,7 @@ import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
 import type { Project, ProjectWithState } from '../types'
 import Modal from '../components/Modal.vue'
+import EmptyState from '../components/EmptyState.vue'
 
 const toasts = useToastStore()
 const projects = ref<ProjectWithState[]>([])
@@ -250,7 +251,12 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <div class="card" v-else>
-    <div class="empty"><span class="empty-icon">📁</span>{{ loading ? t('common.loading') : t('projects.empty') }}</div>
+    <EmptyState v-if="loading" kind="folder" :title="t('common.loading')" />
+    <EmptyState v-else kind="folder" :title="t('projects.empty')" :hint="t('projects.emptyHint')">
+      <button class="btn sm primary" :disabled="scanning" @click="scan">
+        <span v-if="scanning" class="spin"></span>{{ t('projects.rescan') }}
+      </button>
+    </EmptyState>
   </div>
 
   <!-- 编辑 -->

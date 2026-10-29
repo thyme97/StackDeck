@@ -794,6 +794,16 @@ export async function mockInvoke<T>(
       } as T
     case 'svc_port_edit_save':
       return { ok: true, config_file: '/opt/homebrew/etc/redis.conf', backup_file: '/opt/homebrew/etc/redis.conf.stackdeck-bak', note: `已替换端口行（${args.newPort}），重启服务后生效` } as T
+    case 'aes_cbc_encrypt':
+      return btoa('mockcbc-' + String(args.text).slice(0, 8) + '-iv0123456789abcdef') as T
+    case 'aes_cbc_decrypt':
+      return 'mock-plain-text' as T
+    case 'aes_ecb_encrypt':
+      return btoa('mockecb-' + String(args.text).slice(0, 8)) as T
+    case 'aes_ecb_decrypt':
+      return 'mock-plain-text' as T
+    case 'random_key_hex':
+      return Array.from({ length: Number(args.bytes) * 2 }, () => Math.floor(Math.random() * 16).toString(16)).join('') as T
     case 'certs_list':
       return [
         { domain: 'shop.test', file: '/certs/shop.test.pem', endDate: 'Aug 24 12:00:00 2028 GMT', expired: false, expiringSoon: false },

@@ -5,6 +5,7 @@ import { invoke } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { errText } from '../utils'
 import { t } from '../i18n'
+import EmptyState from '../components/EmptyState.vue'
 import type { PhpExtReport } from '../types'
 
 const toasts = useToastStore()
@@ -104,9 +105,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div v-if="report && !report.phpFound" class="empty" style="padding: 24px 0">
-    <span class="empty-icon">🧩</span>{{ t('phpext.notFound') }}
-  </div>
+  <EmptyState v-if="report && !report.phpFound" kind="box" :title="t('phpext.notFound')" />
   <div v-else-if="report" class="phpext">
     <div class="pe-meta muted">
       <span class="mono">PHP {{ report.version || '?' }}</span>

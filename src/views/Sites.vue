@@ -10,6 +10,7 @@ import { showContextMenu, type ContextMenuItem } from '../composables/contextMen
 import { t } from '../i18n'
 import type { CertEntry, ProbeResult, Site } from '../types'
 import Modal from '../components/Modal.vue'
+import EmptyState from '../components/EmptyState.vue'
 
 const sites = useSitesStore()
 const services = useServicesStore()
@@ -281,7 +282,10 @@ onMounted(() => {
     </div>
   </div>
   <div class="card" v-else style="margin-bottom: 14px">
-    <div class="empty"><span class="empty-icon">🌐</span>{{ t('sites.empty') }}</div>
+    <EmptyState kind="globe" :title="t('sites.empty')">
+      <button class="btn sm primary" @click="add">{{ t('sites.add') }}</button>
+      <button class="btn sm" @click="syncHostsNow">{{ t('sites.syncHostsNow') }}</button>
+    </EmptyState>
   </div>
 
   <div class="grid-2" style="align-items: start">

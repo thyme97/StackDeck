@@ -7,6 +7,7 @@ import { errText } from '../utils'
 import { t } from '../i18n'
 import { confirmDialog } from '../composables/confirm'
 import { useCopy } from '../composables/useCopy'
+import EmptyState from '../components/EmptyState.vue'
 import type { RedisKeyInfo, RedisValue } from '../types'
 
 const toasts = useToastStore()
@@ -105,10 +106,7 @@ onMounted(scan)
             <button class="rb-keybtn danger" :title="t('common.delete')" @click.stop="delKey(k.key)">✕</button>
           </div>
         </div>
-        <div v-else class="empty" style="padding: 24px 0">
-          <span class="empty-icon">🔑</span>
-          {{ loading ? t('common.loading') : t('redis.noKeys') }}
-        </div>
+        <EmptyState v-else kind="key" :title="loading ? t('common.loading') : t('redis.noKeys')" />
         <div v-if="keys.length" class="muted" style="font-size: 11px; padding: 6px 4px 0">
           {{ keys.length }} 个键
         </div>

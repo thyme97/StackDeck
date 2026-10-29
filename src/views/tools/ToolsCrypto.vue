@@ -58,6 +58,57 @@ async function aesDecrypt() {
   }
 }
 
+// AES-CBC / ECB（Key/IV 显式 hex 输入；CBC 密文自带 IV，可留空）
+const cbcIn = ref('')
+const cbcKey = ref('')
+const cbcIv = ref('')
+const cbcOut = ref('')
+async function cbcEncrypt() {
+  try {
+    cbcOut.value = await invoke<string>('aes_cbc_encrypt', {
+      text: cbcIn.value,
+      keyHex: cbcKey.value,
+      ivHex: cbcIv.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function cbcDecrypt() {
+  try {
+    cbcOut.value = await invoke<string>('aes_cbc_decrypt', {
+      cipherB64: cbcIn.value,
+      keyHex: cbcKey.value,
+      ivHex: cbcIv.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function ecbEncrypt() {
+  try {
+    cbcOut.value = await invoke<string>('aes_ecb_encrypt', { text: cbcIn.value, keyHex: cbcKey.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function ecbDecrypt() {
+  try {
+    cbcOut.value = await invoke<string>('aes_ecb_decrypt', { cipherB64: cbcIn.value, keyHex: cbcKey.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function fillKey(bytes: number, target: 'key' | 'iv') {
+  try {
+    const hex = await invoke<string>('random_key_hex', { bytes })
+    if (target === 'key') cbcKey.value = hex
+    else cbcIv.value = hex
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 // 密码生成
 const pwLen = ref(20)
 const pwUpper = ref(true)
@@ -148,6 +199,29 @@ const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
         <button v-if="aesOut" class="btn sm" @click="copy(aesOut)">{{ t('common.copy') }}</button>
       </div>
       <pre v-if="aesOut" class="log-box" style="max-height: 120px">{{ aesOut }}</pre>
+    </div>
+
+    <!-- AES-CBC / ECB -->
+    <div class="card">
+      <h3>{{ t('tools.aesModes') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.aesModesHint') }}</div>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <input class="input mono" v-model="cbcKey" :placeholder="t('tools.aesKeyHex')" style="flex: 1" />
+        <button class="btn sm" :title="t('tools.randKey')" @click="fillKey(32, 'key')">🎲</button>
+      </div>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <input class="input mono" v-model="cbcIv" :placeholder="t('tools.aesIvHex')" style="flex: 1" />
+        <button class="btn sm" :title="t('tools.randIv')" @click="fillKey(16, 'iv')">🎲</button>
+      </div>
+      <textarea class="input mono" rows="3" v-model="cbcIn" :placeholder="t('tools.input') + ' / ' + t('tools.cipherPlaceholder')" />
+      <div class="btn-group" style="margin: 10px 0; flex-wrap: wrap">
+        <button class="btn sm primary" @click="cbcEncrypt">CBC {{ t('tools.encrypt') }}</button>
+        <button class="btn sm" @click="cbcDecrypt">CBC {{ t('tools.decrypt') }}</button>
+        <button class="btn sm primary" @click="ecbEncrypt">ECB {{ t('tools.encrypt') }}</button>
+        <button class="btn sm" @click="ecbDecrypt">ECB {{ t('tools.decrypt') }}</button>
+        <button v-if="cbcOut" class="btn sm" @click="copy(cbcOut)">{{ t('common.copy') }}</button>
+      </div>
+      <pre v-if="cbcOut" class="log-box" style="max-height: 120px">{{ cbcOut }}</pre>
     </div>
 
     <!-- 密码生成 -->

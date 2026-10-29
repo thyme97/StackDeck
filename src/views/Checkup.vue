@@ -153,6 +153,6 @@ onMounted(run)
     </div>
   </div>
   <div class="card" v-else-if="report" style="margin-top: 14px">
-    <div class="empty"><span class="empty-icon">✅</span>{{ t('checkup.allGood') }}</div>
+    <EmptyState kind="check" :title="t('checkup.allGood')" />
   </div>
 </template>
