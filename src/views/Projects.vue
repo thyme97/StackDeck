@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { confirmDialog } from '../composables/confirm'
 import { errText } from '../utils'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { pickDirectory } from '../api/dialog'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
@@ -86,6 +86,7 @@ async function browsePath() {
 
 function add() {
   editing.value = { id: '', name: '', path: '', type: 'manual', command: '', autoDetected: false }
+  editingOriginal.value = JSON.stringify(editing.value)
 }
 function edit(p: ProjectWithState) {
   editing.value = {
@@ -96,6 +97,17 @@ function edit(p: ProjectWithState) {
     command: p.command,
     autoDetected: p.autoDetected
   }
+  editingOriginal.value = JSON.stringify(editing.value)
+}
+
+// 未保存提醒：弹窗内容与打开时快照不一致时，关闭需确认
+const editingOriginal = ref('')
+const editingDirty = computed(
+  () => !!editing.value && JSON.stringify(editing.value) !== editingOriginal.value
+)
+async function closeEditing() {
+  if (editingDirty.value && !(await confirmDialog(t('projects.unsavedConfirm')))) return
+  editing.value = null
 }
 
 async function save() {
@@ -263,7 +275,7 @@ onBeforeUnmount(() => {
   <Modal
     v-if="editing"
     :title="editing.id ? t('projects.edit') : t('projects.add')"
-    @close="editing = null"
+    @close="closeEditing"
   >
     <div style="display: flex; flex-direction: column; gap: 12px">
       <label style="display: flex; align-items: center; gap: 10px">
@@ -293,7 +305,7 @@ onBeforeUnmount(() => {
       </label>
     </div>
     <template #footer>
-      <button class="btn" @click="editing = null">{{ t('common.cancel') }}</button>
+      <button class="btn" @click="closeEditing">{{ t('common.cancel') }}</button>
       <button class="btn primary" @click="save">{{ t('common.save') }}</button>
     </template>
   </Modal>

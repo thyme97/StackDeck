@@ -120,10 +120,63 @@ const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return items.value
   const terms = q.split(/\s+/)
-  return items.value.filter((it) => {
+  const hits = items.value.filter((it) => {
     const hay = (it.label + ' ' + it.keywords + ' ' + it.category).toLowerCase()
     return terms.every((term) => hay.includes(term))
   })
+  // 最近使用优先（稳定排序：命中顺序内，recent 的排前面）
+  const recent = recentIds()
+  return [...hits].sort(
+    (a, b) => Number(recent.includes(b.id)) - Number(recent.includes(a.id))
+  )
+})
+
+// ---- 分组渲染：按 category 聚合，保持过滤后的顺序 ----
+interface Group {
+  label: string
+  items: Item[]
+  // 组内第一项在扁平列表中的下标（键盘导航用）
+  offset: number
+}
+const grouped = computed<Group[]>(() => {
+  const out: Group[] = []
+  let cur: Group | null = null
+  filtered.value.forEach((it, i) => {
+    if (!cur || cur.label !== it.category) {
+      cur = { label: it.category, items: [], offset: i }
+      out.push(cur)
+    }
+    cur.items.push(it)
+  })
+  return out
+})
+
+// ---- 最近使用（localStorage，最多 8 条）----
+const RECENT_KEY = 'stackdeck.paletteRecent'
+function recentIds(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY)
+    const arr = raw ? (JSON.parse(raw) as string[]) : []
+    return Array.isArray(arr) ? arr : []
+  } catch {
+    return []
+  }
+}
+function pushRecent(id: string) {
+  try {
+    const next = [id, ...recentIds().filter((x) => x !== id)].slice(0, 8)
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+  } catch {
+    /* localStorage 不可用则跳过 */
+  }
+}
+const recentItems = computed<Item[]>(() => {
+  if (query.value.trim()) return []
+  const byId = new Map(items.value.map((it) => [it.id, it]))
+  return recentIds()
+    .map((id) => byId.get(id))
+    .filter((it): it is Item => !!it)
+    .slice(0, 5)
 })
 
 watch(filtered, () => (active.value = 0))
@@ -135,6 +188,7 @@ watch(query, () => {
 })
 
 function runItem(it: Item) {
+  pushRecent(it.id)
   emit('close')
   Promise.resolve(it.run()).catch((e) => console.warn('palette action failed', e))
 }
@@ -178,18 +232,37 @@ onMounted(() => inputEl.value?.focus())
         spellcheck="false"
       />
       <div class="pal-list" ref="listEl">
-        <button
-          v-for="(it, i) in filtered"
-          :key="it.id"
-          class="pal-item"
-          :class="{ active: i === active }"
-          @mouseenter="active = i"
-          @click="runItem(it)"
-        >
-          <span class="pal-icon">{{ it.icon }}</span>
-          <span class="pal-label">{{ it.label }}</span>
-          <span class="pal-cat">{{ it.category }}</span>
-        </button>
+        <!-- 最近使用（仅空查询时展示） -->
+        <template v-if="recentItems.length && !query.trim()">
+          <div class="pal-group">🕘 {{ t('palette.recent') }}</div>
+          <button
+            v-for="it in recentItems"
+            :key="'r-' + it.id"
+            class="pal-item"
+            :class="{ active: filtered.indexOf(it) === active }"
+            @mouseenter="active = filtered.indexOf(it)"
+            @click="runItem(it)"
+          >
+            <span class="pal-icon">{{ it.icon }}</span>
+            <span class="pal-label">{{ it.label }}</span>
+            <span class="pal-cat">{{ it.category }}</span>
+          </button>
+        </template>
+        <template v-for="g in grouped" :key="g.label">
+          <div class="pal-group">{{ g.label }}</div>
+          <button
+            v-for="it in g.items"
+            :key="it.id"
+            class="pal-item"
+            :class="{ active: filtered.indexOf(it) === active }"
+            @mouseenter="active = filtered.indexOf(it)"
+            @click="runItem(it)"
+          >
+            <span class="pal-icon">{{ it.icon }}</span>
+            <span class="pal-label">{{ it.label }}</span>
+            <span class="pal-cat">{{ it.category }}</span>
+          </button>
+        </template>
         <div v-if="!filtered.length" class="empty" style="padding: 20px 0">
           {{ t('palette.noResults') }}
         </div>
@@ -287,5 +360,12 @@ kbd {
   padding: 0 5px;
   font-size: 10px;
   font-family: inherit;
+}
+.pal-group {
+  padding: 7px 14px 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-3);
+  letter-spacing: 0.3px;
 }
 </style>
