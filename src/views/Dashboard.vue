@@ -1,0 +1,461 @@
+<script setup lang="ts">
+import { errText } from '../utils'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { invoke } from '../api/client'
+import { useServicesStore, useToastStore } from '../stores/services'
+import { useSettingsStore } from '../stores/settings'
+import { t } from '../i18n'
+import type { ProjectWithState, SysInfo } from '../types'
+import Sparkline from '../components/Sparkline.vue'
+import Toggle from '../components/Toggle.vue'
+import Modal from '../components/Modal.vue'
+import ServicePicker from '../components/ServicePicker.vue'
+import { confirmDialog } from '../composables/confirm'
+
+const services = useServicesStore()
+const settings = useSettingsStore()
+const toasts = useToastStore()
+
+// 服务可见性（空 = 全部）+ 可见分组
+const isVisible = (id: string) => {
+  const list = settings.settings.enabledServices
+  return list == null || list.includes(id)
+}
+const visibleGroups = computed(() =>
+  services.groups
+    .map((g) => ({ ...g, services: g.services.filter((s) => isVisible(s.id)) }))
+    .filter((g) => g.services.length)
+)
+
+// 启动组操作
+const groupBusy = ref<string>('')
+const busyService = ref<string>('')
+
+/** 组内全部运行中？ */
+function groupAllRunning(ids: string[]) {
+  return ids.length > 0 && ids.every((id) => services.byId(id)?.running)
+}
+
+/** 组级开关：有任一未运行 → 启动全部；否则停止全部 */
+async function toggleGroup(gid: string, ids: string[]) {
+  groupBusy.value = gid
+  const action: 'start' | 'stop' = groupAllRunning(ids) ? 'stop' : 'start'
+  try {
+    for (const id of ids) {
+      try {
+        await services.act(id, action)
+      } catch {
+        /* 单个失败不阻塞整组 */
+      }
+    }
+    toasts.success(`${action === 'start' ? t('dash.groupStartAll') : t('dash.groupStopAll')} ✓`)
+  } finally {
+    groupBusy.value = ''
+  }
+}
+
+/** 单个成员开关 */
+async function toggleMember(id: string) {
+  const s = services.byId(id)
+  if (!s) return
+  busyService.value = id
+  try {
+    await services.act(id, s.running ? 'stop' : 'start')
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    busyService.value = ''
+  }
+}
+
+// 默认启动组
+function setDefaultGroup(gid: string) {
+  settings.save({ defaultGroupId: settings.settings.defaultGroupId === gid ? null : gid })
+}
+
+// 添加成员
+const addMemberFor = ref<{ id: string; name: string } | null>(null)
+const addMemberPick = ref<string[]>([])
+
+function openAddMember(g: { id: string; name: string }) {
+  addMemberFor.value = { id: g.id, name: g.name }
+  addMemberPick.value = []
+}
+
+async function confirmAddMember() {
+  const target = addMemberFor.value
+  if (!target || !addMemberPick.value.length) return
+  const groups = (settings.settings.serviceGroups ?? []).map((g) =>
+    g.id === target.id
+      ? { ...g, services: [...g.services, ...addMemberPick.value.filter((s) => !g.services.includes(s))] }
+      : g
+  )
+  await settings.save({ serviceGroups: groups })
+  addMemberFor.value = null
+  addMemberPick.value = []
+}
+
+// 删除组
+async function removeGroup(gid: string, name: string) {
+  if (!(await confirmDialog(t('dash.groupDeleteConfirm', { name })))) return
+  await settings.save({
+    serviceGroups: (settings.settings.serviceGroups ?? []).filter((g) => g.id !== gid),
+    defaultGroupId: settings.settings.defaultGroupId === gid ? null : settings.settings.defaultGroupId
+  })
+}
+
+// 新建启动组（直接在总览页创建）
+const showCreateGroup = ref(false)
+const newGroupName = ref('')
+const newGroupPicks = ref<string[]>([])
+
+function openCreateGroup() {
+  newGroupName.value = ''
+  newGroupPicks.value = []
+  showCreateGroup.value = true
+}
+
+async function confirmCreateGroup() {
+  const name = newGroupName.value.trim()
+  if (!name || !newGroupPicks.value.length) return
+  const group = { id: `g-${Date.now()}`, name, services: [...newGroupPicks.value] }
+  await settings.save({
+    serviceGroups: [...(settings.settings.serviceGroups ?? []), group]
+  })
+  showCreateGroup.value = false
+}
+
+// 可添加的候选服务（排除已在组内的）
+function addCandidates(gid: string) {
+  const g = settings.settings.serviceGroups?.find((x) => x.id === gid)
+  const inGroup = new Set(g?.services ?? [])
+  return services.flat.filter((s) => s.kind === 'service' && !inGroup.has(s.id))
+}
+const router = useRouter()
+const runningProjects = ref<ProjectWithState[]>([])
+
+async function loadProjects() {
+  try {
+    const all = await invoke<ProjectWithState[]>('get_projects')
+    runningProjects.value = all.filter((p) => p.running)
+  } catch {
+    /* 项目数据失败不影响总览 */
+  }
+}
+
+async function stopProject(p: ProjectWithState) {
+  try {
+    await invoke('stop_project', { id: p.id })
+    toasts.success(`${p.name}: ${t('projects.stopped')}`)
+    await loadProjects()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+// 点击服务行直达服务详情
+function openService(id: string) {
+  router.push({ path: '/services', query: { svc: id } })
+}
+const sys = ref<SysInfo | null>(null)
+// CPU / 内存历史（40 点，约 3.5 分钟趋势）
+const cpuHistory = ref<number[]>([])
+const memHistory = ref<number[]>([])
+const HISTORY_MAX = 40
+
+function pushHistory(cpu: number | null, mem: number) {
+  if (cpu != null) {
+    cpuHistory.value.push(cpu)
+    if (cpuHistory.value.length > HISTORY_MAX) cpuHistory.value.shift()
+  }
+  memHistory.value.push(mem)
+  if (memHistory.value.length > HISTORY_MAX) memHistory.value.shift()
+}
+let timer: number | undefined
+
+async function loadSys() {
+  try {
+    sys.value = await invoke<SysInfo>('get_sysinfo')
+    pushHistory(
+      sys.value?.cpuUsage ?? null,
+      sys.value?.memTotal && sys.value?.memUsed != null
+        ? (sys.value.memUsed / sys.value.memTotal) * 100
+        : 0
+    )
+  } catch {
+    /* ignore */
+  }
+}
+
+onMounted(() => {
+  loadSys()
+  loadProjects()
+  timer = window.setInterval(() => {
+    loadSys()
+    loadProjects()
+  }, 5000)
+})
+onBeforeUnmount(() => {
+  if (timer) window.clearInterval(timer)
+})
+
+const running = computed(() => services.runningCount)
+const total = computed(() => services.serviceCount)
+const portsCount = computed(() => services.listeningCount)
+
+function fmtBytes(n: number | null | undefined): string {
+  if (n == null) return '—'
+  const gb = n / 1024 ** 3
+  return gb >= 1 ? gb.toFixed(1) + ' GB' : Math.round(gb * 1024) + ' MB'
+}
+const memPct = computed(() => {
+  if (!sys.value?.memTotal || sys.value.memUsed == null) return 0
+  return Math.round((sys.value.memUsed / sys.value.memTotal) * 100)
+})
+const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
+const updatedTime = computed(() =>
+  services.lastUpdated ? new Date(services.lastUpdated).toLocaleTimeString() : '—'
+)
+
+function statusOf(s: { installed: boolean; running: boolean; brewState: string; kind: string }) {
+  if (s.kind === 'runtime') return { cls: 'info', key: 'status.runtime' }
+  if (!services.brewAvailable) return { cls: 'warn', key: 'status.noBrew' }
+  if (!s.installed) return { cls: '', key: 'status.notInstalled' }
+  if (s.brewState === 'error') return { cls: 'err', key: 'status.error' }
+  return s.running ? { cls: 'ok', key: 'status.running' } : { cls: '', key: 'status.stopped' }
+}
+
+async function toggle(id: string, running: boolean) {
+  try {
+    await services.act(id, running ? 'stop' : 'start')
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>{{ t('nav.overview') }}</h1>
+    <span class="spacer"></span>
+    <span class="sub">{{ t('dash.lastUpdated', { time: updatedTime }) }}</span>
+    <button class="btn sm" :disabled="services.loading" @click="services.load()">
+      <span v-if="services.loading" class="spin"></span>
+      {{ t('common.refresh') }}
+    </button>
+  </div>
+
+  <div v-if="!services.brewAvailable" class="card" style="margin-bottom: 14px; border-color: color-mix(in srgb, var(--warn) 45%, transparent)">
+    <span class="tag warn">{{ t('status.noBrew') }}</span>
+    <span style="margin-left: 10px">{{ t('dash.brewMissing') }}</span>
+  </div>
+
+  <div class="grid-4" style="margin-bottom: 14px">
+    <div class="card stat">
+      <div class="num">{{ running }}<span class="muted" style="font-size: 14px"> / {{ total }}</span></div>
+      <div class="label">{{ t('dash.runningServices') }}</div>
+    </div>
+    <div class="card stat">
+      <div class="num">{{ portsCount }}</div>
+      <div class="label">{{ t('dash.listeningPorts') }}</div>
+    </div>
+    <div class="card stat">
+      <div class="num">{{ sys?.cpuUsage != null ? sys.cpuUsage.toFixed(1) + '%' : '—' }}</div>
+      <div class="label">{{ t('dash.cpuUsage') }}</div>
+      <Sparkline :values="cpuHistory" :max="100" :height="24" />
+    </div>
+    <div class="card stat">
+      <div class="num">{{ fmtBytes(sys?.memUsed) }}</div>
+      <div class="label">
+        {{ t('dash.memory') }} · {{ memPct }}%
+        <span v-if="sys?.load1 != null" class="muted"> · {{ t('dash.loadAvg') }} {{ sys.load1.toFixed(2) }}</span>
+      </div>
+      <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
+      <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" />
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 14px">
+    <h3>
+      {{ t('dash.serviceGroups') }}
+      <template v-if="settings.settings.serviceGroups?.length">({{ settings.settings.serviceGroups.length }})</template>
+      <span style="margin-left: auto"></span>
+      <button class="btn sm primary" style="font-weight: 500" @click="openCreateGroup">
+        ＋ {{ t('dash.groupCreate') }}
+      </button>
+    </h3>
+    <div
+      v-if="!settings.settings.serviceGroups?.length"
+      class="muted"
+      style="font-size: 12.5px"
+    >
+      {{ t('dash.groupEmptyHint') }}
+      <a href="#" @click.prevent="openCreateGroup">{{ t('dash.groupCreateNow') }} →</a>
+    </div>
+    <div
+      v-for="g in settings.settings.serviceGroups"
+      :key="g.id"
+      class="group-card"
+    >
+      <div class="group-head">
+        <Toggle
+          :model-value="groupAllRunning(g.services)"
+          :disabled="groupBusy === g.id"
+          @update:model-value="toggleGroup(g.id, g.services)"
+        />
+        <span class="group-name">{{ g.name }}</span>
+        <span v-if="settings.settings.defaultGroupId === g.id" class="tag info" style="font-size: 10px">
+          {{ t('dash.defaultGroup') }}
+        </span>
+        <span class="muted" style="font-size: 11px">
+          {{ t('dash.groupRunningCount', { n: g.services.filter((id) => services.byId(id)?.running).length }) }}
+        </span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" @click="openAddMember(g)">＋ {{ t('dash.groupAddMember') }}</button>
+        <button class="btn sm danger" @click="removeGroup(g.id, g.name)">✕</button>
+      </div>
+      <div
+        v-for="id in g.services"
+        :key="id"
+        class="group-member"
+        :class="{ missing: services.byId(id)?.installed === false }"
+      >
+        <span class="dot" :class="services.byId(id)?.running ? 'ok' : ''"></span>
+        <span class="member-name">{{ id }}</span>
+        <span class="muted mono" style="font-size: 10.5px">{{ services.byId(id)?.version ?? '—' }}</span>
+        <span
+          v-if="services.byId(id)?.installed === false"
+          class="tag warn"
+          style="font-size: 9.5px"
+          :title="t('dash.groupMemberMissing')"
+        >⚠</span>
+        <span style="flex: 1"></span>
+        <Toggle
+          size="sm"
+          :model-value="services.byId(id)?.running === true"
+          :disabled="busyService === id || services.byId(id)?.installed === false"
+          @update:model-value="toggleMember(id)"
+        />
+      </div>
+      <div class="group-foot">
+        <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px" class="muted">
+          <input
+            type="checkbox"
+            :checked="settings.settings.defaultGroupId === g.id"
+            @change="setDefaultGroup(g.id)"
+          />
+          {{ t('dash.defaultGroup') }}
+        </label>
+      </div>
+    </div>
+
+    <!-- 新建启动组弹窗 -->
+    <Modal v-if="showCreateGroup" :title="t('dash.groupCreate')" @close="showCreateGroup = false">
+      <input
+        class="input"
+        v-model="newGroupName"
+        :placeholder="t('settings.groupNamePlaceholder')"
+        style="width: 100%; margin-bottom: 12px"
+      />
+      <div style="max-height: 40vh; overflow-y: auto">
+        <ServicePicker
+          v-model="newGroupPicks"
+          :services="services.flat.filter((x) => x.kind === 'service' && isVisible(x.id))"
+        />
+      </div>
+      <template #footer>
+        <button class="btn" @click="showCreateGroup = false">{{ t('common.cancel') }}</button>
+        <button
+          class="btn primary"
+          :disabled="!newGroupName.trim() || !newGroupPicks.length"
+          @click="confirmCreateGroup"
+        >
+          {{ t('common.confirm') }}
+        </button>
+      </template>
+    </Modal>
+
+    <!-- 添加成员弹窗 -->
+    <Modal
+      v-if="addMemberFor"
+      :title="t('dash.groupAddMemberTitle', { name: addMemberFor.name })"
+      @close="addMemberFor = null"
+    >
+      <div style="max-height: 40vh; overflow-y: auto">
+        <ServicePicker v-model="addMemberPick" :services="addCandidates(addMemberFor.id)" />
+      </div>
+      <template #footer>
+        <button class="btn" @click="addMemberFor = null">{{ t('common.cancel') }}</button>
+        <button class="btn primary" :disabled="!addMemberPick.length" @click="confirmAddMember">
+          {{ t('common.confirm') }}
+        </button>
+      </template>
+    </Modal>
+  </div>
+
+  <div class="card" v-if="runningProjects.length" style="margin-bottom: 14px">
+    <h3>
+      <a href="#" @click.prevent="router.push('/projects')">{{ t('dash.runningProjects') }} ({{ runningProjects.length }}) →</a>
+    </h3>
+    <div v-for="p in runningProjects" :key="p.id" style="display: flex; align-items: center; gap: 10px; padding: 6px 0">
+      <span class="dot ok"></span>
+      <span style="font-weight: 600">{{ p.name }}</span>
+      <span class="tag info" style="font-size: 10.5px">{{ p.type }}</span>
+      <span class="muted mono" style="font-size: 11px">PID {{ p.running?.pid }} · {{ p.command }}</span>
+      <span style="flex: 1"></span>
+      <button class="btn sm danger" @click="stopProject(p)">{{ t('projects.stop') }}</button>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div v-for="g in visibleGroups" :key="g.key" class="card">
+      <h3>
+        {{ groupKey(g.key) }}
+        <span style="margin-left: auto; font-weight: 400; font-size: 11px">
+          {{ g.services.filter((s) => s.running).length }}/{{ g.services.length }}
+        </span>
+      </h3>
+      <div
+        v-for="s in g.services"
+        :key="s.id"
+        style="display: flex; align-items: center; gap: 10px; padding: 7px 0; cursor: pointer; border-radius: 8px"
+        @click="openService(s.id)"
+      >
+        <span class="dot" :class="statusOf(s).cls"></span>
+        <span style="font-weight: 600">{{ s.id }}</span>
+        <span class="muted" style="font-size: 11.5px">{{ s.version ?? '—' }}</span>
+        <span v-if="s.listeningPorts.length" class="tag info mono" style="font-size: 10.5px">
+          {{ s.listeningPorts.join(', ') }}
+        </span>
+        <span style="flex: 1"></span>
+        <template v-if="s.kind === 'service' && s.installed">
+          <button
+            v-if="!s.running"
+            class="btn sm"
+            :disabled="services.busy[s.id]"
+            @click="toggle(s.id, false)"
+          >
+            {{ t('svc.start') }}
+          </button>
+          <button
+            v-else
+            class="btn sm"
+            :disabled="services.busy[s.id]"
+            @click="toggle(s.id, true)"
+          >
+            {{ t('svc.stop') }}
+          </button>
+        </template>
+        <span class="muted" style="font-size: 11px; min-width: 52px; text-align: right">
+          {{ t(statusOf(s).key) }}
+        </span>
+      </div>
+      <div style="text-align: right; margin-top: 6px">
+        <router-link to="/services" style="font-size: 11.5px">
+          {{ t('dash.viewAll') }} →
+        </router-link>
+      </div>
+    </div>
+  </div>
+</template>

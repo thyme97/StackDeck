@@ -1,0 +1,875 @@
+//! 服务状态检测与控制：brew services、端口监听、pgrep 三重判定 + 启停/安装。
+
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader};
+use std::process::Command;
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+
+use crate::catalog::{self, Kind, ServiceDef, SERVICES};
+use crate::util::{brew_path, find_binary, run_capture};
+
+/// 全局共享状态：版本缓存 + 安装中去重
+pub struct AppState {
+    pub versions: Mutex<HashMap<String, String>>,
+    pub installing: Mutex<HashSet<String>>,
+    /// 目录缓存（2s TTL）：页面切换/探活等高频调用免重复跑 brew/lsof
+    pub catalog_cache: Mutex<Option<(std::time::Instant, Vec<CatalogGroup>)>>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            versions: Mutex::new(HashMap::new()),
+            installing: Mutex::new(HashSet::new()),
+            catalog_cache: Mutex::new(None),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathInfo {
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortProcess {
+    pub port: u16,
+    pub process: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceInfo {
+    pub id: String,
+    pub group: String,
+    pub kind: String,
+    pub brew_name: Option<String>,
+    pub installed: bool,
+    pub version: Option<String>,
+    /// started | stopped | error | not_installed | no_brew | unknown
+    pub brew_state: String,
+    pub running: bool,
+    /// 目录定义的全部候选端口（无论是否在监听），供探活使用
+    pub ports: Vec<u16>,
+    pub listening_ports: Vec<u16>,
+    /// 候选端口中被监听部分的占用进程（lsof）
+    pub port_processes: Vec<PortProcess>,
+    pub configs: Vec<PathInfo>,
+    pub logs: Vec<PathInfo>,
+    /// 命中的二进制绝对路径
+    pub binaries: Vec<String>,
+    /// 服务自带 Web 管理界面（如 RabbitMQ 15672）
+    pub web_url: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogGroup {
+    pub key: String,
+    pub services: Vec<ServiceInfo>,
+}
+
+// ---------------------------------------------------------------------------
+// brew services
+// ---------------------------------------------------------------------------
+
+/// `brew services list` 表格输出：Name Status User File
+fn parse_brew_services_table(text: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for line in text.lines().skip(1) {
+        let mut cols = line.split_whitespace();
+        let (Some(name), Some(status)) = (cols.next(), cols.next()) else {
+            continue;
+        };
+        map.insert(name.to_string(), status.to_string());
+    }
+    map
+}
+
+/// 已安装 formula 与版本：`brew list --formula --versions`
+fn parse_brew_versions(text: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for line in text.lines() {
+        let mut cols = line.split_whitespace();
+        let (Some(name), Some(ver)) = (cols.next(), cols.next()) else {
+            continue;
+        };
+        map.insert(name.to_string(), ver.to_string());
+    }
+    map
+}
+
+/// 找到该服务实际命中的 formula 名（按候选顺序匹配已安装列表）
+fn resolve_brew_name<'a>(
+    def: &'static ServiceDef,
+    installed: &'a HashMap<String, String>,
+) -> Option<&'a str> {
+    def.brew
+        .iter()
+        .copied()
+        .find(|c| installed.contains_key(*c))
+        // 未安装时返回首选安装名
+        .or_else(|| def.brew.first().copied())
+}
+
+// ---------------------------------------------------------------------------
+// 端口监听（单次 lsof 全量扫描）
+// ---------------------------------------------------------------------------
+
+/// 端口 → (进程名, PID)：PID 用于归属校验（同族服务可能用同名进程）
+pub type ListenMap = HashMap<u16, (String, u32)>;
+
+/// 进程可执行路径是否包含 formula 关键词（归属校验，防跨服务误判）
+fn process_belongs_to(pid: u32, family: &str) -> bool {
+    let out = Command::new("/bin/ps")
+        .args(["-p", &pid.to_string(), "-o", "command="])
+        .output();
+    match out {
+        Ok(o) => {
+            let cmdline = String::from_utf8_lossy(&o.stdout).to_lowercase();
+            let fam = family.to_lowercase();
+            !fam.is_empty() && cmdline.contains(&fam)
+        }
+        Err(_) => false,
+    }
+}
+
+/// 解析 `lsof -nP -iTCP -sTCP:LISTEN` 输出 → 端口 → 进程名
+pub fn parse_lsof_listen(text: &str) -> ListenMap {
+    let mut map = ListenMap::new();
+    for line in text.lines().skip(1) {
+        let t: Vec<&str> = line.split_whitespace().collect();
+        if t.len() < 8 {
+            continue;
+        }
+        // NODE 列可能是 "TCP"，NAME 是其后的 "addr:port"
+        let Some(node_idx) = t.iter().position(|c| *c == "TCP") else {
+            continue;
+        };
+        if node_idx + 1 >= t.len() {
+            continue;
+        }
+        let name = t[node_idx + 1];
+        let Some(port): Option<u16> = name.rsplit(':').next().and_then(|p| p.parse().ok()) else {
+            continue;
+        };
+        let pid: u32 = t[1].parse().unwrap_or(0);
+        map.entry(port).or_insert((t[0].to_string(), pid));
+    }
+    map
+}
+
+/// 全量扫描监听端口（一次 lsof）
+pub fn scan_listening() -> ListenMap {
+    let out = run_capture("/usr/sbin/lsof", &["-nP", "-iTCP", "-sTCP:LISTEN"]);
+    match out {
+        Ok(o) if o.status.success() => parse_lsof_listen(&String::from_utf8_lossy(&o.stdout)),
+        // lsof 找不到任何监听时退出码为 1，输出表头为空，视为无监听
+        Ok(_) => ListenMap::new(),
+        Err(_) => {
+            // 某些环境下 lsof 在 /usr/sbin 之外
+            match run_capture("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN"]) {
+                Ok(o) => parse_lsof_listen(&String::from_utf8_lossy(&o.stdout)),
+                Err(_) => ListenMap::new(),
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 版本检测
+// ---------------------------------------------------------------------------
+
+fn detect_version(def: &ServiceDef) -> Option<String> {
+    if def.version_args.is_empty() {
+        return None; // 走 brew 版本回退
+    }
+    for bin in def.binaries {
+        let Some(path) = find_binary(bin, false) else { continue };
+        if let Ok(out) = run_capture(path.to_string_lossy().as_ref(), def.version_args) {
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            if let Some(v) = catalog::extract_version(&text) {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// 目录 / 文件展开
+// ---------------------------------------------------------------------------
+
+fn expand_paths(patterns: &[&str], limit: usize) -> Vec<PathInfo> {
+    let mut out = Vec::new();
+    for pat in patterns {
+        let expanded = crate::util::expand_home(pat);
+        if expanded.contains('*') {
+            if let Ok(entries) = glob::glob(&expanded) {
+                for entry in entries.flatten().take(limit) {
+                    let is_dir = entry.is_dir();
+                    out.push(PathInfo {
+                        path: entry.to_string_lossy().into_owned(),
+                        is_dir,
+                    });
+                }
+            }
+        } else {
+            let expanded = crate::util::expand_home(pat);
+            let p = std::path::Path::new(&expanded);
+            if p.exists() {
+                let is_dir = p.is_dir();
+                out.push(PathInfo { path: expanded, is_dir });
+            }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// 状态汇总
+// ---------------------------------------------------------------------------
+
+/// 核心目录构建（不依赖 Tauri，GUI 与 MCP Server 共用）
+pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
+    let state = app_state;
+    let brew = brew_path();
+    let mut brew_services: HashMap<String, String> = HashMap::new();
+    let mut brew_installed: HashMap<String, String> = HashMap::new();
+    if let Some(bp) = &brew {
+        if let Ok(out) = run_capture(bp.to_string_lossy().as_ref(), &["services", "list"]) {
+            brew_services = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
+        }
+        if let Ok(out) = run_capture(
+            bp.to_string_lossy().as_ref(),
+            &["list", "--formula", "--versions"],
+        ) {
+            brew_installed = parse_brew_versions(&String::from_utf8_lossy(&out.stdout));
+        }
+    }
+    let listen = scan_listening();
+
+    let mut versions = state.versions.lock().unwrap().clone();
+
+    let mut groups: Vec<CatalogGroup> = vec![];
+    for def in SERVICES {
+        // 以 brew 安装记录为准：binaries 可能是其它服务安装的（如 mariadb 目录里的 mysql 客户端），
+        // 用它做"已安装"判定会把 mariadb 误判为已装
+        let installed = resolve_brew_name(def, &brew_installed)
+            .is_some_and(|n| brew_installed.contains_key(n));
+        let brew_name = resolve_brew_name(def, &brew_installed);
+        let brew_state = if brew.is_none() {
+            "no_brew"
+        } else if !installed {
+            "not_installed"
+        } else {
+            match brew_services.get(brew_name.unwrap_or(def.id)).map(|s| s.as_str()) {
+                Some("started") => "started",
+                Some("error") => "error",
+                Some("stopped") => "stopped",
+                Some("unknown") | None => "unknown",
+                Some(_) => "unknown",
+            }
+        };
+
+        // 运行判定：端口监听 或 pgrep 命中；
+        // 进程名可能被同族服务共享（mysql 与 mariadb 都用 mysqld），
+        // 端口/进程都必须通过"可执行路径含 formula 关键词"的归属校验
+        let family = brew_name
+            .or(def.brew.first().copied())
+            .unwrap_or(def.id)
+            .split('@')
+            .next()
+            .unwrap_or(def.id);
+        let mut running = false;
+        let mut listening_ports = vec![];
+        for p in def.ports {
+            if let Some((name, pid)) = listen.get(p) {
+                let name_matches = name.to_lowercase().contains(&family.to_lowercase());
+                if name_matches || process_belongs_to(*pid, family) {
+                    listening_ports.push(*p);
+                    running = true;
+                }
+            }
+        }
+        if !running && !def.processes.is_empty() {
+            'procs: for proc_name in def.processes {
+                if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
+                    if out.status.success() {
+                        for pid in String::from_utf8_lossy(&out.stdout).lines() {
+                            if let Ok(pid) = pid.trim().parse::<u32>() {
+                                if process_belongs_to(pid, family) {
+                                    running = true;
+                                    break 'procs;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if brew_state == "started" {
+            running = true;
+        }
+
+        // 版本：缓存 → 实时探测 → brew 列表回退
+        let version = match versions.get(def.id) {
+            Some(v) if !v.is_empty() => Some(v.clone()),
+            _ => {
+                let v = detect_version(def)
+                    .or_else(|| brew_name.and_then(|n| brew_installed.get(n).cloned()));
+                if let Some(v) = &v {
+                    versions.insert(def.id.to_string(), v.clone());
+                }
+                v
+            }
+        };
+
+        let info = ServiceInfo {
+            id: def.id.to_string(),
+            group: def.group.key().to_string(),
+            kind: match def.kind {
+                Kind::Service => "service",
+                Kind::Runtime => "runtime",
+            }
+            .to_string(),
+            brew_name: brew_name.map(|s| s.to_string()),
+            installed,
+            version,
+            brew_state: brew_state.to_string(),
+            running,
+            ports: def.ports.to_vec(),
+            listening_ports,
+            port_processes: def
+                .ports
+                .iter()
+                .filter_map(|p| {
+                    listen
+                        .get(p)
+                        .map(|(name, _)| PortProcess { port: *p, process: name.clone() })
+                })
+                .collect(),
+            configs: expand_paths(def.configs, 12),
+            logs: expand_paths(def.logs, 12),
+            binaries: def
+                .binaries
+                .iter()
+                .filter_map(|b| find_binary(b, false))
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+            web_url: catalog::web_url(def.id).map(|s| s.to_string()),
+            error: None,
+        };
+        // 未安装的服务不可能在运行（端口/进程可能属于同族服务，双保险清零）
+        let mut info = info;
+        if !installed {
+            info.running = false;
+            info.listening_ports.clear();
+            info.port_processes.clear();
+        }
+
+        match groups.iter_mut().find(|g| g.key == def.group.key()) {
+            Some(g) => g.services.push(info),
+            None => groups.push(CatalogGroup {
+                key: def.group.key().to_string(),
+                services: vec![info],
+            }),
+        }
+    }
+
+    *state.versions.lock().unwrap() = versions;
+    groups
+}
+
+#[tauri::command(async)]
+pub fn get_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogGroup>, String> {
+    const TTL: std::time::Duration = std::time::Duration::from_secs(2);
+    {
+        let cache = state.catalog_cache.lock().unwrap();
+        if let Some((t, cached)) = cache.as_ref() {
+            if t.elapsed() < TTL {
+                return Ok(cached.clone());
+            }
+        }
+    }
+    let groups = build_catalog(&state);
+    *state.catalog_cache.lock().unwrap() = Some((std::time::Instant::now(), groups.clone()));
+    Ok(groups)
+}
+
+pub fn invalidate_catalog_cache(state: &AppState) {
+    *state.catalog_cache.lock().unwrap() = None;
+}
+
+/// 强制刷新版本缓存后重新加载目录
+#[tauri::command(async)]
+pub fn refresh_versions(state: State<'_, AppState>) -> Result<(), String> {
+    // 清缓存 + 强制重扫二进制
+    for def in SERVICES {
+        for b in def.binaries {
+            find_binary(b, true);
+        }
+    }
+    let mut fresh = HashMap::new();
+    for def in SERVICES {
+        if let Some(v) = detect_version(def) {
+            fresh.insert(def.id.to_string(), v);
+        }
+    }
+    *state.versions.lock().unwrap() = fresh;
+    invalidate_catalog_cache(&state);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 启动 / 停止 / 重启
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceUsage {
+    pub pids: Vec<u32>,
+    pub cpu: f32,
+    pub mem_mb: f32,
+}
+
+/// 运行中服务的资源占用：按进程名 pgrep 全部 PID 后用 ps 聚合
+#[tauri::command(async)]
+pub fn service_resources(id: String) -> Result<ResourceUsage, String> {
+    let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+    let mut pids: Vec<u32> = vec![];
+    for proc_name in def.processes {
+        if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
+            if out.status.success() {
+                for line in String::from_utf8_lossy(&out.stdout).lines() {
+                    if let Ok(pid) = line.trim().parse::<u32>() {
+                        if !pids.contains(&pid) {
+                            pids.push(pid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if pids.is_empty() {
+        return Ok(ResourceUsage {
+            pids,
+            cpu: 0.0,
+            mem_mb: 0.0,
+        });
+    }
+    let pid_list = pids
+        .iter()
+        .map(|p| p.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let out = Command::new("/bin/ps")
+        .args(["-o", "%cpu=,%mem=,rss=", "-p", &pid_list])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let mut cpu = 0.0f32;
+    let mut rss_kb = 0.0f32;
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        let mut it = line.split_whitespace();
+        cpu += it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+        let _mem = it.next();
+        rss_kb += it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+    }
+    Ok(ResourceUsage {
+        pids,
+        cpu,
+        mem_mb: rss_kb / 1024.0,
+    })
+}
+
+/// 打开一个 http(s) 地址（仅限 http/https，防注入）
+#[tauri::command(async)]
+pub fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("仅支持 http/https 地址".into());
+    }
+    std::process::Command::new("/usr/bin/open")
+        .arg(&url)
+        .output()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn service_action(
+    state: State<'_, AppState>,
+    id: String,
+    action: String,
+) -> Result<serde_json::Value, String> {
+    let r = service_action_inner(&id, &action)?;
+    invalidate_catalog_cache(&state);
+    Ok(r)
+}
+
+/// 核心实现（GUI / 托盘 / MCP 共用；缓存失效由调用方负责）
+pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value, String> {
+    let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
+    if def.kind != Kind::Service {
+        return Err(format!("{} 是运行时，不支持启动/停止", def.id));
+    }
+    let Some(brew) = brew_path() else {
+        return Err("未找到 Homebrew，无法管理服务".into());
+    };
+
+    // 单次 brew services list 同时解析出已安装服务的 formula 名（省去 brew list 预检查）
+    let out = run_capture(brew.to_string_lossy().as_ref(), &["services", "list"])
+        .map_err(|e| e.to_string())?;
+    let services = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
+    let Some(name) = def.brew.iter().copied().find(|c| services.contains_key(*c)) else {
+        return Err(format!(
+            "{} 尚未安装，请先安装（brew install {}）",
+            def.id,
+            def.brew.first().unwrap_or(&def.id)
+        ));
+    };
+
+    let verb = match action {
+        "start" => "start",
+        "stop" => "stop",
+        "restart" => "restart",
+        _ => return Err(format!("不支持的操作: {action}")),
+    };
+
+    let out = run_capture(brew.to_string_lossy().as_ref(), &["services", verb, name])
+        .map_err(|e| e.to_string())?;
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(serde_json::json!({ "ok": out.status.success(), "output": text.trim() }))
+}
+
+// ---------------------------------------------------------------------------
+// 一键安装（brew install，流式输出事件 install://progress）
+// ---------------------------------------------------------------------------
+
+/// 构造安装脚本：stderr 并入 stdout（单管道读取，避免双管道死锁）
+pub fn build_install_script(brew: &str, formula: &str) -> String {
+    format!(
+        "exec {} install {} 2>&1",
+        crate::util::shell_quote(brew),
+        crate::util::shell_quote(formula)
+    )
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallProgress {
+    id: String,
+    line: String,
+    done: bool,
+    ok: bool,
+}
+
+#[tauri::command(async)]
+pub async fn install_service(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    formula: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+    let Some(brew) = brew_path() else {
+        return Err("未找到 Homebrew，无法安装".into());
+    };
+    {
+        let mut inst = state.installing.lock().unwrap();
+        if !inst.insert(id.clone()) {
+            return Err("该服务正在安装中".into());
+        }
+    }
+    // 未指定 formula 时安装首选候选；指定时校验属于该服务的版本家族
+    let base = def.brew.first().unwrap_or(&def.id).to_string();
+    let formula = match formula {
+        Some(f) => {
+            let allowed = def.brew.iter().any(|c| *c == f) || f.starts_with(&format!("{base}@"));
+            if !allowed {
+                return Err(format!("{f} 不属于 {id} 的版本家族"));
+            }
+            f
+        }
+        None => base,
+    };
+    let brew_s = brew.to_string_lossy().into_owned();
+    let app2 = app.clone();
+    let id2 = id.clone();
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let script = build_install_script(&brew_s, &formula);
+        let child = Command::new("/bin/sh")
+            .args(["-c", &script])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null()) // 已被脚本 2>&1 并入 stdout
+            .spawn();
+        let mut collected = String::new();
+        let ok = match child {
+            Ok(mut c) => {
+                let mut reader = c.stdout.take().map(BufReader::new);
+                for r in reader.iter_mut() {
+                    let mut line = String::new();
+                    loop {
+                        line.clear();
+                        match r.read_line(&mut line) {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => {
+                                let l = line.trim_end().to_string();
+                                collected.push_str(&l);
+                                collected.push('\n');
+                                let _ = app2.emit(
+                                    "install://progress",
+                                    InstallProgress {
+                                        id: id2.clone(),
+                                        line: l,
+                                        done: false,
+                                        ok: true,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+                match c.wait() {
+                    Ok(st) => st.success(),
+                    Err(_) => false,
+                }
+            }
+            Err(e) => {
+                collected.push_str(&format!("启动 brew 失败: {e}"));
+                false
+            }
+        };
+        let done_line = if ok { "== 安装完成 ==".to_string() } else { "== 安装失败 ==".to_string() };
+        let _ = app2.emit(
+            "install://progress",
+            InstallProgress {
+                id: id2.clone(),
+                line: done_line,
+                done: true,
+                ok,
+            },
+        );
+        (ok, collected)
+    })
+    .await;
+
+    // 无论成功还是任务异常，都必须释放安装锁（否则该服务永久显示"安装中"）
+    state.installing.lock().unwrap().remove(&id);
+    let result = result.map_err(|e| format!("安装任务失败: {e}"))?;
+    let (ok, output) = result;
+    if ok {
+        invalidate_catalog_cache(&state);
+    }
+    Ok(serde_json::json!({ "ok": ok, "output": output }))
+}
+
+// ---------------------------------------------------------------------------
+// 多版本共存与切换（对标 FlyEnv 多版本能力）
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionInfo {
+    pub formula: String,
+    pub installed: bool,
+    pub version: Option<String>,
+    pub running: bool,
+}
+
+fn brew_installed_map() -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if let Some(brew) = brew_path() {
+        if let Ok(out) = run_capture(
+            brew.to_string_lossy().as_ref(),
+            &["list", "--formula", "--versions"],
+        ) {
+            map = parse_brew_versions(&String::from_utf8_lossy(&out.stdout));
+        }
+    }
+    map
+}
+
+fn brew_services_map() -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if let Some(brew) = brew_path() {
+        if let Ok(out) = run_capture(brew.to_string_lossy().as_ref(), &["services", "list"]) {
+            map = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
+        }
+    }
+    map
+}
+
+/// 该服务是否属于版本家族（formula 在候选列表里，或是 `base@x.y` 形态）
+fn in_family(def: &ServiceDef, formula: &str) -> bool {
+    let base = def.brew.first().unwrap_or(&def.id);
+    def.brew.contains(&formula) || formula.starts_with(&format!("{base}@"))
+}
+
+/// 列出该服务家族的全部已知版本（brew 候选 + 本机已装的 base@x 形态）
+#[tauri::command(async)]
+pub fn list_versions(id: String) -> Result<Vec<VersionInfo>, String> {
+    let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+    let installed = brew_installed_map();
+    let services = brew_services_map();
+    let base = def.brew.first().unwrap_or(&def.id).to_string();
+    let mut names: Vec<String> = def.brew.iter().map(|s| s.to_string()).collect();
+    for name in installed.keys() {
+        if name.starts_with(&format!("{base}@")) && !names.contains(name) {
+            names.push(name.clone());
+        }
+    }
+    names.sort();
+    Ok(names
+        .into_iter()
+        .map(|n| {
+            let inst = installed.get(&n).cloned();
+            VersionInfo {
+                running: services.get(&n).map(|s| s == "started").unwrap_or(false),
+                installed: inst.is_some(),
+                version: inst,
+                formula: n,
+            }
+        })
+        .collect())
+}
+
+/// 切换默认版本：unlink 无版本号 formula，link 目标版本（keg-only 需 --force）
+#[tauri::command(async)]
+pub fn switch_version(id: String, formula: String) -> Result<serde_json::Value, String> {
+    let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+    if !in_family(def, &formula) {
+        return Err(format!("{formula} 不属于 {id} 的版本家族"));
+    }
+    let Some(brew) = brew_path() else {
+        return Err("未找到 Homebrew".into());
+    };
+    let installed = brew_installed_map();
+    if !installed.contains_key(&formula) {
+        return Err(format!("{formula} 未安装，请先安装"));
+    }
+    let base = def.brew.first().unwrap_or(&def.id).to_string();
+    let brew_s = brew.to_string_lossy().into_owned();
+    let mut log = String::new();
+
+    if base != formula && installed.contains_key(&base) {
+        let out = run_capture(&brew_s, &["unlink", &base]).map_err(|e| e.to_string())?;
+        log.push_str(&format!(
+            "$ brew unlink {base} → {}\n",
+            if out.status.success() { "ok" } else { "failed" }
+        ));
+    }
+    let out = run_capture(&brew_s, &["link", "--overwrite", "--force", &formula])
+        .map_err(|e| e.to_string())?;
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    log.push_str(&format!(
+        "$ brew link --overwrite --force {formula} → {}\n{}",
+        if out.status.success() { "ok" } else { "failed" },
+        text.trim()
+    ));
+    if base != formula {
+        log.push_str(&format!(
+            "\n提示：如需切换后台服务实例，请 brew services start {formula}"
+        ));
+    }
+    Ok(serde_json::json!({ "ok": out.status.success(), "output": log.trim() }))
+}
+
+// ---------------------------------------------------------------------------
+// brew / 应用信息
+// ---------------------------------------------------------------------------
+
+#[tauri::command(async)]
+pub fn app_info(app: AppHandle) -> serde_json::Value {
+    let brew = brew_path();
+    let brew_version = brew.as_ref().and_then(|bp| {
+        run_capture(bp.to_string_lossy().as_ref(), &["--version"])
+            .ok()
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .to_string()
+            })
+    });
+    serde_json::json!({
+        "name": app.package_info().name,
+        "version": app.package_info().version.to_string(),
+        "brewPath": brew.map(|p| p.to_string_lossy().into_owned()),
+        "brewVersion": brew_version,
+        // MCP Server 入口：AI 客户端（ZCode/Claude 等）可直接以此命令启动
+        "mcpCommand": std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_build_install_script() {
+        let s = build_install_script("/opt/homebrew/bin/brew", "php@8.3");
+        // exec + 2>&1 合并流（单管道读取防死锁）+ 参数 shell 转义
+        assert!(s.starts_with("exec '/opt/homebrew/bin/brew' install 'php@8.3' 2>&1"), "{s}");
+        // 带空格/特殊字符的路径被正确转义
+        let s2 = build_install_script("/my brew/brew", "x");
+        assert!(s2.contains("'"), "{s2}");
+    }
+
+    #[test]
+    fn test_parse_brew_services_table() {
+        let sample = "Name    Status  User File\nredis   started thyme /opt/homebrew/opt/redis/homebrew.mxcl.redis.plist\nmysql@8.4 stopped\nnginx   error   root /Library/LaunchDaemons/homebrew.mxcl.nginx.plist\n";
+        let map = parse_brew_services_table(sample);
+        assert_eq!(map.get("redis").unwrap(), "started");
+        assert_eq!(map.get("mysql@8.4").unwrap(), "stopped");
+        assert_eq!(map.get("nginx").unwrap(), "error");
+        assert!(map.get("Name").is_none());
+    }
+
+    #[test]
+    fn test_parse_brew_versions() {
+        let sample = "redis 7.4.1\nmysql@8.4 8.4.3\nphp 8.3.14_1\n";
+        let map = parse_brew_versions(sample);
+        assert_eq!(map.get("redis").unwrap(), "7.4.1");
+        assert_eq!(map.get("mysql@8.4").unwrap(), "8.4.3");
+    }
+
+    #[test]
+    fn test_parse_lsof_listen() {
+        let sample = "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\nrapportd 929 thyme 4u IPv4 0xabc 0t0 TCP *:49152 (LISTEN)\nmysqld 4566 thyme 25u IPv6 0xdef 0t0 TCP *:3306 (LISTEN)\nNode 1234 thyme 21u IPv4 0xfff 0t0 TCP localhost:5173 (LISTEN)\n";
+        let map = parse_lsof_listen(sample);
+        assert_eq!(map.get(&49152).unwrap().0, "rapportd");
+        assert_eq!(map.get(&49152).unwrap().1, 929);
+        assert_eq!(map.get(&3306).unwrap().0, "mysqld");
+        assert_eq!(map.get(&3306).unwrap().1, 4566);
+        assert_eq!(map.get(&5173).unwrap().0, "Node");
+    }
+
+    #[test]
+    fn test_parse_lsof_empty() {
+        assert!(parse_lsof_listen("").is_empty());
+        assert!(parse_lsof_listen("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n").is_empty());
+    }
+}

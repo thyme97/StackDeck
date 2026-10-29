@@ -1,0 +1,564 @@
+<script setup lang="ts">
+import { errText } from '../utils'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { invoke, listen } from '../api/client'
+import { useServicesStore, useToastStore } from '../stores/services'
+import { useSettingsStore } from '../stores/settings'
+import { t } from '../i18n'
+import type { InstallProgress, ProbeResult, ResourceUsage, ServiceInfo, VersionInfo } from '../types'
+import Modal from '../components/Modal.vue'
+import FileViewer from '../components/FileViewer.vue'
+
+const services = useServicesStore()
+const settings = useSettingsStore()
+const toasts = useToastStore()
+const route = useRoute()
+
+// 服务可见性过滤（null = 全部；数组 = 仅列出的可见）
+const isVisible = (id: string) => {
+  const list = settings.settings.enabledServices
+  return list == null || list.includes(id)
+}
+const router = useRouter()
+
+const selectedId = ref<string>('')
+const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
+const tab = ref<'info' | 'versions' | 'configs' | 'logs'>('info')
+const logPath = ref('')
+const logContent = ref('')
+const logLoading = ref(false)
+const logAuto = ref(false)
+let logTimer: number | undefined
+
+function setLogAuto(on: boolean) {
+  if (logTimer) {
+    window.clearInterval(logTimer)
+    logTimer = undefined
+  }
+  if (on) {
+    logTimer = window.setInterval(() => {
+      if (logPath.value) refreshLog()
+    }, 2000)
+  }
+}
+
+onBeforeUnmount(() => setLogAuto(false))
+
+// 左列搜索过滤
+const searchQuery = ref('')
+const filteredGroups = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  return services.groups
+    .map((g) => ({
+      ...g,
+      services: g.services.filter((s) => {
+        if (!isVisible(s.id)) return false
+        if (!q) return true
+        return (
+          s.id.toLowerCase().includes(q) ||
+          (s.brewName ?? '').toLowerCase().includes(q) ||
+          (s.version ?? '').toLowerCase().includes(q)
+        )
+      })
+    }))
+    .filter((g) => g.services.length)
+})
+
+// 版本列表
+const versions = ref<VersionInfo[]>([])
+const versionsLoading = ref(false)
+
+// 探活结果：port → result
+const probeMap = ref<Record<number, ProbeResult>>({})
+const probing = ref(false)
+
+// 资源占用（运行中服务）
+const resources = ref<ResourceUsage | null>(null)
+const resLoading = ref(false)
+
+async function loadResources(id: string) {
+  const s = services.byId(id)
+  if (!s || !s.running) {
+    resources.value = null
+    return
+  }
+  resLoading.value = true
+  try {
+    resources.value = await invoke<ResourceUsage>('service_resources', { id })
+  } catch {
+    resources.value = null
+  } finally {
+    resLoading.value = false
+  }
+}
+
+function openWeb(s: ServiceInfo) {
+  if (s.webUrl) invoke('open_url', { url: s.webUrl }).catch((e) => toasts.error(errText(e)))
+}
+
+const viewingFile = ref('')
+const installTarget = ref<ServiceInfo | null>(null)
+const installFormula = ref<string | null>(null)
+const installLogs = ref<string[]>([])
+const installDone = ref<null | boolean>(null)
+
+const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
+
+function statusOf(s: ServiceInfo) {
+  if (s.kind === 'runtime') return { cls: 'info', key: 'status.runtime' }
+  if (s.brewState === 'no_brew') return { cls: 'warn', key: 'status.noBrew' }
+  if (!s.installed) return { cls: '', key: 'status.notInstalled' }
+  if (s.brewState === 'error') return { cls: 'err', key: 'status.error' }
+  return s.running ? { cls: 'ok', key: 'status.running' } : { cls: '', key: 'status.stopped' }
+}
+
+async function loadVersions(id: string) {
+  versionsLoading.value = true
+  try {
+    versions.value = await invoke<VersionInfo[]>('list_versions', { id })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    versionsLoading.value = false
+  }
+}
+
+async function probeAll() {
+  const s = selected.value
+  if (!s || !s.ports.length) return
+  probing.value = true
+  const httpGroup = s.group === 'web'
+  await Promise.all(
+    s.ports.map(async (port) => {
+      try {
+        probeMap.value[port] = await invoke<ProbeResult>('probe_port', {
+          port,
+          http: httpGroup && [80, 443, 8080].includes(port),
+          path: '/',
+          ssl: port === 443
+        })
+      } catch (e) {
+        probeMap.value[port] = {
+          ok: false,
+          kind: 'tcp',
+          latencyMs: null,
+          status: null,
+          error: String(e)
+        }
+      }
+    })
+  )
+  probing.value = false
+}
+
+async function setDefault(formula: string) {
+  const s = selected.value
+  if (!s) return
+  try {
+    const r = await invoke<{ ok: boolean; output: string }>('switch_version', {
+      id: s.id,
+      formula
+    })
+    if (r.ok) {
+      toasts.success(t('svc.switched'))
+    } else {
+      toasts.error(r.output)
+    }
+    await loadVersions(s.id)
+    await services.load()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+watch(selectedId, async (id) => {
+  // 选中状态同步到 URL（刷新/分享链接保持同一服务详情）
+  if (id && route.query.svc !== id) {
+    router.replace({ query: { ...route.query, svc: id } })
+  }
+  tab.value = 'info'
+  probeMap.value = {}
+  versions.value = []
+  const s = services.byId(id)
+  if (s?.logs.length) {
+    logPath.value = s.logs[0].path
+    await refreshLog()
+  } else {
+    logPath.value = ''
+    logContent.value = ''
+  }
+  // 运行中的服务自动探活 + 拉取资源占用
+  if (s && s.running && s.ports.length) {
+    probeAll()
+  }
+  if (s && s.running) {
+    loadResources(s.id)
+  }
+})
+
+watch(tab, async (tb) => {
+  if (tb === 'versions' && selected.value && !versions.value.length) {
+    await loadVersions(selected.value.id)
+  }
+})
+
+watch(logPath, refreshLog)
+
+async function refreshLog() {
+  if (!logPath.value) return
+  logLoading.value = true
+  try {
+    logContent.value = await invoke<string>('tail_file', { path: logPath.value, lines: 300 })
+  } catch (e) {
+    logContent.value = errText(e)
+  } finally {
+    logLoading.value = false
+  }
+}
+
+async function act(s: ServiceInfo, action: 'start' | 'stop' | 'restart') {
+  try {
+    await services.act(s.id, action)
+    const verb = { start: t('svc.start'), stop: t('svc.stop'), restart: t('svc.restart') }[action]
+    toasts.success(`${s.id}: ${verb} ✓`)
+  } catch (e) {
+    toasts.error(`${t('svc.actionFailed')}: ${errText(e)}`)
+  }
+}
+
+async function startInstall(s: ServiceInfo, formula?: string) {
+  installTarget.value = s
+  installFormula.value = formula ?? null
+  installLogs.value = []
+  installDone.value = null
+  try {
+    const r = await invoke<{ ok: boolean; output: string }>('install_service', {
+      id: s.id,
+      formula: formula ?? null
+    })
+    installDone.value = r.ok
+    if (r.ok) {
+      toasts.success(`${s.id}: ${t('svc.installDone')}`)
+      await services.load()
+      // 安装成功自动启动（对齐 FlyEnv 体验）；失败不影响安装结果
+      if (s.kind === 'service') {
+        try {
+          await services.act(s.id, 'start')
+          toasts.success(`${s.id}: ${t('svc.autoStarted')}`)
+        } catch (e) {
+          toasts.error(String(e).replace(/^Error:\s*/, ''))
+        }
+      }
+    } else {
+      toasts.error(`${s.id}: ${t('svc.installFailed')}`)
+    }
+  } catch (e) {
+    installDone.value = false
+    toasts.error(errText(e))
+  }
+}
+
+// 支持从总览页 ?svc=xxx 直达详情；等目录首次加载完成后再应用（store 是异步的）
+let initialApplied = false
+watch(
+  () => services.groups,
+  () => {
+    if (initialApplied || !services.groups.length) return
+    initialApplied = true
+    const qsvc = route.query.svc
+    if (typeof qsvc === 'string' && services.byId(qsvc)) {
+      selectedId.value = qsvc
+    } else if (!selectedId.value && services.flat.length) {
+      selectedId.value = services.flat[0].id
+    }
+  },
+  { immediate: true }
+)
+
+onMounted(() => {
+  // 安装进度事件
+  listen('install://progress', (payload) => {
+    const p = payload as InstallProgress
+    if (installTarget.value && p.id === installTarget.value.id) {
+      if (p.line) installLogs.value.push(p.line)
+      installDone.value = p.done ? p.ok : installDone.value
+    }
+  })
+})
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>{{ t('nav.services') }}</h1>
+    <span class="spacer"></span>
+    <span class="sub">{{ services.flat.length }} · {{ t('dash.runningServices') }} {{ services.runningCount }}</span>
+    <button class="btn sm" :disabled="services.loading" @click="services.load()">
+      <span v-if="services.loading" class="spin"></span>
+      {{ t('common.refresh') }}
+    </button>
+    <button class="btn sm" @click="services.refreshVersions()">{{ t('svc.version') }} ↻</button>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 272px 1fr; gap: 22px; align-items: start">
+    <div class="svc-list">
+      <input class="input" :placeholder="t('common.search')" v-model="searchQuery" style="margin-bottom: 10px" />
+      <div v-if="!filteredGroups.length" class="empty" style="font-size: 12px; padding: 18px 8px">
+        {{ searchQuery ? t('svc.noMatch') : t('svc.noneVisible') }}
+        <div v-if="!searchQuery" style="margin-top: 6px">
+          <router-link to="/settings">{{ t('settings.visibility') }} →</router-link>
+        </div>
+      </div>
+      <div v-for="g in filteredGroups" :key="g.key" class="svc-group">
+        <div class="group-title">{{ groupKey(g.key) }}</div>
+        <button
+          v-for="s in g.services"
+          :key="s.id"
+          class="svc-item"
+          :class="{ active: s.id === selectedId }"
+          @click="selectedId = s.id"
+        >
+          <span class="dot" :class="statusOf(s).cls"></span>
+          <span class="name">{{ s.id }}</span>
+          <span class="meta">{{ s.version ?? '' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      style="position: sticky; top: 0; align-self: start; max-height: calc(100vh - 120px); overflow-y: auto"
+    >
+    <div class="card" v-if="!selected">
+      <div class="empty">{{ t('common.loading') }}</div>
+    </div>
+    <div class="card" v-if="selected">
+      <div class="detail-head">
+        <h2>
+          <span class="dot" :class="statusOf(selected).cls"></span>
+          {{ selected.id }}
+        </h2>
+        <span class="tag" :class="statusOf(selected).cls">{{ t(statusOf(selected).key) }}</span>
+        <span v-if="selected.version" class="tag info">v{{ selected.version }}</span>
+        <span v-if="selected.brewName" class="tag mono">{{ selected.brewName }}</span>
+        <span style="flex: 1"></span>
+
+        <button v-if="selected.webUrl && selected.running" class="btn sm" @click="openWeb(selected)">
+          🌐 {{ t('svc.openWeb') }}
+        </button>
+        <div class="btn-group" v-if="selected.kind === 'service' && services.brewAvailable">
+          <template v-if="selected.installed">
+            <button class="btn primary sm" :disabled="services.busy[selected.id] || selected.running" @click="act(selected, 'start')">
+              {{ t('svc.start') }}
+            </button>
+            <button class="btn sm" :disabled="services.busy[selected.id] || !selected.running" @click="act(selected, 'stop')">
+              {{ t('svc.stop') }}
+            </button>
+            <button class="btn sm" :disabled="services.busy[selected.id] || !selected.running" @click="act(selected, 'restart')">
+              {{ t('svc.restart') }}
+            </button>
+          </template>
+          <template v-else>
+            <button class="btn primary sm" @click="startInstall(selected)">
+              {{ t('svc.install') }} {{ selected.brewName }}
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <div v-if="!selected.installed && selected.kind === 'service'" class="muted" style="margin-bottom: 12px">
+        {{ t('svc.notInstalledHint') }}
+      </div>
+      <div v-else-if="selected.kind === 'runtime'" class="muted" style="margin-bottom: 12px">
+        {{ t('svc.runtimeHint') }}
+      </div>
+
+      <div class="tabs">
+        <button class="tab" :class="{ active: tab === 'info' }" @click="tab = 'info'">{{ t('svc.info') }}</button>
+        <button v-if="selected.kind === 'service' || selected.binaries.length" class="tab" :class="{ active: tab === 'versions' }" @click="tab = 'versions'">
+          {{ t('svc.versions') }}
+        </button>
+        <button class="tab" :class="{ active: tab === 'configs' }" @click="tab = 'configs'">
+          {{ t('svc.configs') }} ({{ selected.configs.length }})
+        </button>
+        <button class="tab" :class="{ active: tab === 'logs' }" @click="tab = 'logs'">
+          {{ t('svc.logs') }} ({{ selected.logs.length }})
+        </button>
+      </div>
+
+      <!-- 信息 -->
+      <div v-if="tab === 'info'" class="info-grid">
+        <div class="kv"><span class="k">{{ t('svc.version') }}</span><span class="v mono">{{ selected.version ?? t('common.none') }}</span></div>
+        <div class="kv"><span class="k">{{ t('svc.brewName') }}</span><span class="v mono">{{ selected.brewName ?? '—' }}</span></div>
+        <div class="kv"><span class="k">{{ t('svc.ports') }}</span><span class="v mono">
+          <template v-if="selected.ports.length">
+            <span v-for="p in selected.ports" :key="p" class="tag mono" style="margin-right: 6px; font-size: 10.5px"
+              :class="selected.listeningPorts.includes(p) ? 'ok' : ''">
+              {{ p }}{{ selected.listeningPorts.includes(p) ? ' ●' : '' }}
+            </span>
+          </template>
+          <template v-else>—</template>
+        </span></div>
+        <div class="kv"><span class="k">{{ t('svc.binaries') }}</span><span class="v mono">
+          <template v-if="selected.binaries.length">
+            <div v-for="b in selected.binaries" :key="b">{{ b }}</div>
+          </template>
+          <template v-else>—</template>
+        </span></div>
+
+        <!-- 探活 -->
+        <div class="kv" v-if="selected.ports.length" style="grid-column: 1 / -1">
+          <span class="k">{{ t('svc.probe') }}</span>
+          <span class="v">
+            <span v-for="p in selected.ports" :key="p" class="tag mono"
+              :class="probeMap[p] ? (probeMap[p].ok ? 'ok' : 'err') : ''"
+              style="margin-right: 6px; font-size: 10.5px">
+              <template v-if="probeMap[p]">
+                :{{ p }} {{ probeMap[p].ok ? '✓' : '✕' }}
+                <template v-if="probeMap[p].ok">{{ probeMap[p].latencyMs }}ms<template v-if="probeMap[p].status"> · HTTP {{ probeMap[p].status }}</template><template v-if="selected.portProcesses.find((pp) => pp.port === p)"> · {{ selected.portProcesses.find((pp) => pp.port === p)?.process }}</template></template>
+                <template v-else-if="selected.portProcesses.find((pp) => pp.port === p)"> · {{ selected.portProcesses.find((pp) => pp.port === p)?.process }}</template>
+                <template v-else>{{ t('svc.probeFail') }}</template>
+              </template>
+              <template v-else>:{{ p }} —</template>
+            </span>
+            <button class="btn sm" style="margin-left: 4px" :disabled="probing" @click="probeAll()">
+              <span v-if="probing" class="spin"></span>
+              {{ t('svc.probe') }}
+            </button>
+          </span>
+        </div>
+
+        <!-- 资源占用 -->
+        <div class="kv" v-if="selected.running" style="grid-column: 1 / -1">
+          <span class="k">{{ t('svc.resources') }}</span>
+          <span class="v mono">
+            <template v-if="resLoading"><span class="spin"></span></template>
+            <template v-else-if="resources && resources.pids.length">
+              CPU {{ resources.cpu.toFixed(1) }}% · {{ resources.memMb.toFixed(1) }} MB
+              <span class="muted" style="font-size: 10.5px; margin-left: 6px">PID {{ resources.pids.join(', ') }}</span>
+            </template>
+            <span v-else class="muted">{{ t('svc.resourcesEmpty') }}</span>
+            <button class="btn sm" style="margin-left: 8px" @click="loadResources(selected.id)">
+              {{ t('common.refresh') }}
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <!-- 版本列表 -->
+      <div v-else-if="tab === 'versions'">
+        <p class="muted" style="font-size: 12px; margin-bottom: 10px">{{ t('svc.switchHint') }}</p>
+        <div v-if="versionsLoading" class="empty"><span class="spin"></span> {{ t('common.loading') }}</div>
+        <table v-else-if="versions.length" class="table">
+          <thead>
+            <tr>
+              <th>Formula</th>
+              <th style="width: 110px">{{ t('svc.version') }}</th>
+              <th style="width: 100px">{{ t('svc.statusCol') }}</th>
+              <th style="width: 190px; text-align: right"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="v in versions" :key="v.formula">
+              <td class="mono">{{ v.formula }}</td>
+              <td class="mono">{{ v.version ?? '—' }}</td>
+              <td>
+                <span v-if="v.running" class="tag ok">{{ t('svc.current') }}</span>
+                <span v-else-if="v.installed" class="tag info">{{ t('status.installed') }}</span>
+                <span v-else class="tag">{{ t('status.notInstalled') }}</span>
+              </td>
+              <td style="text-align: right">
+                <button v-if="!v.installed" class="btn sm primary" @click="selected && startInstall(selected, v.formula)">
+                  {{ t('svc.install') }}
+                </button>
+                <button v-else-if="!v.running" class="btn sm" @click="setDefault(v.formula)">
+                  {{ t('svc.setDefault') }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else class="empty">{{ t('common.none') }}</div>
+      </div>
+
+      <!-- 配置 -->
+      <div v-else-if="tab === 'configs'">
+        <div v-if="!selected.configs.length" class="empty">{{ t('svc.noConfig') }}</div>
+        <div v-for="c in selected.configs" :key="c.path" class="path-row">
+          <span>{{ c.isDir ? '📁' : '📄' }}</span>
+          <span class="path mono">{{ c.path }}</span>
+          <button class="btn sm" @click="viewingFile = c.path">{{ t('common.view') }}</button>
+          <button class="btn sm" @click="invoke('open_text', { path: c.path }).catch((e) => toasts.error(String(e)))">
+            {{ t('common.edit') }}
+          </button>
+          <button class="btn sm" @click="invoke('reveal_path', { path: c.path }).catch((e) => toasts.error(String(e)))">
+            {{ t('svc.reveal') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- 日志 -->
+      <div v-else>
+        <div v-if="!selected.logs.length" class="empty">{{ t('svc.noLogs') }}</div>
+        <template v-else>
+          <div class="path-row">
+            <span>📜</span>
+            <select v-model="logPath" class="input" style="flex: 1">
+              <option v-for="l in selected.logs" :key="l.path" :value="l.path">{{ l.path }}</option>
+            </select>
+            <label class="muted" style="display: flex; align-items: center; gap: 5px; font-size: 11.5px">
+              <input type="checkbox" v-model="logAuto" @change="setLogAuto(logAuto)" /> {{ t('svc.auto') }}
+            </label>
+            <button class="btn sm" :disabled="logLoading" @click="refreshLog">
+              <span v-if="logLoading" class="spin"></span>
+              {{ t('svc.refreshLog') }}
+            </button>
+            <button class="btn sm" @click="invoke('reveal_path', { path: logPath }).catch((e) => toasts.error(String(e)))">
+              {{ t('svc.reveal') }}
+            </button>
+            <button class="btn sm" @click="invoke('open_text', { path: logPath }).catch((e) => toasts.error(String(e)))">
+              {{ t('common.open') }}
+            </button>
+          </div>
+          <div class="log-box">{{ logContent || ' ' }}</div>
+          <div class="muted" style="font-size: 11px; margin-top: 6px">
+            {{ t('svc.logTail', { n: 300 }) }}
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- 文件查看 -->
+  <Modal
+    v-if="viewingFile"
+    :title="t('common.view')"
+    :subtitle="viewingFile"
+    @close="viewingFile = ''"
+  >
+    <FileViewer :path="viewingFile" />
+    <template #footer>
+      <button class="btn" @click="viewingFile = ''">{{ t('common.close') }}</button>
+    </template>
+  </Modal>
+
+  <!-- 安装进度 -->
+  <Modal
+    v-if="installTarget"
+    :title="t('svc.installTitle', { name: installFormula ?? installTarget.id })"
+    :subtitle="`brew install ${installFormula ?? installTarget.brewName ?? installTarget.id}`"
+    @close="installTarget = null"
+  >
+    <p class="muted" style="margin-bottom: 10px">{{ t('svc.installHint', { formula: installFormula ?? installTarget.brewName ?? installTarget.id }) }}</p>
+    <div class="log-box" style="max-height: 40vh">{{ installLogs.join('\n') || ' ' }}</div>
+    <div style="margin-top: 10px">
+      <template v-if="installDone === null"><span class="spin"></span> {{ t('svc.installing') }}…</template>
+      <span v-else-if="installDone" class="tag ok">{{ t('svc.installDone') }}</span>
+      <span v-else class="tag err">{{ t('svc.installFailed') }}</span>
+    </div>
+    <template #footer>
+      <button class="btn" @click="installTarget = null">{{ t('common.close') }}</button>
+    </template>
+  </Modal>
+</template>

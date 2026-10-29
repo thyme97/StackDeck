@@ -1,0 +1,311 @@
+<script setup lang="ts">
+import { confirmDialog } from '../composables/confirm'
+import { computed, ref } from 'vue'
+import { useServicesStore, useToastStore } from '../stores/services'
+import { useSettingsStore } from '../stores/settings'
+import { invoke } from '../api/client'
+import { errText } from '../utils'
+import { t } from '../i18n'
+import Toggle from '../components/Toggle.vue'
+
+const settings = useSettingsStore()
+const services = useServicesStore()
+const toasts = useToastStore()
+
+type Tab = 'general' | 'services' | 'data' | 'about'
+const tab = ref<Tab>('general')
+
+const mcpCommand = computed(
+  () => settings.appInfo?.mcpCommand ?? '/Applications/StackDeck.app/Contents/MacOS/stackdeck'
+)
+const mcpConfig = computed(() =>
+  JSON.stringify(
+    { mcpServers: { stackdeck: { command: mcpCommand.value, args: ['--mcp'] } } },
+    null,
+    2
+  )
+)
+
+// ===== 服务显示（可见性）=====
+// 语义：勾选 = 显示。null = 全部显示。
+// 首次操作从「全量」出发，避免「只弹出一个 id、其他全消失」的联动感；
+// 全量时归还 null，子集时保存显式列表。
+// 设置页列表展示全量服务（含运行时），全量集合必须与展示一致，否则首次操作会把未列出的服务"联动"取消
+const allServiceIds = () => services.flat.map((s) => s.id)
+
+function isServiceVisible(id: string) {
+  const list = settings.settings.enabledServices
+  return list == null || list.includes(id)
+}
+
+function toggleServiceVisible(id: string) {
+  const all = allServiceIds()
+  const cur = new Set(settings.settings.enabledServices ?? all)
+  if (cur.has(id)) cur.delete(id)
+  else cur.add(id)
+  const arr = [...cur]
+  if (arr.length === 0 || arr.length === all.length) {
+    save({ enabledServices: null })
+  } else {
+    save({ enabledServices: arr })
+  }
+}
+
+
+
+// ===== 数据导出 / 导入 =====
+const exportJson = ref('')
+const importText = ref('')
+const exporting = ref(false)
+const importing = ref(false)
+
+async function doExport() {
+  exporting.value = true
+  try {
+    exportJson.value = await invoke<string>('export_data')
+    try {
+      await navigator.clipboard.writeText(exportJson.value)
+      toasts.success(t('data.exported'))
+    } catch {
+      await invoke('copy_text', { text: exportJson.value })
+      toasts.success(t('data.exported'))
+    }
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function doImport() {
+  const payload = importText.value.trim()
+  if (!payload) return
+  if (!(await confirmDialog(t('data.importConfirm')))) return
+  importing.value = true
+  try {
+    const r = await invoke<string>('import_data', { payload })
+    toasts.success(`${t('data.imported')}: ${r}`)
+    importText.value = ''
+    await settings.init() // 重新加载设置到内存
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    importing.value = false
+  }
+}
+
+async function copyMcp() {
+  try {
+    await navigator.clipboard.writeText(mcpConfig.value)
+    toasts.success(t('settings.mcpCopied'))
+  } catch {
+    await invoke('copy_text', { text: mcpConfig.value })
+    toasts.success(t('settings.mcpCopied'))
+  }
+}
+
+async function save(patch: Parameters<typeof settings.save>[0]) {
+  try {
+    await settings.save(patch)
+    toasts.success(t('settings.saved'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+function openDataDir() {
+  invoke('open_data_dir').catch((e) => toasts.error(String(e)))
+}
+
+const tabs: { id: Tab; label: () => string }[] = [
+  { id: 'general', label: () => t('settings.tabGeneral') },
+  { id: 'services', label: () => t('settings.tabServices') },
+  { id: 'data', label: () => t('settings.tabData') },
+  { id: 'about', label: () => t('settings.tabAbout') }
+]
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>{{ t('nav.settings') }}</h1>
+  </div>
+
+  <!-- 顶部胶囊 Tab（对齐 FlyEnv 布局） -->
+  <div class="seg-tabs">
+    <button
+      v-for="item in tabs"
+      :key="item.id"
+      class="seg-tab"
+      :class="{ active: tab === item.id }"
+      @click="tab = item.id"
+    >
+      {{ item.label() }}
+    </button>
+  </div>
+
+  <!-- 通用 -->
+  <div v-if="tab === 'general'" class="grid-2">
+    <div class="card">
+      <h3>{{ t('settings.theme') }}</h3>
+      <div class="btn-group">
+        <button class="btn" :class="settings.settings.theme === 'dark' ? 'primary' : ''" @click="save({ theme: 'dark' })">
+          {{ t('settings.themeDark') }}
+        </button>
+        <button class="btn" :class="settings.settings.theme === 'light' ? 'primary' : ''" @click="save({ theme: 'light' })">
+          {{ t('settings.themeLight') }}
+        </button>
+        <button class="btn" :class="settings.settings.theme === 'system' ? 'primary' : ''" @click="save({ theme: 'system' })">
+          {{ t('settings.themeSystem') }}
+        </button>
+      </div>
+
+      <h3 style="margin-top: 20px">{{ t('settings.language') }}</h3>
+      <div class="btn-group">
+        <button class="btn" :class="settings.settings.locale === 'zh' ? 'primary' : ''" @click="save({ locale: 'zh' })">
+          中文
+        </button>
+        <button class="btn" :class="settings.settings.locale === 'en' ? 'primary' : ''" @click="save({ locale: 'en' })">
+          English
+        </button>
+      </div>
+
+      <h3 style="margin-top: 20px">{{ t('settings.refreshInterval') }}</h3>
+      <div class="btn-group">
+        <button
+          v-for="sec in [3, 5, 10, 30]"
+          :key="sec"
+          class="btn"
+          :class="settings.settings.refreshSec === sec ? 'primary' : ''"
+          @click="save({ refreshSec: sec })"
+        >
+          {{ sec }} {{ t('settings.seconds') }}
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>{{ t('settings.about') }}</h3>
+      <div class="info-grid">
+        <div class="kv">
+          <span class="k">StackDeck</span>
+          <span class="v mono">v{{ settings.appInfo?.version ?? '0.1.0' }}</span>
+        </div>
+        <div class="kv">
+          <span class="k">{{ t('settings.brewVersion') }}</span>
+          <span class="v mono">{{ settings.appInfo?.brewVersion ?? t('status.noBrew') }}</span>
+        </div>
+        <div class="kv">
+          <span class="k">{{ t('settings.brewPath') }}</span>
+          <span class="v mono">{{ settings.appInfo?.brewPath ?? '—' }}</span>
+        </div>
+        <div class="kv">
+          <span class="k">{{ t('settings.dataDir') }}</span>
+          <span class="v"><button class="btn sm" @click="openDataDir">{{ t('common.open') }}</button></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 服务 -->
+  <div v-if="tab === 'services'" class="grid-2">
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>
+        {{ t('settings.visibility') }}
+        <span style="margin-left: auto"></span>
+        <button class="btn sm" style="font-weight: 400" @click="save({ enabledServices: [] })">
+          {{ t('settings.showAll') }}
+        </button>
+      </h3>
+      <p class="muted" style="font-size: 12px; margin-bottom: 4px">{{ t('settings.visibilityHint') }}</p>
+      <template v-for="g in services.groups" :key="g.key">
+        <div class="section-label">
+          {{ t('svc.group' + g.key[0].toUpperCase() + g.key.slice(1)) }}
+        </div>
+        <div class="svc-grid">
+          <div
+            v-for="s in g.services"
+            :key="s.id"
+            class="svc-card"
+            :class="{ on: isServiceVisible(s.id) }"
+            @click="toggleServiceVisible(s.id)"
+          >
+            <div style="flex: 1; min-width: 0">
+              <div class="svc-card-name">{{ s.id }}</div>
+              <div class="svc-card-ver mono">{{ s.version ?? '—' }}</div>
+            </div>
+            <Toggle
+              size="sm"
+              :model-value="isServiceVisible(s.id)"
+              @update:model-value="toggleServiceVisible(s.id)"
+            />
+          </div>
+        </div>
+      </template>
+    </div>
+
+  </div>
+
+  <!-- 数据与集成 -->
+  <div v-if="tab === 'data'" class="grid-2">
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>💾 {{ t('data.title') }}</h3>
+      <p class="muted" style="font-size: 12px; margin-bottom: 10px">{{ t('data.hint') }}</p>
+      <div class="btn-group" style="margin-bottom: 10px">
+        <button class="btn sm primary" :disabled="exporting" @click="doExport">{{ t('data.export') }}</button>
+      </div>
+      <textarea
+        class="input"
+        rows="4"
+        v-model="importText"
+        :placeholder="t('data.importPlaceholder')"
+        style="margin-bottom: 10px"
+      ></textarea>
+      <button class="btn sm" :disabled="importing || !importText.trim()" @click="doImport">
+        <span v-if="importing" class="spin"></span>
+        {{ t('data.import') }}
+      </button>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>🤖 {{ t('settings.mcp') }}</h3>
+      <p class="muted" style="font-size: 12.5px; margin-bottom: 10px">{{ t('settings.mcpHint') }}</p>
+      <div class="log-box" style="max-height: 200px">{{ mcpConfig }}</div>
+      <div class="btn-group" style="margin-top: 10px">
+        <button class="btn sm primary" @click="copyMcp">{{ t('settings.mcpCopy') }}</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 关于 -->
+  <div v-if="tab === 'about'" class="grid-2">
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('settings.about') }}</h3>
+      <div class="info-grid">
+        <div class="kv">
+          <span class="k">StackDeck</span>
+          <span class="v mono">v{{ settings.appInfo?.version ?? '0.1.0' }}</span>
+        </div>
+        <div class="kv">
+          <span class="k">{{ t('settings.brewVersion') }}</span>
+          <span class="v mono">{{ settings.appInfo?.brewVersion ?? t('status.noBrew') }}</span>
+        </div>
+        <div class="kv">
+          <span class="k">{{ t('settings.brewPath') }}</span>
+          <span class="v mono">{{ settings.appInfo?.brewPath ?? '—' }}</span>
+        </div>
+        <div class="kv">
+          <span class="k">{{ t('settings.dataDir') }}</span>
+          <span class="v"><button class="btn sm" @click="openDataDir">{{ t('common.open') }}</button></span>
+        </div>
+      </div>
+      <p class="muted" style="margin-top: 16px; font-size: 12px">
+        StackDeck — 本地开发环境管理台。服务管理基于 Homebrew，
+        支持 Nginx / Apache / Caddy / MySQL / MariaDB / PostgreSQL / MongoDB / Redis /
+        Memcached / RabbitMQ / PHP 与 Node / Python / Go / Java 等运行时。
+      </p>
+      <p class="muted" style="margin-top: 8px; font-size: 12px">
+        Run <code class="mono">npm run app:dev</code> to develop, <code class="mono">npm run app:build</code> to bundle the macOS app.
+      </p>
+    </div>
+  </div>
+</template>

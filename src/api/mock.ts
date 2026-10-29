@@ -1,0 +1,665 @@
+// 浏览器开发模式下的 mock 数据（npm run dev 直接在浏览器里调试 UI）
+import type {
+  ActionResult,
+  AppInfo,
+  AppSettings,
+  CatalogGroup,
+  EnvInfo,
+  HostsFile,
+  MkcertInfo,
+  PortEntry,
+  ProbeResult,
+  ProjectWithState,
+  ReadResult,
+  Site,
+  SysInfo
+} from '../types'
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+const groups: CatalogGroup[] = [
+  {
+    key: 'web',
+    services: [
+      {
+        id: 'nginx',
+        group: 'web',
+        kind: 'service',
+        brewName: 'nginx',
+        installed: true,
+        version: '1.27.4',
+        brewState: 'started',
+        ports: [80, 443, 8080],
+        portProcesses: [{ port: 80, process: 'nginx' }, { port: 443, process: 'nginx' }],
+        running: true,
+        listeningPorts: [80, 443],
+        configs: [
+          { path: '/opt/homebrew/etc/nginx/nginx.conf', isDir: false },
+          { path: '/opt/homebrew/etc/nginx/servers/', isDir: true }
+        ],
+        logs: [
+          { path: '/opt/homebrew/var/log/nginx/error.log', isDir: false },
+          { path: '/opt/homebrew/var/log/nginx/access.log', isDir: false }
+        ],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/nginx'],
+        error: null
+      },
+      {
+        id: 'httpd',
+        group: 'web',
+        kind: 'service',
+        brewName: 'httpd',
+        installed: true,
+        version: '2.4.62',
+        brewState: 'stopped',
+        ports: [80, 443, 8080],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [{ path: '/opt/homebrew/etc/httpd/httpd.conf', isDir: false }],
+        logs: [{ path: '/opt/homebrew/var/log/httpd/error_log', isDir: false }],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/apachectl'],
+        error: null
+      },
+      {
+        id: 'caddy',
+        group: 'web',
+        kind: 'service',
+        brewName: 'caddy',
+        installed: false,
+        version: null,
+        brewState: 'not_installed',
+        ports: [80, 443, 2019],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [],
+        logs: [],
+        binaries: [],
+        webUrl: null,
+        error: null
+      }
+    ]
+  },
+  {
+    key: 'database',
+    services: [
+      {
+        id: 'mysql',
+        group: 'database',
+        kind: 'service',
+        brewName: 'mysql@8.4',
+        installed: true,
+        version: '8.4.3',
+        brewState: 'started',
+        ports: [3306, 33060],
+        portProcesses: [{ port: 3306, process: 'mysqld' }],
+        running: true,
+        listeningPorts: [3306],
+        configs: [{ path: '/opt/homebrew/etc/my.cnf', isDir: false }],
+        logs: [{ path: '/opt/homebrew/var/mysql/*.err', isDir: false }],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/mysql'],
+        error: null
+      },
+      {
+        id: 'postgresql',
+        group: 'database',
+        kind: 'service',
+        brewName: 'postgresql@17',
+        installed: true,
+        version: '17.2',
+        brewState: 'stopped',
+        ports: [5432],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [
+          { path: '/opt/homebrew/var/postgresql@17/postgresql.conf', isDir: false }
+        ],
+        logs: [],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/psql'],
+        error: null
+      },
+      {
+        id: 'mongodb',
+        group: 'database',
+        kind: 'service',
+        brewName: 'mongodb-community',
+        installed: false,
+        version: null,
+        brewState: 'not_installed',
+        ports: [27017],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [],
+        logs: [],
+        binaries: [],
+        webUrl: null,
+        error: null
+      }
+    ]
+  },
+  {
+    key: 'cache',
+    services: [
+      {
+        id: 'redis',
+        group: 'cache',
+        kind: 'service',
+        brewName: 'redis',
+        installed: true,
+        version: '7.4.1',
+        brewState: 'started',
+        ports: [6379],
+        portProcesses: [{ port: 6379, process: 'redis-server' }],
+        running: true,
+        listeningPorts: [6379],
+        configs: [{ path: '/opt/homebrew/etc/redis.conf', isDir: false }],
+        logs: [{ path: '/opt/homebrew/var/log/redis.log', isDir: false }],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/redis-server'],
+        error: null
+      },
+      {
+        id: 'memcached',
+        group: 'cache',
+        kind: 'service',
+        brewName: 'memcached',
+        installed: true,
+        version: '1.6.33',
+        brewState: 'stopped',
+        ports: [11211],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [],
+        logs: [],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/memcached'],
+        error: null
+      }
+    ]
+  },
+  {
+    key: 'message',
+    services: [
+      {
+        id: 'rabbitmq',
+        group: 'message',
+        kind: 'service',
+        brewName: 'rabbitmq',
+        installed: false,
+        version: null,
+        brewState: 'not_installed',
+        ports: [5672, 15672],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [],
+        logs: [],
+        binaries: [],
+        webUrl: 'http://127.0.0.1:15672',
+        error: null
+      }
+    ]
+  },
+  {
+    key: 'runtime',
+    services: [
+      {
+        id: 'php',
+        group: 'runtime',
+        kind: 'service',
+        brewName: 'php',
+        installed: true,
+        version: '8.3.14',
+        brewState: 'started',
+        ports: [9000],
+        portProcesses: [{ port: 9000, process: 'php-fpm' }],
+        running: true,
+        listeningPorts: [9000],
+        configs: [{ path: '/opt/homebrew/etc/php/8.3/php.ini', isDir: false }],
+        logs: [{ path: '/opt/homebrew/var/log/php-fpm.log', isDir: false }],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/php'],
+        error: null
+      },
+      {
+        id: 'node',
+        group: 'runtime',
+        kind: 'runtime',
+        brewName: 'node',
+        installed: true,
+        version: '24.2.0',
+        brewState: 'unknown',
+        ports: [],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [],
+        logs: [],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/node'],
+        error: null
+      },
+      {
+        id: 'python',
+        group: 'runtime',
+        kind: 'runtime',
+        brewName: 'python@3.13',
+        installed: true,
+        version: '3.13.1',
+        brewState: 'unknown',
+        ports: [],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [],
+        logs: [],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/python3'],
+        error: null
+      },
+      {
+        id: 'go',
+        group: 'runtime',
+        kind: 'runtime',
+        brewName: 'go',
+        installed: true,
+        version: '1.23.4',
+        brewState: 'unknown',
+        ports: [],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [],
+        logs: [],
+        webUrl: null,
+        binaries: ['/opt/homebrew/bin/go'],
+        error: null
+      }
+    ]
+  }
+]
+
+const ports: PortEntry[] = [
+  { port: 80, pid: 921, command: 'nginx', user: 'root', addr: '*:80' },
+  { port: 443, pid: 921, command: 'nginx', user: 'root', addr: '*:443' },
+  { port: 3306, pid: 4566, command: 'mysqld', user: 'thyme', addr: '*:3306' },
+  { port: 6379, pid: 1200, command: 'redis-server', user: 'thyme', addr: '*:6379' },
+  { port: 9000, pid: 3391, command: 'php-fpm', user: 'thyme', addr: '*:9000' },
+  { port: 5173, pid: 8810, command: 'node', user: 'thyme', addr: 'localhost:5173' },
+  { port: 49152, pid: 929, command: 'rapportd', user: 'thyme', addr: '*:49152' }
+]
+
+const hostsRaw = `##
+# Host Database
+#
+# localhost is used to configure the loopback interface
+# when the system is booting.  Do not change this entry.
+##
+127.0.0.1 localhost
+255.255.255.255 broadcasthost
+::1 localhost
+# 127.0.0.1 dev.local
+127.0.0.1 api.example.com admin.example.com # 本地接口
+`
+
+const sysinfo: SysInfo = {
+  cpuUsage: 12.6,
+  memTotal: 16 * 1024 * 1024 * 1024,
+  memUsed: 9.2 * 1024 * 1024 * 1024,
+  load1: 1.85,
+  load5: 2.1,
+  load15: 1.94
+}
+
+const appInfo: AppInfo = {
+  name: 'StackDeck',
+  version: '0.2.6',
+  brewPath: '/opt/homebrew/bin/brew',
+  brewVersion: 'Homebrew 7.0.9',
+  mcpCommand: '/Applications/StackDeck.app/Contents/MacOS/stackdeck'
+}
+
+// ===== Phase 2 mock =====
+
+const mockSites: Site[] = [
+  {
+    id: 'site-1',
+    domain: 'myapp.test',
+    server: 'nginx',
+    root: '/Users/thyme/Projects/myapp/public',
+    port: 80,
+    php: true,
+    ssl: false,
+    enabled: true,
+    createdAt: 1730000000
+  },
+  {
+    id: 'site-2',
+    domain: 'shop.test',
+    server: 'nginx',
+    root: '/Users/thyme/Projects/shop',
+    port: 443,
+    php: false,
+    ssl: true,
+    enabled: true,
+    createdAt: 1730001000
+  },
+  {
+    id: 'site-3',
+    domain: 'docs.test',
+    server: 'caddy',
+    root: '/Users/thyme/Projects/docs/dist',
+    port: 80,
+    php: false,
+    ssl: false,
+    enabled: false,
+    createdAt: 1730002000
+  }
+]
+
+const mkcert: MkcertInfo = {
+  installed: true,
+  path: '/opt/homebrew/bin/mkcert',
+  caroot: '/Users/thyme/Library/Application Support/mkcert',
+  certs: [
+    { domain: 'shop.test', path: '/ certs/shop.test.pem' },
+    { domain: 'api.test', path: '/ certs/api.test.pem' }
+  ]
+}
+
+const sampleCrontab = `# 每天凌晨 2 点清理日志
+0 2 * * * /Users/thyme/scripts/clean-logs.sh
+# 每分钟同步一次数据
+*/1 * * * * /Users/thyme/scripts/sync.sh >> /tmp/sync.log 2>&1
+`
+
+// ===== 项目 mock =====
+
+const mockProjects: ProjectWithState[] = [
+  {
+    id: 'proj-a1',
+    name: 'myapp',
+    path: '/Users/thyme/Projects/myapp',
+    type: 'node',
+    command: 'npm run dev',
+    autoDetected: true,
+    running: { pid: 51230, startedAt: 1793120000 }
+  },
+  {
+    id: 'proj-b2',
+    name: 'shop-api',
+    path: '/Users/thyme/Projects/work/shop-api',
+    type: 'php',
+    command: 'php artisan serve',
+    autoDetected: true,
+    running: null
+  },
+  {
+    id: 'proj-c3',
+    name: 'stackdeck',
+    path: '/Users/thyme/Projects/Personal/StackDeck',
+    type: 'rust',
+    command: 'cargo run',
+    autoDetected: true,
+    running: null
+  }
+]
+
+const sampleConf = `# nginx.conf (mock)
+worker_processes  1;
+
+events {
+    worker_connections  1024;
+}
+
+http {
+    include       mime.types;
+    default_type  application/octet-stream;
+    sendfile      on;
+
+    server {
+        listen       8080;
+        server_name  localhost;
+
+        location / {
+            root   html;
+            index  index.html index.htm;
+        }
+    }
+}
+`
+
+export async function mockInvoke<T>(
+  cmd: string,
+  args: Record<string, unknown>
+): Promise<T> {
+  await sleep(120)
+  switch (cmd) {
+    case 'get_catalog':
+      return structuredClone(groups) as T
+    case 'refresh_versions':
+      return undefined as T
+    case 'service_action': {
+      const id = args.id as string
+      for (const g of groups) {
+        const s = g.services.find((x) => x.id === id)
+        if (s) {
+          if (args.action === 'start') {
+            s.running = true
+            s.brewState = 'started'
+          } else if (args.action === 'stop') {
+            s.running = false
+            s.brewState = 'stopped'
+          }
+        }
+      }
+      return { ok: true, output: `${id} ${args.action} (mock)` } as T
+    }
+    case 'app_info':
+      return appInfo as T
+    case 'get_ports':
+      return structuredClone(ports) as T
+    case 'check_port': {
+      const p = ports.find((e) => e.port === args.port)
+      return (p ? structuredClone(p) : null) as T
+    }
+    case 'kill_port':
+      return { ok: true, output: '已结束 (mock)' } as ActionResult as T
+    case 'read_hosts':
+      return {
+        entries: [],
+        raw: hostsRaw,
+        writableHint: '(mock) 保存时将弹出管理员密码窗口'
+      } as unknown as T
+    case 'write_hosts':
+      return { ok: true, output: '已保存 (mock)' } as ActionResult as T
+    case 'restore_hosts_backup':
+      return { ok: true, output: '已恢复 (mock)' } as ActionResult as T
+    case 'read_path':
+      return {
+        path: args.path as string,
+        isDir: false,
+        content: String(args.path).endsWith('.conf') ? sampleConf : sampleConf,
+        entries: null,
+        truncated: false
+      } as unknown as T
+    case 'tail_file':
+      return `[mock] 2026-10-27 12:00:01 nginx ready\n[mock] 2026-10-27 12:00:03 upstream connected\n[mock] 2026-10-27 12:00:07 GET /api/health 200` as T
+    case 'reveal_path':
+    case 'open_text':
+    case 'copy_text':
+    case 'open_data_dir':
+      return undefined as T
+    case 'get_sysinfo':
+      return {
+        ...sysinfo,
+        cpuUsage: Math.round((30 + Math.random() * 40) * 10) / 10
+      } as T
+    case 'get_settings':
+      return {
+        theme: 'dark',
+        locale: 'zh',
+        refreshSec: 5,
+        envOverrides: { HTTP_PROXY: 'http://127.0.0.1:7890', NODE_OPTIONS: '--max-old-space-size=4096' },
+        enabledServices: null,
+        defaultGroupId: 'g-dev',
+        serviceGroups: [
+          { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
+        ]
+      } as unknown as T
+    case 'save_settings':
+      return undefined as T
+    // ===== Phase 2 =====
+    case 'probe_port': {
+      const ok = Math.random() > 0.25
+      return {
+        ok,
+        kind: args.http ? 'http' : 'tcp',
+        latencyMs: ok ? Math.round(2 + Math.random() * 30) : null,
+        status: args.http && ok ? 200 : null,
+        error: ok ? null : 'Connection refused'
+      } as unknown as T
+    }
+    case 'get_sites':
+      return structuredClone(mockSites) as T
+    case 'save_site': {
+      const site = args.site as Site
+      const i = mockSites.findIndex((s) => s.id === site.id)
+      if (i >= 0) mockSites[i] = { ...site }
+      else mockSites.push({ ...site, id: 'site-' + Date.now() })
+      return site as T
+    }
+    case 'delete_site': {
+      const i = mockSites.findIndex((s) => s.id === args.id)
+      if (i >= 0) mockSites.splice(i, 1)
+      return undefined as T
+    }
+    case 'toggle_site': {
+      const s = mockSites.find((x) => x.id === args.id)
+      if (s) s.enabled = !s.enabled
+      return s as T
+    }
+    case 'get_site_conf':
+      return `# Generated by StackDeck — (mock)\nserver {\n    listen 80;\n    server_name myapp.test;\n    root "/Users/thyme/Projects/myapp/public";\n    index index.html index.htm index.php;\n\n    location / {\n        try_files $uri $uri/ /index.php?$query_string;\n    }\n\n    location ~ \\.php$ {\n        fastcgi_pass 127.0.0.1:9000;\n        fastcgi_index index.php;\n        include fastcgi.conf;\n    }\n}\n` as T
+    case 'reload_nginx':
+      return 'Nginx 已重载配置 (mock)' as T
+    case 'mkcert_info':
+      return structuredClone(mkcert) as T
+    case 'mkcert_install_ca':
+      return '本地 CA 已安装 (mock)' as T
+    case 'mkcert_generate':
+      return `已生成 ${args.domain} 证书 (mock)` as T
+    case 'open_site_url':
+      return undefined as T
+    case 'service_resources':
+      return { pids: [4566], cpu: 1.2, memMb: 156.4 } as T
+    case 'open_url':
+      return undefined as T
+    case 'sync_sites_hosts_cmd':
+      return mockSites.filter((s) => s.enabled).length as T
+    case 'export_data':
+      return JSON.stringify({ app: 'stackdeck', exportedAt: 1793200000, sites: mockSites, projects: mockProjects, settings: {} }, null, 2) as T
+    case 'import_data':
+      return 'sites (3), settings (3) (mock)' as T
+    case 'list_versions': {
+      const id = args.id as string
+      if (id === 'php') {
+        return [
+          { formula: 'php', installed: true, version: '8.3.14', running: true },
+          { formula: 'php@8.4', installed: false, version: null, running: false },
+          { formula: 'php@8.2', installed: true, version: '8.2.20', running: false }
+        ] as T
+      }
+      if (id === 'mysql') {
+        return [
+          { formula: 'mysql', installed: false, version: null, running: false },
+          { formula: 'mysql@9.2', installed: false, version: null, running: false },
+          { formula: 'mysql@8.4', installed: true, version: '8.4.3', running: true },
+          { formula: 'mysql@8.0', installed: false, version: null, running: false }
+        ] as T
+      }
+      const found = groups.flatMap((g) => g.services).find((s) => s.id === id)
+      return [
+        {
+          formula: found?.brewName ?? id,
+          installed: found?.installed ?? false,
+          version: found?.version ?? null,
+          running: found?.running ?? false
+        }
+      ] as T
+    }
+    case 'switch_version':
+      return {
+        ok: true,
+        output: `$ brew unlink php → ok\n$ brew link --overwrite --force ${args.formula} → ok (mock)`
+      } as ActionResult as T
+    case 'ping_host':
+      return {
+        ok: true,
+        summary: '4 packets transmitted, 4 packets received, 0.0% packet loss · 8.1/9.2/11.0/1.3 ms',
+        output: '--- mock ping ---\n4 packets transmitted, 4 packets received'
+      } as T
+    case 'dns_lookup':
+      return { ok: true, records: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'], error: null } as T
+    case 'get_crontab':
+      return sampleCrontab as T
+    case 'save_crontab':
+      return { ok: true, output: 'crontab 已保存 (mock)' } as ActionResult as T
+    case 'get_projects':
+      return structuredClone(mockProjects) as T
+    case 'scan_projects':
+      return structuredClone(mockProjects) as T
+    case 'save_project': {
+      const proj = args.project as ProjectWithState
+      const i = mockProjects.findIndex((x) => x.id === proj.id)
+      if (i >= 0) mockProjects[i] = { ...proj }
+      else mockProjects.push({ ...proj, id: 'proj-' + Date.now(), running: null })
+      return proj as T
+    }
+    case 'delete_project': {
+      const i = mockProjects.findIndex((x) => x.id === args.id)
+      if (i >= 0) mockProjects.splice(i, 1)
+      return undefined as T
+    }
+    case 'start_project': {
+      const p = mockProjects.find((x) => x.id === args.id)
+      if (p) p.running = { pid: 40000 + Math.floor(Math.random() * 9999), startedAt: Date.now() / 1000 }
+      return p?.running as T
+    }
+    case 'stop_project': {
+      const p = mockProjects.find((x) => x.id === args.id)
+      if (p) p.running = null
+      return '已停止 (mock)' as T
+    }
+    case 'get_env_info_cmd':
+      return {
+        shell: '/bin/zsh',
+        vars: [
+          { key: 'HOME', value: '/Users/thyme' },
+          { key: 'PATH', value: '/opt/homebrew/bin:/usr/bin:/bin' },
+          { key: 'HTTP_PROXY', value: 'http://127.0.0.1:7890' },
+          { key: 'LANG', value: 'zh_CN.UTF-8' }
+        ],
+        pathDirs: [
+          { dir: '/opt/homebrew/bin', exists: true },
+          { dir: '/usr/local/bin', exists: true },
+          { dir: '/usr/bin', exists: true },
+          { dir: '/opt/old-tool/bin', exists: false }
+        ]
+      } as unknown as T
+    case 'project_log':
+      return `[mock] VITE v7.3.7  ready in 97 ms\n\n[mock]   ➜  Local:   http://localhost:5173/\n[mock]   ➜  press h + enter to show help\n[mock] (编译耗时 412ms，无错误)` as T
+    default:
+      throw new Error(`mock 未实现的命令: ${cmd}`)
+  }
+}
+
+export type { AppSettings }

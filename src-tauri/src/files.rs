@@ -1,0 +1,153 @@
+//! 文件读取 / 目录列表 / 日志 tail / 打开文件与 Finder。
+
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::services::PathInfo;
+
+const MAX_READ: u64 = 2 * 1024 * 1024; // 2MB
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadResult {
+    pub path: String,
+    pub is_dir: bool,
+    /// 文件内容（目录时为空）
+    pub content: Option<String>,
+    /// 目录时返回子项
+    pub entries: Option<Vec<PathInfo>>,
+    pub truncated: bool,
+}
+
+fn list_dir(path: &str) -> Vec<PathInfo> {
+    let mut out: Vec<PathInfo> = vec![];
+    if let Ok(rd) = std::fs::read_dir(path) {
+        for e in rd.flatten().take(200) {
+            let p = e.path();
+            let is_dir = p.is_dir();
+            out.push(PathInfo {
+                path: p.to_string_lossy().into_owned(),
+                is_dir,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+#[tauri::command(async)]
+pub fn read_path(path: String) -> Result<ReadResult, String> {
+    let p = Path::new(&path);
+    if !p.exists() {
+        return Err(format!("路径不存在: {path}"));
+    }
+    if p.is_dir() {
+        let entries = list_dir(&path);
+        return Ok(ReadResult {
+            path,
+            is_dir: true,
+            content: None,
+            entries: Some(entries),
+            truncated: false,
+        });
+    }
+    let meta = p.metadata().map_err(|e| e.to_string())?;
+    let mut truncated = false;
+    let content = if meta.len() > MAX_READ {
+        truncated = true;
+        // 只读前 2MB，按 utf8 边界截断
+        use std::io::Read;
+        let mut f = std::fs::File::open(p).map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; MAX_READ as usize];
+        f.read_exact(&mut buf).map_err(|e| e.to_string())?;
+        String::from_utf8_lossy(&buf).into_owned()
+    } else {
+        std::fs::read_to_string(p)
+            .map_err(|e| format!("读取失败（二进制文件？）: {e}"))?
+    };
+    Ok(ReadResult {
+        path,
+        is_dir: false,
+        content: Some(content),
+        entries: None,
+        truncated,
+    })
+}
+
+/// 读取日志尾部（默认 300 行）
+#[tauri::command(async)]
+pub fn tail_file(path: String, lines: Option<u32>) -> Result<String, String> {
+    let n = lines.unwrap_or(300).max(1) as usize;
+    use std::io::Read;
+    let f = std::fs::File::open(&path).map_err(|e| format!("打开失败: {e}"))?;
+    let cap = 512 * 1024;
+    let mut buf: Vec<u8> = vec![];
+    let mut handle = f.take(cap);
+    handle.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&buf);
+    let total = text.lines().count();
+    let start = total.saturating_sub(n);
+    Ok(text
+        .lines()
+        .skip(start)
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// 在 Finder 中显示
+#[tauri::command(async)]
+pub fn reveal_path(path: String) -> Result<(), String> {
+    let p = Path::new(&path);
+    let target = if p.is_file() { p.parent().unwrap_or(p) } else { p };
+    std::process::Command::new("/usr/bin/open")
+        .args(["-R", path.as_str()])
+        .output()
+        .or_else(|_| {
+            std::process::Command::new("/usr/bin/open")
+                .arg(target.to_string_lossy().as_ref())
+                .output()
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 用系统默认文本编辑器打开
+#[tauri::command(async)]
+pub fn open_text(path: String) -> Result<(), String> {
+    std::process::Command::new("/usr/bin/open")
+        .args(["-t", &path])
+        .output()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 复制文本到剪贴板（pbcopy）
+#[tauri::command(async)]
+pub fn copy_text(text: String) -> Result<(), String> {
+    use std::io::Write;
+    let mut child = std::process::Command::new("/usr/bin/pbcopy")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    if let Some(stdin) = child.stdin.as_mut() {
+        stdin
+            .write_all(text.as_bytes())
+            .map_err(|e| e.to_string())?;
+    }
+    let _ = child.wait();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_tail_logic() {
+        // tail 逻辑通过纯函数验证
+        let text = "a\nb\nc\nd\ne";
+        let n = 2;
+        let start = text.lines().count().saturating_sub(n);
+        let out: Vec<&str> = text.lines().skip(start).collect();
+        assert_eq!(out.join("\n"), "d\ne");
+    }
+}

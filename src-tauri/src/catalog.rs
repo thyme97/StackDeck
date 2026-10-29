@@ -1,0 +1,468 @@
+//! 服务目录：StackDeck 所管理的全部服务 / 运行时的静态定义。
+//! 新增服务只需在这里加一条 ServiceDef，前后端无需其他改动。
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Group {
+    Web,
+    Database,
+    Cache,
+    Message,
+    Runtime,
+}
+
+impl Group {
+    pub fn key(&self) -> &'static str {
+        match self {
+            Group::Web => "web",
+            Group::Database => "database",
+            Group::Cache => "cache",
+            Group::Message => "message",
+            Group::Runtime => "runtime",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// 可 start/stop 的常驻服务
+    Service,
+    /// 仅展示版本信息的运行时（node/go/java...）
+    Runtime,
+}
+
+pub struct ServiceDef {
+    /// 唯一 id，如 "redis"
+    pub id: &'static str,
+    pub group: Group,
+    pub kind: Kind,
+    /// Homebrew formula 候选（brew services / brew install 使用，第一个为安装首选）
+    pub brew: &'static [&'static str],
+    /// 用来探测版本的二进制名
+    pub binaries: &'static [&'static str],
+    /// 进程名（pgrep -x 兜底判断运行状态）
+    pub processes: &'static [&'static str],
+    /// 默认监听端口
+    pub ports: &'static [u16],
+    /// 配置文件路径，支持 `~` 与 glob（`*`）
+    pub configs: &'static [&'static str],
+    /// 日志路径，支持 `~` 与 glob
+    pub logs: &'static [&'static str],
+    /// 取版本号的参数；为空则回退到 brew 版本
+    pub version_args: &'static [&'static str],
+}
+
+#[allow(clippy::too_many_arguments)] // 数据表定义，字段平铺比 builder 更直观
+const fn def(
+    id: &'static str,
+    group: Group,
+    kind: Kind,
+    brew: &'static [&'static str],
+    binaries: &'static [&'static str],
+    processes: &'static [&'static str],
+    ports: &'static [u16],
+    configs: &'static [&'static str],
+    logs: &'static [&'static str],
+    version_args: &'static [&'static str],
+) -> ServiceDef {
+    ServiceDef {
+        id,
+        group,
+        kind,
+        brew,
+        binaries,
+        processes,
+        ports,
+        configs,
+        logs,
+        version_args,
+    }
+}
+
+pub const SERVICES: &[ServiceDef] = &[
+    def(
+        "nginx",
+        Group::Web,
+        Kind::Service,
+        &["nginx"],
+        &["nginx"],
+        &["nginx"],
+        &[80, 443, 8080],
+        &["/opt/homebrew/etc/nginx/nginx.conf", "/opt/homebrew/etc/nginx/servers/"],
+        &["/opt/homebrew/var/log/nginx/error.log", "/opt/homebrew/var/log/nginx/access.log"],
+        &["-v"],
+    ),
+    def(
+        "httpd",
+        Group::Web,
+        Kind::Service,
+        &["httpd"],
+        &["apachectl", "httpd"],
+        &["httpd"],
+        &[80, 443, 8080],
+        &["/opt/homebrew/etc/httpd/httpd.conf", "/opt/homebrew/etc/httpd/extra/"],
+        &["/opt/homebrew/var/log/httpd/error_log"],
+        &["-v"],
+    ),
+    def(
+        "caddy",
+        Group::Web,
+        Kind::Service,
+        &["caddy"],
+        &["caddy"],
+        &["caddy"],
+        &[80, 443, 2019],
+        &["/opt/homebrew/etc/Caddyfile"],
+        &[],
+        &["version"],
+    ),
+    def(
+        "mysql",
+        Group::Database,
+        Kind::Service,
+        &["mysql", "mysql@9.2", "mysql@9.0", "mysql@8.4", "mysql@8.0"],
+        &["mysql"],
+        &["mysqld"],
+        &[3306, 33060],
+        &["/opt/homebrew/etc/my.cnf", "/opt/homebrew/var/mysql/"],
+        &["/opt/homebrew/var/mysql/*.err"],
+        &["--version"],
+    ),
+    def(
+        "mariadb",
+        Group::Database,
+        Kind::Service,
+        &["mariadb", "mariadb@11.4", "mariadb@10.11"],
+        &["mariadb", "mysql"],
+        &["mariadbd", "mysqld"],
+        &[3306],
+        &["/opt/homebrew/etc/my.cnf", "/opt/homebrew/etc/mariadb/", "/opt/homebrew/var/mysql/"],
+        &["/opt/homebrew/var/mysql/*.err", "/opt/homebrew/var/log/mariadb/"],
+        &["--version"],
+    ),
+    def(
+        "postgresql",
+        Group::Database,
+        Kind::Service,
+        &["postgresql@18", "postgresql@17", "postgresql@16", "postgresql"],
+        &["psql"],
+        &["postgres"],
+        &[5432],
+        &[
+            "/opt/homebrew/var/postgresql@*/postgresql.conf",
+            "/opt/homebrew/var/postgresql@*/pg_hba.conf",
+        ],
+        &["/opt/homebrew/var/log/postgresql@*.log"],
+        &["--version"],
+    ),
+    def(
+        "mongodb",
+        Group::Database,
+        Kind::Service,
+        &["mongodb-community", "mongodb/brew/mongodb-community", "mongodb"],
+        &["mongod", "mongosh"],
+        &["mongod"],
+        &[27017],
+        &["/opt/homebrew/etc/mongod.conf"],
+        &["/opt/homebrew/var/log/mongodb/"],
+        &["--version"],
+    ),
+    def(
+        "redis",
+        Group::Cache,
+        Kind::Service,
+        &["redis", "valkey"],
+        &["redis-server", "redis-cli"],
+        &["redis-server"],
+        &[6379],
+        &["/opt/homebrew/etc/redis.conf", "/opt/homebrew/etc/redis/redis.conf"],
+        &["/opt/homebrew/var/log/redis.log"],
+        &["--version"],
+    ),
+    def(
+        "memcached",
+        Group::Cache,
+        Kind::Service,
+        &["memcached"],
+        &["memcached"],
+        &["memcached"],
+        &[11211],
+        &[],
+        &[],
+        &["-h"],
+    ),
+    def(
+        "rabbitmq",
+        Group::Message,
+        Kind::Service,
+        &["rabbitmq"],
+        &["rabbitmqctl"],
+        &["beam.smp"],
+        &[5672, 15672],
+        &["/opt/homebrew/etc/rabbitmq/"],
+        &["/opt/homebrew/var/log/rabbitmq/"],
+        &[],
+    ),
+    def(
+        "elasticsearch",
+        Group::Database,
+        Kind::Service,
+        &["elasticsearch"],
+        &["elasticsearch"],
+        &["java"],
+        &[9200, 9300],
+        &["/opt/homebrew/etc/elasticsearch/elasticsearch.yml"],
+        &["/opt/homebrew/var/log/elasticsearch/"],
+        &[],
+    ),
+    def(
+        "kafka",
+        Group::Message,
+        Kind::Service,
+        &["kafka"],
+        &["kafka-topics"],
+        &["java"],
+        &[9092],
+        &["/opt/homebrew/etc/kafka/server.properties", "/opt/homebrew/etc/kafka/kraft/"],
+        &["/opt/homebrew/var/log/kafka/"],
+        &[],
+    ),
+    def(
+        "minio",
+        Group::Database,
+        Kind::Service,
+        &["minio"],
+        &["minio"],
+        &["minio"],
+        &[9000, 9001],
+        &[],
+        &[],
+        &["--version"],
+    ),
+    def(
+        "consul",
+        Group::Message,
+        Kind::Service,
+        &["consul"],
+        &["consul"],
+        &["consul"],
+        &[8500],
+        &[],
+        &[],
+        &["version"],
+    ),
+    def(
+        "etcd",
+        Group::Database,
+        Kind::Service,
+        &["etcd"],
+        &["etcd"],
+        &["etcd"],
+        &[2379],
+        &[],
+        &[],
+        &["--version"],
+    ),
+    def(
+        "mailpit",
+        Group::Message,
+        Kind::Service,
+        &["mailpit"],
+        &["mailpit"],
+        &["mailpit"],
+        &[8025, 1025],
+        &[],
+        &[],
+        &["--version"],
+    ),
+    def(
+        "meilisearch",
+        Group::Database,
+        Kind::Service,
+        &["meilisearch"],
+        &["meilisearch"],
+        &["meilisearch"],
+        &[7700],
+        &[],
+        &[],
+        &["--version"],
+    ),
+    def(
+        "typesense",
+        Group::Database,
+        Kind::Service,
+        &["typesense"],
+        &["typesense-server"],
+        &["typesense-server"],
+        &[8108],
+        &[],
+        &[],
+        &["--version"],
+    ),
+    def(
+        "php",
+        Group::Runtime,
+        Kind::Service,
+        &["php", "php@8.4", "php@8.3", "php@8.2"],
+        &["php"],
+        &["php-fpm"],
+        &[9000],
+        &["/opt/homebrew/etc/php/*/php.ini", "/opt/homebrew/etc/php/*/php-fpm.d/www.conf"],
+        &["/opt/homebrew/var/log/php-fpm.log"],
+        &["-v"],
+    ),
+    def(
+        "node",
+        Group::Runtime,
+        Kind::Runtime,
+        &["node"],
+        &["node"],
+        &[],
+        &[],
+        &[],
+        &[],
+        &["-v"],
+    ),
+    def(
+        "python",
+        Group::Runtime,
+        Kind::Runtime,
+        &["python@3.14", "python@3.13", "python@3.12", "python"],
+        &["python3"],
+        &[],
+        &[],
+        &[],
+        &[],
+        &["--version"],
+    ),
+    def(
+        "go",
+        Group::Runtime,
+        Kind::Runtime,
+        &["go"],
+        &["go"],
+        &[],
+        &[],
+        &[],
+        &[],
+        &["version"],
+    ),
+    def(
+        "java",
+        Group::Runtime,
+        Kind::Runtime,
+        &["openjdk", "openjdk@21", "openjdk@17"],
+        &["java"],
+        &[],
+        &[],
+        &[],
+        &[],
+        &["-version"],
+    ),
+    def(
+        "composer",
+        Group::Runtime,
+        Kind::Runtime,
+        &["composer"],
+        &["composer"],
+        &[],
+        &[],
+        &[],
+        &[],
+        &["--version"],
+    ),
+];
+
+/// 服务自带的 Web 管理界面地址（无则不显示入口）
+pub fn web_url(id: &str) -> Option<&'static str> {
+    match id {
+        "rabbitmq" => Some("http://127.0.0.1:15672"),
+        "minio" => Some("http://127.0.0.1:9001"),
+        "mailpit" => Some("http://127.0.0.1:8025"),
+        "elasticsearch" => Some("http://127.0.0.1:9200"),
+        "meilisearch" => Some("http://127.0.0.1:7700"),
+        "typesense" => Some("http://127.0.0.1:8108"),
+        "consul" => Some("http://127.0.0.1:8500"),
+        _ => None,
+    }
+}
+
+pub fn find(id: &str) -> Option<&'static ServiceDef> {
+    SERVICES.iter().find(|s| s.id == id)
+}
+
+/// 从版本命令输出中提取版本号（兼容 stdout/stderr 两种输出、JSON 输出等）
+pub fn extract_version(text: &str) -> Option<String> {
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if let Some(v) = first_version_run(line) {
+            return Some(v);
+        }
+    }
+    None
+}
+
+/// 在一行里找第一段连续的 [0-9.] 且含 '.' 的片段（如 "v24.22.0" → "24.22.0"）
+fn first_version_run(line: &str) -> Option<String> {
+    let bytes = line.as_bytes();
+    let mut run: (usize, usize) = (0, 0); // start, end
+    let mut best: Option<(usize, usize)> = None;
+    for (i, &c) in bytes.iter().enumerate() {
+        if c.is_ascii_digit() || c == b'.' {
+            if run.1 == 0 {
+                run.0 = i;
+            }
+            run.1 = i + 1;
+        } else if run.1 > 0 {
+            if best.is_none() {
+                best = Some(run);
+            }
+            run = (0, 0);
+        }
+    }
+    if best.is_none() && run.1 > 0 {
+        best = Some(run);
+    }
+    let (s, e) = best?;
+    let v = &line[s..e];
+    // 必须含 '.'，且不以 '.' 开头/结尾，避免抓到 "Mem: 1.2" 之外的噪声片段
+    if v.contains('.') && !v.starts_with('.') && !v.ends_with('.') && v.len() >= 3 {
+        Some(v.to_string())
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_version() {
+        assert_eq!(
+            extract_version("nginx version: nginx/1.27.1"),
+            Some("1.27.1".into())
+        );
+        assert_eq!(
+            extract_version("Server version: Apache/2.4.62 (Unix)"),
+            Some("2.4.62".into())
+        );
+        assert_eq!(extract_version("v24.22.0\n"), Some("24.22.0".into()));
+        assert_eq!(extract_version("redis-server v=7.4.1"), Some("7.4.1".into()));
+        assert_eq!(
+            extract_version("{\"version\":\"7.0.14\",\"bits\":64}"),
+            Some("7.0.14".into())
+        );
+        assert_eq!(extract_version("go version go1.23.2 darwin/arm64"), Some("1.23.2".into()));
+        // 没有版本信息
+        assert_eq!(extract_version("nothing here"), None);
+    }
+
+    #[test]
+    fn test_find() {
+        assert!(find("redis").is_some());
+        assert!(find("nope").is_none());
+    }
+}

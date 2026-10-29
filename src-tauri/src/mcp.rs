@@ -1,0 +1,545 @@
+//! 内置 MCP Server（独特功能）：`stackdeck --mcp` 以 stdio JSON-RPC 2.0 运行，
+//! 让 ZCode / Claude 等 AI 客户端直接操作本地服务、端口、站点与系统信息。
+//! 不依赖任何第三方 MCP SDK，协议按 spec 手写（换行分隔 JSON 消息）。
+
+use std::io::{BufRead, Write};
+
+use serde_json::{json, Value};
+
+use crate::services::AppState;
+
+pub fn run() {
+    let stdin = std::io::stdin();
+    let mut out = std::io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        if let Some(resp) = handle_message(&line) {
+            let _ = writeln!(out, "{resp}");
+            let _ = out.flush();
+        }
+    }
+}
+
+/// 处理一条 MCP 消息：返回要写回的 JSON 文本；通知类消息返回 None
+pub fn handle_message(line: &str) -> Option<String> {
+    let line = line.trim();
+    if line.is_empty() {
+        return None;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return Some(error_payload(Value::Null, -32700, "Parse error"));
+    };
+    let id = v.get("id").cloned().unwrap_or(Value::Null);
+    // id 为 Null 的请求视为通知（MCP 规范：notification 无 id）
+    let is_notification = v.get("id").is_none();
+    let method = v.get("method").and_then(|m| m.as_str()).unwrap_or("").to_string();
+
+    if method.starts_with("notifications/") || is_notification {
+        return None;
+    }
+
+    let params = v.get("params").cloned().unwrap_or(json!({}));
+    let result = match method.as_str() {
+        "initialize" => Ok(json!({
+            "protocolVersion": params.get("protocolVersion").cloned().unwrap_or(json!("2024-11-05")),
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "stackdeck", "version": env!("CARGO_PKG_VERSION") }
+        })),
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({ "tools": tool_defs() })),
+        "tools/call" => call_tool(&params),
+        _ => Err((-32601, format!("Method not found: {method}"))),
+    };
+    Some(match result {
+        Ok(r) => json!({ "jsonrpc": "2.0", "id": id, "result": r }).to_string(),
+        Err((code, msg)) => error_payload(id, code, &msg),
+    })
+}
+
+fn error_payload(id: Value, code: i32, msg: &str) -> String {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }).to_string()
+}
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": {
+            "type": "object",
+            "properties": properties,
+            "required": required
+        }
+    })
+}
+
+fn tool_defs() -> Vec<Value> {
+    vec![
+        tool(
+            "stackdeck_list_services",
+            "列出 StackDeck 管理的全部本地服务/运行时：安装状态、版本、运行状态、端口",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_service_action",
+            "启动/停止/重启一个本地服务（基于 Homebrew services）",
+            json!({
+                "id": { "type": "string", "description": "服务 id，如 nginx/redis/mysql/php" },
+                "action": { "type": "string", "enum": ["start", "stop", "restart"] }
+            }),
+            &["id", "action"],
+        ),
+        tool(
+            "stackdeck_list_sites",
+            "列出 StackDeck 管理的本地站点（域名、目录、端口、启用状态）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_list_ports",
+            "列出当前全部 TCP 监听端口及占用进程",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_kill_port",
+            "结束占用指定端口的进程（kill -9）",
+            json!({
+                "port": { "type": "number", "description": "端口号 1-65535" }
+            }),
+            &["port"],
+        ),
+        tool(
+            "stackdeck_get_sysinfo",
+            "获取系统信息：CPU 占用、内存使用、负载",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_get_crontab",
+            "读取当前用户的 crontab 内容",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_set_crontab",
+            "覆盖写入当前用户的 crontab（完整内容）",
+            json!({
+                "content": { "type": "string", "description": "完整的 crontab 文件内容" }
+            }),
+            &["content"],
+        ),
+        tool(
+            "stackdeck_list_projects",
+            "列出 StackDeck 扫描收录的本地项目及运行状态（dev server）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_start_project",
+            "启动一个本地项目的 dev server（如 npm run dev）",
+            json!({
+                "id": { "type": "string", "description": "项目 id（来自 stackdeck_list_projects）" }
+            }),
+            &["id"],
+        ),
+        tool(
+            "stackdeck_stop_project",
+            "停止一个运行中的项目 dev server（终止整个进程组）",
+            json!({
+                "id": { "type": "string", "description": "项目 id（来自 stackdeck_list_projects）" }
+            }),
+            &["id"],
+        ),
+        tool(
+            "stackdeck_probe_port",
+            "探测本地端口：TCP 连通性与延迟；http=true 时附带 HTTP 状态码",
+            json!({
+                "port": { "type": "number", "description": "端口号 1-65535" },
+                "http": { "type": "boolean", "description": "是否附带 HTTP 探测" }
+            }),
+            &["port"],
+        ),
+        tool(
+            "stackdeck_scan_projects",
+            "扫描目录发现本地项目（识别 package.json / artisan / docker-compose / Cargo.toml / go.mod / .git）",
+            json!({
+                "root": { "type": "string", "description": "扫描根目录，默认 ~/Projects" }
+            }),
+            &[],
+        ),
+        tool(
+            "stackdeck_read_hosts",
+            "读取 /etc/hosts 内容与解析后的条目（只读）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_get_env_info",
+            "获取登录 shell 的环境变量与 PATH 条目（只读）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_ping",
+            "Ping 主机（4 包 ICMP），返回丢包率与延迟统计",
+            json!({
+                "host": { "type": "string", "description": "主机名或 IP，如 127.0.0.1 / example.com" }
+            }),
+            &["host"],
+        ),
+        tool(
+            "stackdeck_dns_lookup",
+            "查询域名的 A / AAAA / CNAME 记录",
+            json!({
+                "domain": { "type": "string", "description": "域名，如 example.com" }
+            }),
+            &["domain"],
+        ),
+        tool(
+            "stackdeck_list_groups",
+            "列出用户自定义的启动组（分组）及其成员服务 id（状态可用 stackdeck_list_services 查询）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_group_action",
+            "按启动组批量启动/停止成员服务",
+            json!({
+                "id": { "type": "string", "description": "分组 id 或名称" },
+                "action": { "type": "string", "enum": ["start", "stop", "restart"] }
+            }),
+            &["id", "action"],
+        ),
+        tool(
+            "stackdeck_read_file",
+            "读取文本文件（只读，最大 512KB）：服务配置、日志等",
+            json!({
+                "path": { "type": "string", "description": "绝对路径，如 /opt/homebrew/etc/nginx/nginx.conf" }
+            }),
+            &["path"],
+        ),
+        tool(
+            "stackdeck_list_versions",
+            "列出某服务版本家族的全部 formula 与安装/运行状态（多版本管理）",
+            json!({
+                "id": { "type": "string", "description": "服务 id，如 php/mysql/postgresql" }
+            }),
+            &["id"],
+        ),
+    ]
+}
+
+fn text_content(v: Value) -> Value {
+    json!({
+        "content": [ { "type": "text", "text": serde_json::to_string_pretty(&v).unwrap_or_default() } ]
+    })
+}
+
+fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
+    let name = params
+        .get("name")
+        .and_then(|n| n.as_str())
+        .unwrap_or("")
+        .to_string();
+    let args = params.get("arguments").cloned().unwrap_or(json!({}));
+    let unknown = || Err((-32602, format!("Unknown tool: {name}")));
+
+    match name.as_str() {
+        "stackdeck_list_services" => {
+            let groups = crate::services::build_catalog(&AppState::default());
+            let list: Vec<Value> = groups
+                .iter()
+                .flat_map(|g| &g.services)
+                .map(|s| {
+                    json!({
+                        "id": s.id,
+                        "group": s.group,
+                        "kind": s.kind,
+                        "installed": s.installed,
+                        "version": s.version,
+                        "running": s.running,
+                        "brewState": s.brew_state,
+                        "listeningPorts": s.listening_ports,
+                    })
+                })
+                .collect();
+            Ok(text_content(json!({ "services": list })))
+        }
+        "stackdeck_service_action" => {
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("");
+            if id.is_empty() || action.is_empty() {
+                return Err((-32602, "id 与 action 必填".into()));
+            }
+            match crate::services::service_action_inner(id, action) {
+                Ok(r) => Ok(text_content(r)),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_list_sites" => {
+            let path = crate::mcp_sites_path();
+            let sites = path
+                .map(|p| crate::sites::load_sites(&p))
+                .unwrap_or_default();
+            Ok(text_content(json!({ "sites": sites })))
+        }
+        "stackdeck_list_ports" => {
+            let ports = crate::ports::get_ports();
+            Ok(text_content(json!({ "ports": ports })))
+        }
+        "stackdeck_kill_port" => {
+            let Some(port) = args.get("port").and_then(|p| p.as_u64()).map(|p| p as u16) else {
+                return Err((-32602, "port 必填".into()));
+            };
+            match crate::ports::kill_port(port) {
+                Ok(r) => Ok(text_content(r)),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_get_sysinfo" => Ok(text_content(
+            serde_json::to_value(crate::sysinfo::get_sysinfo()).unwrap_or_default(),
+        )),
+        "stackdeck_get_crontab" => match crate::crontab::get_crontab() {
+            Ok(c) => Ok(text_content(json!({ "crontab": c }))),
+            Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+        },
+        "stackdeck_set_crontab" => {
+            let content = args.get("content").and_then(|c| c.as_str()).unwrap_or("");
+            if content.is_empty() {
+                return Err((-32602, "content 必填".into()));
+            }
+            match crate::crontab::save_crontab(content.to_string()) {
+                Ok(r) => Ok(text_content(r)),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_list_projects" => {
+            let projects = crate::projects::list_projects(&crate::projects::new_with_path(
+                crate::mcp_projects_path(),
+            ));
+            Ok(text_content(json!({ "projects": projects })))
+        }
+        "stackdeck_start_project" => {
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if id.is_empty() {
+                return Err((-32602, "id 必填".into()));
+            }
+            let state = crate::projects::new_with_path(crate::mcp_projects_path());
+            match crate::projects::start_project_inner(&state, &crate::mcp_data_dir(), id) {
+                Ok(r) => {
+                    let _ = crate::projects::list_projects(&state); // 刷新 running.json（start 已写入）
+                    Ok(text_content(json!({ "ok": true, "running": r })))
+                }
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_stop_project" => {
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if id.is_empty() {
+                return Err((-32602, "id 必填".into()));
+            }
+            let state = crate::projects::new_with_path(crate::mcp_projects_path());
+            match crate::projects::stop_inner(&state, id) {
+                Ok(r) => Ok(text_content(json!({ "ok": true, "stoppedPid": r }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_probe_port" => {
+            let Some(port) = args.get("port").and_then(|p| p.as_u64()).map(|p| p as u16) else {
+                return Err((-32602, "port 必填".into()));
+            };
+            let http = args.get("http").and_then(|h| h.as_bool()).unwrap_or(false);
+            Ok(text_content(
+                serde_json::to_value(crate::probe::probe_port(port, http, None, None))
+                    .unwrap_or_default(),
+            ))
+        }
+        "stackdeck_scan_projects" => {
+            let state = crate::projects::new_with_path(crate::mcp_projects_path());
+            let root = args.get("root").and_then(|r| r.as_str()).map(|s| s.to_string());
+            match crate::projects::scan_projects_inner(&state, root) {
+                Ok(list) => Ok(text_content(json!({ "projects": list }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_read_hosts" => {
+            let hf = crate::hosts::read_hosts();
+            Ok(text_content(
+                serde_json::to_value(&hf).unwrap_or_default(),
+            ))
+        }
+        "stackdeck_get_env_info" => Ok(text_content(
+            serde_json::to_value(crate::envs::get_env_info()).unwrap_or_default(),
+        )),
+        "stackdeck_ping" => {
+            let Some(host) = args.get("host").and_then(|h| h.as_str()) else {
+                return Err((-32602, "host 必填".into()));
+            };
+            Ok(text_content(
+                serde_json::to_value(crate::netutil::ping_host(host.to_string()))
+                    .unwrap_or_default(),
+            ))
+        }
+        "stackdeck_dns_lookup" => {
+            let Some(domain) = args.get("domain").and_then(|d| d.as_str()) else {
+                return Err((-32602, "domain 必填".into()));
+            };
+            Ok(text_content(
+                serde_json::to_value(crate::netutil::dns_lookup(domain.to_string()))
+                    .unwrap_or_default(),
+            ))
+        }
+        "stackdeck_list_groups" => {
+            let groups = crate::settings::load_groups(&crate::mcp_data_dir());
+            Ok(text_content(json!({ "groups": groups })))
+        }
+        "stackdeck_group_action" => {
+            let key = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("");
+            if key.is_empty() || action.is_empty() {
+                return Err((-32602, "id 与 action 必填".into()));
+            }
+            let groups = crate::settings::load_groups(&crate::mcp_data_dir());
+            let Some(group) = groups
+                .iter()
+                .find(|g| g.id == key || g.name == key)
+            else {
+                return Ok(text_content(json!({ "ok": false, "error": format!("分组不存在: {key}") })));
+            };
+            let mut results = vec![];
+            for sid in &group.services {
+                let r = crate::services::service_action_inner(sid, action);
+                let ok = r
+                    .as_ref()
+                    .map(|v| v["ok"].as_bool().unwrap_or(false))
+                    .unwrap_or(false);
+                results.push(json!({ "service": sid, "ok": ok, "error": r.err() }));
+            }
+            Ok(text_content(json!({
+                "ok": results.iter().all(|r| r["ok"].as_bool().unwrap_or(false)),
+                "group": group.name,
+                "results": results
+            })))
+        }
+        "stackdeck_read_file" => {
+            let Some(path) = args.get("path").and_then(|p| p.as_str()) else {
+                return Err((-32602, "path 必填".into()));
+            };
+            let p = std::path::Path::new(path);
+            if !p.is_file() {
+                return Ok(text_content(json!({ "ok": false, "error": format!("不是文件: {path}") })));
+            }
+            match p.metadata() {
+                Ok(m) if m.len() > 512 * 1024 => Ok(text_content(json!({
+                    "ok": false,
+                    "error": format!("文件过大（{} KB，上限 512KB）", m.len() / 1024)
+                }))),
+                Ok(_) => match std::fs::read_to_string(p) {
+                    Ok(content) => Ok(text_content(json!({ "ok": true, "path": path, "content": content }))),
+                    Err(_) => Ok(text_content(json!({ "ok": false, "error": "不是可读文本文件（二进制？）" }))),
+                },
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e.to_string() }))),
+            }
+        }
+        "stackdeck_list_versions" => {
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if id.is_empty() {
+                return Err((-32602, "id 必填".into()));
+            }
+            match crate::services::list_versions(id.to_string()) {
+                Ok(v) => Ok(text_content(json!({ "versions": v }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        _ => unknown(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    fn msg(s: &str) -> Value {
+        serde_json::from_str(&handle_message(s).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn test_initialize() {
+        let r = msg(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);
+        assert_eq!(r["id"], 1);
+        assert_eq!(r["result"]["serverInfo"]["name"], "stackdeck");
+        assert!(r["result"]["protocolVersion"].is_string());
+    }
+
+    #[test]
+    fn test_tools_list_has_all() {
+        let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
+        let tools = r["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 21);
+        let names: Vec<&str> = tools
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert!(names.contains(&"stackdeck_service_action"));
+        assert!(names.contains(&"stackdeck_kill_port"));
+    }
+
+    #[test]
+    fn test_ping_and_unknown() {
+        let r = msg(r#"{"jsonrpc":"2.0","id":3,"method":"ping"}"#);
+        assert_eq!(r["result"], json!({}));
+        let r = msg(r#"{"jsonrpc":"2.0","id":4,"method":"no/such"}"#);
+        assert_eq!(r["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn test_notification_returns_none() {
+        assert!(handle_message(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+        assert!(handle_message("   \n").is_none());
+        // 无 id 的请求也按通知处理
+        assert!(handle_message(r#"{"jsonrpc":"2.0","method":"ping"}"#).is_none());
+    }
+
+    #[test]
+    fn test_parse_error() {
+        let r = msg("not json at all");
+        assert_eq!(r["error"]["code"], -32700);
+    }
+
+    #[test]
+    fn test_read_file_tool() {
+        let r = msg(
+            r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"stackdeck_read_file","arguments":{"path":"src/mcp.rs"}}}"#,
+        );
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        let v: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(v["ok"], true);
+        assert!(v["content"].as_str().unwrap().contains("stackdeck_read_file"));
+        // 不存在的文件
+        let r = msg(
+            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"stackdeck_read_file","arguments":{"path":"/no/such/file.xyz"}}}"#,
+        );
+        let v: Value = serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(v["ok"], false);
+    }
+
+    #[test]
+    fn test_unknown_tool() {
+        let r = msg(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"nope","arguments":{}}}"#,
+        );
+        assert_eq!(r["error"]["code"], -32602);
+    }
+
+    #[test]
+    fn test_sysinfo_tool_real_call() {
+        let r = msg(
+            r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"stackdeck_get_sysinfo","arguments":{}}}"#,
+        );
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        let v: Value = serde_json::from_str(text).unwrap();
+        assert!(v.get("cpuUsage").is_some() || v.get("memTotal").is_some());
+    }
+}

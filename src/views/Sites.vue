@@ -1,0 +1,313 @@
+<script setup lang="ts">
+import { confirmDialog } from '../composables/confirm'
+import { errText } from '../utils'
+import { onMounted, ref } from 'vue'
+import { invoke } from '../api/client'
+import { useSitesStore } from '../stores/sites'
+import { useServicesStore, useToastStore } from '../stores/services'
+import { t } from '../i18n'
+import type { ProbeResult, Site } from '../types'
+import Modal from '../components/Modal.vue'
+
+const sites = useSitesStore()
+const services = useServicesStore()
+const toasts = useToastStore()
+
+// PHP 站点依赖 php-fpm：未运行时站点行显示警告（否则访问会 502）
+const phpRunning = () => services.byId('php')?.running === true
+
+// 站点探活结果：siteId → result
+const probeMap = ref<Record<string, ProbeResult>>({})
+const probingId = ref('')
+
+// hosts 注册状态
+const hostDomains = ref<Set<string>>(new Set())
+const syncingHosts = ref(false)
+
+async function loadHostDomains() {
+  try {
+    const hf = await invoke<{ entries: { ip: string; hostname: string; aliases: string[] }[] }>('read_hosts')
+    const set = new Set<string>()
+    for (const e of hf.entries) {
+      set.add(e.hostname)
+      for (const a of e.aliases) set.add(a)
+    }
+    hostDomains.value = set
+  } catch {
+    hostDomains.value = new Set()
+  }
+}
+
+async function syncHostsNow() {
+  syncingHosts.value = true
+  try {
+    await invoke('sync_sites_hosts_cmd')
+    toasts.success(t('sites.synced'))
+    await loadHostDomains()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    syncingHosts.value = false
+  }
+}
+
+const inHosts = (s: Site) => hostDomains.value.has(s.domain)
+
+async function probeSite(s: Site) {
+  probingId.value = s.id
+  try {
+    probeMap.value[s.id] = await invoke<ProbeResult>('probe_port', {
+      port: s.port,
+      http: true,
+      path: '/',
+      ssl: s.ssl
+    })
+  } catch (e) {
+    probeMap.value[s.id] = { ok: false, kind: 'http', latencyMs: null, status: null, error: String(e) }
+  } finally {
+    probingId.value = ''
+  }
+}
+
+const editing = ref<Site | null>(null)
+const syncHosts = ref(true)
+const showConf = ref(false)
+const confText = ref('')
+const confDomain = ref('')
+const confSite = ref<Site | null>(null)
+
+function emptySite(): Site {
+  return {
+    id: '',
+    domain: '',
+    server: 'nginx',
+    root: '',
+    port: 80,
+    php: false,
+    ssl: false,
+    enabled: true,
+    createdAt: 0
+  }
+}
+
+function add() {
+  editing.value = emptySite()
+  syncHosts.value = true
+}
+function edit(s: Site) {
+  editing.value = { ...s }
+  syncHosts.value = false
+}
+
+async function save() {
+  if (!editing.value) return
+  try {
+    await sites.save(editing.value, syncHosts.value)
+    editing.value = null
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function del(s: Site) {
+  if (!await confirmDialog(t('sites.deleteConfirm', { domain: s.domain }))) return
+  try {
+    await sites.remove(s.id, syncHosts.value)
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function viewConf(s: Site) {
+  try {
+    confText.value = await invoke<string>('get_site_conf', { id: s.id })
+    confDomain.value = s.domain
+    confSite.value = s
+    showConf.value = true
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function runNginxTest() {
+  const out = await invoke<string>('nginx_test')
+  out.startsWith('✓') ? toasts.success(out) : toasts.error(out)
+}
+
+async function copyConf() {
+  try {
+    await navigator.clipboard.writeText(confText.value)
+    toasts.success(t('sites.confCopied'))
+  } catch {
+    await invoke('copy_text', { text: confText.value })
+    toasts.success(t('sites.confCopied'))
+  }
+}
+
+function openSite(s: Site) {
+  invoke('open_site_url', { domain: s.domain, port: s.port, ssl: s.ssl }).catch((e) =>
+    toasts.error(String(e))
+  )
+}
+
+const newCertDomain = ref('')
+async function genCert() {
+  const d = newCertDomain.value.trim()
+  if (!d) return
+  try {
+    await sites.generateCert(d)
+    newCertDomain.value = ''
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+onMounted(() => {
+  sites.load().catch((e) => toasts.error(errText(e)))
+  loadHostDomains()
+})
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>{{ t('nav.sites') }}</h1>
+    <span class="spacer"></span>
+    <button class="btn sm" :disabled="syncingHosts" @click="syncHostsNow">
+      <span v-if="syncingHosts" class="spin"></span>
+      {{ t('sites.syncHostsNow') }}
+    </button>
+    <button class="btn sm" @click="sites.reloadNginx()">{{ t('sites.reload') }}</button>
+    <button class="btn primary sm" @click="add">{{ t('sites.add') }}</button>
+  </div>
+
+  <div class="grid-2" style="margin-bottom: 14px; align-items: start">
+    <div class="card" style="grid-column: 1 / -1" v-if="sites.sites.length">
+      <div v-for="s in sites.sites" :key="s.id" class="path-row" :style="s.enabled ? '' : 'opacity: 0.55'">
+        <span>{{ s.ssl ? '🔒' : '🌐' }}</span>
+        <span class="path mono" style="font-weight: 700">{{ s.domain }}</span>
+        <span class="tag" :class="s.enabled ? 'ok' : ''">{{ s.enabled ? 'ON' : 'OFF' }}</span>
+        <span class="tag info">{{ s.server }}</span>
+        <span v-if="s.php" class="tag" :class="phpRunning() ? '' : 'warn'" :title="phpRunning() ? '' : t('sites.phpNotRunning')">
+          {{ t('sites.php') }}<template v-if="!phpRunning()"> ⚠</template>
+        </span>
+        <span v-if="s.ssl" class="tag">SSL</span>
+        <span v-if="s.enabled" class="tag mono" :class="inHosts(s) ? 'ok' : ''" style="font-size: 10.5px">
+          {{ inHosts(s) ? 'hosts ✓' : 'hosts —' }}
+        </span>
+        <span v-if="probeMap[s.id]" class="tag mono" :class="probeMap[s.id].ok ? 'ok' : 'err'" style="font-size: 10.5px">
+          {{ probeMap[s.id].ok ? '✓' : '✕' }}
+          <template v-if="probeMap[s.id].ok">{{ probeMap[s.id].latencyMs }}ms<template v-if="probeMap[s.id].status"> · {{ probeMap[s.id].status }}</template></template>
+        </span>
+        <span class="muted mono" style="font-size: 11px; flex: 1; text-align: left">{{ s.root }}</span>
+        <button class="btn sm" :disabled="probingId === s.id" @click="probeSite(s)">
+          <span v-if="probingId === s.id" class="spin"></span>
+          {{ t('svc.probe') }}
+        </button>
+        <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: s.root }).catch((e) => toasts.error(String(e)))">📂</button>
+        <button class="btn sm" @click="openSite(s)">{{ t('sites.open') }}</button>
+        <button class="btn sm" @click="viewConf(s)">{{ t('sites.conf') }}</button>
+        <button class="btn sm" @click="edit(s)">{{ t('common.edit') }}</button>
+        <button class="btn sm danger" @click="del(s)">✕</button>
+      </div>
+    </div>
+    <div class="card" v-else style="grid-column: 1 / -1">
+      <div class="empty">{{ t('sites.empty') }}</div>
+    </div>
+
+    <!-- mkcert 证书 -->
+    <div class="card">
+      <h3>🔐 {{ t('sites.mkcert') }}</h3>
+      <template v-if="sites.mkcert.installed">
+        <div class="kv" style="display: flex; gap: 10px; font-size: 12px; margin-bottom: 6px">
+          <span class="muted" style="width: 70px; flex: none">{{ t('sites.mkcertPath') }}</span>
+          <span class="mono" style="user-select: text">{{ sites.mkcert.path }}</span>
+        </div>
+        <div class="kv" style="display: flex; gap: 10px; font-size: 12px; margin-bottom: 10px">
+          <span class="muted" style="width: 70px; flex: none">{{ t('sites.mkcertCaroot') }}</span>
+          <span class="mono" style="user-select: text">{{ sites.mkcert.caroot ?? '—' }}</span>
+        </div>
+        <button class="btn sm" @click="sites.installCA()">{{ t('sites.mkcertInstallCA') }}</button>
+
+        <div style="margin-top: 14px; font-size: 12px; font-weight: 600; color: var(--text-2)">
+          {{ t('sites.mkcertCerts') }} ({{ sites.mkcert.certs.length }})
+        </div>
+        <div v-for="c in sites.mkcert.certs" :key="c.domain" class="mono" style="font-size: 11.5px; margin-top: 4px">
+          🔑 {{ c.domain }}
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 10px">
+          <input class="input mono" v-model="newCertDomain" :placeholder="t('sites.domain')" @keyup.enter="genCert" />
+          <button class="btn sm primary" @click="genCert">{{ t('sites.mkcertGenerate') }}</button>
+        </div>
+      </template>
+      <div v-else class="muted" style="font-size: 12.5px">{{ t('sites.mkcertMissing') }}</div>
+    </div>
+
+    <div class="card">
+      <h3>ℹ️ {{ t('sites.enabledHint', { path: '/opt/homebrew/etc/nginx/servers/' }) }}</h3>
+      <p class="muted" style="font-size: 12.5px">
+        {{ t('sites.syncHosts') }} — {{ t('hosts.saveHint') }}
+      </p>
+    </div>
+  </div>
+
+  <!-- 编辑弹窗 -->
+  <Modal
+    v-if="editing"
+    :title="editing.id ? t('sites.edit') : t('sites.add')"
+    @close="editing = null"
+  >
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 110px; flex: none">{{ t('sites.domain') }}</span>
+        <input class="input mono" v-model="editing.domain" placeholder="myapp.test" style="flex: 1" />
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 110px; flex: none">{{ t('sites.root') }}</span>
+        <input class="input mono" v-model="editing.root" placeholder="/Users/you/Projects/myapp/public" style="flex: 1" />
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 110px; flex: none">{{ t('sites.server') }}</span>
+        <select class="input" v-model="editing.server" style="flex: 1">
+          <option value="nginx">Nginx</option>
+          <option value="caddy">Caddy</option>
+        </select>
+        <span class="muted" style="width: 40px; flex: none; text-align: right">{{ t('sites.port') }}</span>
+        <input class="input mono" type="number" v-model.number="editing.port" style="width: 90px" />
+      </label>
+      <label style="display: flex; gap: 18px; font-size: 12.5px">
+        <span style="display: flex; align-items: center; gap: 6px">
+          <input type="checkbox" v-model="editing.php" /> {{ t('sites.php') }}
+        </span>
+        <span style="display: flex; align-items: center; gap: 6px">
+          <input type="checkbox" v-model="editing.ssl" /> {{ t('sites.ssl') }}
+        </span>
+        <span style="display: flex; align-items: center; gap: 6px">
+          <input type="checkbox" v-model="editing.enabled" /> {{ t('sites.enabled') }}
+        </span>
+      </label>
+      <label style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
+        <input type="checkbox" v-model="syncHosts" /> {{ t('sites.syncHosts') }}
+      </label>
+    </div>
+    <template #footer>
+      <button class="btn" @click="editing = null">{{ t('common.cancel') }}</button>
+      <button class="btn primary" @click="save">{{ t('common.save') }}</button>
+    </template>
+  </Modal>
+
+  <!-- conf 查看 -->
+  <Modal v-if="showConf" :title="t('sites.conf')" :subtitle="confDomain" @close="showConf = false">
+    <div class="log-box" style="max-height: 48vh">{{ confText }}</div>
+    <template #footer>
+      <button
+        v-if="confSite?.server === 'nginx'"
+        class="btn sm"
+        @click="runNginxTest"
+      >
+        {{ t('sites.confTest') }}
+      </button>
+      <button class="btn" @click="copyConf">{{ t('common.copy') }}</button>
+      <button class="btn" @click="showConf = false">{{ t('common.close') }}</button>
+    </template>
+  </Modal>
+</template>

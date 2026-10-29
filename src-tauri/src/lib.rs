@@ -1,0 +1,212 @@
+//! StackDeck 应用入口：窗口、托盘、命令注册。
+
+mod catalog;
+mod crontab;
+mod data;
+mod envs;
+mod files;
+mod hosts;
+pub mod mcp;
+mod netutil;
+mod ports;
+mod probe;
+mod projects;
+mod services;
+mod settings;
+mod sites;
+mod tray;
+mod sysinfo;
+mod util;
+mod window_bounds;
+
+/// MCP 数据目录与 GUI 共用（macOS: ~/Library/Application Support/com.stackdeck.app）
+pub fn mcp_data_dir() -> std::path::PathBuf {
+    dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")).join("com.stackdeck.app")
+}
+
+pub fn mcp_sites_path() -> Option<std::path::PathBuf> {
+    Some(mcp_data_dir().join("sites.json"))
+}
+
+pub fn mcp_projects_path() -> std::path::PathBuf {
+    mcp_data_dir().join("projects.json")
+}
+
+use tauri::{
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Emitter, Manager,
+};
+
+fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let data_dir = projects::app_data_dir(app);
+    let locale = settings::load_locale(&data_dir);
+    let enabled = tray::read_enabled_pub(&data_dir);
+    let menu = tray::build_tray_menu(app, &[], &locale, &enabled)?;
+
+    TrayIconBuilder::with_id("main-tray")
+        .icon(app.default_window_icon().expect("missing app icon").clone())
+        .tooltip("StackDeck")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref().to_string();
+            match id.as_str() {
+                "open" => show_main(app),
+                "quit" => app.exit(0),
+                _ => {
+                    if let Some(rest) = id.strip_prefix("svc:") {
+                        let parts: Vec<&str> = rest.splitn(3, ':').collect();
+                        if parts.len() == 2 {
+                            // svc:action:id
+                            let (action, svc) = (parts[0], parts[1]);
+                            run_service_action(app, action, svc);
+                        }
+                    }
+                }
+            }
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// 托盘动作在后台线程执行 brew 命令，完成后广播刷新事件
+fn run_service_action(app: &tauri::AppHandle, action: &str, id: &str) {
+    let app = app.clone();
+    let action = action.to_string();
+    let id = id.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let ok = services::service_action_inner(&id, &action)
+            .map(|v| v["ok"].as_bool().unwrap_or(false))
+            .unwrap_or(false);
+        if let Some(state) = app.try_state::<services::AppState>() {
+            services::invalidate_catalog_cache(&state);
+        }
+        let _ = app.emit(
+            "services://changed",
+            serde_json::json!({ "id": id, "action": action, "ok": ok }),
+        );
+    });
+}
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            app.manage(settings::init(app.handle()));
+            app.manage(services::AppState::default());
+            app.manage(sites::init(app.handle()));
+            app.manage(projects::init(app.handle()));
+            // 恢复上次的窗口位置/尺寸
+            if let Some(win) = app.get_webview_window("main") {
+                if let Some(b) = window_bounds::load_bounds(&projects::app_data_dir(app.handle())) {
+                    use tauri::PhysicalPosition;
+                    let _ = win.set_position(PhysicalPosition::new(b.x, b.y));
+                }
+            }
+            setup_tray(app.handle())?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            services::get_catalog,
+            services::service_action,
+            services::install_service,
+            services::refresh_versions,
+            services::app_info,
+            services::list_versions,
+            services::switch_version,
+            services::service_resources,
+            services::open_url,
+            ports::get_ports,
+            ports::check_port,
+            ports::kill_port,
+            hosts::read_hosts,
+            hosts::write_hosts,
+            hosts::restore_hosts_backup,
+            files::read_path,
+            files::tail_file,
+            files::reveal_path,
+            files::open_text,
+            files::copy_text,
+            sysinfo::get_sysinfo,
+            settings::get_settings,
+            settings::save_settings,
+            settings::open_data_dir,
+            probe::probe_port,
+            sites::get_sites,
+            sites::save_site,
+            sites::delete_site,
+            sites::toggle_site,
+            sites::get_site_conf,
+            sites::reload_nginx,
+            sites::mkcert_info,
+            sites::mkcert_install_ca,
+            sites::mkcert_generate,
+            sites::open_site_url,
+            sites::sync_sites_hosts_cmd,
+            sites::nginx_test,
+            crontab::get_crontab,
+            crontab::save_crontab,
+            crontab::describe_cron,
+            projects::get_projects,
+            projects::scan_projects,
+            projects::save_project,
+            projects::delete_project,
+            projects::start_project,
+            projects::stop_project,
+            projects::project_log,
+            envs::get_env_info_cmd,
+            data::export_data,
+            data::import_data,
+            netutil::ping_host,
+            netutil::dns_lookup,
+            tray::update_tray_menu,
+            window_bounds::set_window_title,
+        ])
+        .on_window_event(|window, event| {
+            // 点击关闭 = 隐藏到托盘（FlyEnv 同款行为），退出走托盘菜单
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // 保存窗口位置/尺寸，供下次启动恢复
+                if let Ok(b) = window.outer_position() {
+                    let size = window.outer_size().unwrap_or_default();
+                    let bounds = window_bounds::WindowBounds {
+                        x: b.x,
+                        y: b.y,
+                        width: size.width,
+                        height: size.height,
+                    };
+                    let dir = projects::app_data_dir(window.app_handle());
+                    let _ = window_bounds::save_bounds(&dir, &bounds);
+                }
+                let _ = window.hide();
+                api.prevent_close();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            // 应用退出时终止全部项目 dev 进程（独立进程组，整组 TERM）
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = _app.try_state::<projects::ProjectsState>() {
+                    projects::kill_all(&state);
+                }
+            }
+        });
+}

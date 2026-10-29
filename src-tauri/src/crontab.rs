@@ -1,0 +1,129 @@
+//! 用户 crontab 读写（crontab 命令本身无需 sudo）。
+
+/// 解析/校验交给前端即可；这里只负责读写。
+fn crontab_bin() -> &'static str {
+    "/usr/bin/crontab"
+}
+
+#[tauri::command(async)]
+pub fn get_crontab() -> Result<String, String> {
+    let out = std::process::Command::new(crontab_bin())
+        .args(["-l"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        Ok(text)
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        // 当前用户没有 crontab 时返回空文本而不是报错
+        if err.contains("no crontab") {
+            Ok(String::new())
+        } else {
+            Err(err.trim().to_string())
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub fn save_crontab(content: String) -> Result<serde_json::Value, String> {
+    if content.lines().count() > 2000 {
+        return Err("crontab 行数过多，拒绝写入".into());
+    }
+    let tmp = std::env::temp_dir().join(format!("stackdeck_crontab_{}.tmp", std::process::id()));
+    std::fs::write(&tmp, &content).map_err(|e| e.to_string())?;
+    let out = std::process::Command::new(crontab_bin())
+        .arg(tmp.to_string_lossy().as_ref())
+        .output()
+        .map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&tmp);
+    if out.status.success() {
+        Ok(serde_json::json!({ "ok": true, "output": "crontab 已保存" }))
+    } else {
+        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(format!("保存失败: {msg}"))
+    }
+}
+
+/// 批量解析 crontab 表达式为中文语义描述（特例匹配 + 字段拼接回退）
+#[tauri::command(async)]
+pub fn describe_cron(exprs: Vec<String>) -> Vec<String> {
+    exprs.iter().map(|e| describe_cron_expr(e.trim())).collect()
+}
+
+pub fn describe_cron_expr(expr: &str) -> String {
+    let expr = expr.trim();
+    // 去掉行内注释部分
+    let expr = expr.split('#').next().unwrap_or("").trim();
+    // crontab 行可能带命令（前 5 字段为表达式，其余是命令）——只取前 5 字段
+    let fields: Vec<&str> = expr.split_whitespace().collect();
+    if fields.len() < 5 {
+        return String::new();
+    }
+    let (m, h, d, mon, w) = (fields[0], fields[1], fields[2], fields[3], fields[4]);
+    // 常见特例
+    let special = match (m, h, d, mon, w) {
+        ("*", "*", "*", "*", "*") => Some("每分钟"),
+        ("0", "*", "*", "*", "*") => Some("每小时第 0 分钟"),
+        ("0", "2", "*", "*", "*") => Some("每天 02:00"),
+        ("0", "0", "*", "*", "*") => Some("每天 00:00"),
+        ("0", "9", "*", "*", "1") => Some("每周一 09:00"),
+        ("0", "0", "1", "*", "*") => Some("每月 1 号 00:00"),
+        ("*/1", "*", "*", "*", "*") => Some("每分钟"),
+        ("*/5", "*", "*", "*", "*") => Some("每 5 分钟"),
+        _ => None,
+    };
+    if let Some(s) = special {
+        return s.to_string();
+    }
+    let field_desc = |name: &str, f: &str| {
+        if f == "*" {
+            format!("{name}:任意")
+        } else {
+            format!("{name}:{f}")
+        }
+    };
+    format!(
+        "{} · {} · {} · {} · {}",
+        field_desc("分", m),
+        field_desc("时", h),
+        field_desc("日", d),
+        field_desc("月", mon),
+        field_desc("周", w),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_describe_cron_specials() {
+        assert_eq!(describe_cron_expr("* * * * *"), "每分钟");
+        assert_eq!(describe_cron_expr("0 2 * * *"), "每天 02:00");
+        assert_eq!(describe_cron_expr("0 9 * * 1"), "每周一 09:00");
+        assert_eq!(describe_cron_expr("0 0 1 * *"), "每月 1 号 00:00");
+        // 行内注释剥离
+        assert_eq!(describe_cron_expr("0 2 * * * # 每日备份"), "每天 02:00");
+    }
+
+    #[test]
+    fn test_describe_cron_fallback() {
+        let d = describe_cron_expr("30 8 15 6 *");
+        assert!(d.contains("日:15") && d.contains("月:6") && d.contains("时:8"), "{d}");
+        // 带命令的 crontab 行（>5 字段）正常解析表达式部分
+        let d = describe_cron_expr("*/1 * * * * /Users/t/sync.sh >> /tmp/s.log 2>&1");
+        assert_eq!(d, "每分钟", "{d}");
+        // 特例 + 命令
+        assert_eq!(describe_cron_expr("0 2 * * * /clean-logs.sh # 每日备份"), "每天 02:00");
+        // 字段数不足返回空
+        assert_eq!(describe_cron_expr("* * * *"), "");
+        assert_eq!(describe_cron_expr(""), "");
+    }
+
+    #[test]
+    fn crontab_sample_shapes() {
+        // 简单冒烟：保证命令存在（macOS 必有 /usr/bin/crontab）
+        assert!(std::path::Path::new("/usr/bin/crontab").exists());
+    }
+}

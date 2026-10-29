@@ -1,0 +1,208 @@
+// 与 Rust 端 serde 结构一一对应
+
+export interface PathInfo {
+  path: string
+  isDir: boolean
+}
+
+export interface PortProcess {
+  port: number
+  process: string
+}
+
+export interface ServiceInfo {
+  id: string
+  group: string
+  kind: 'service' | 'runtime'
+  brewName: string | null
+  installed: boolean
+  version: string | null
+  brewState: 'started' | 'stopped' | 'error' | 'not_installed' | 'no_brew' | 'unknown'
+  running: boolean
+  ports: number[]
+  listeningPorts: number[]
+  portProcesses: PortProcess[]
+  configs: PathInfo[]
+  logs: PathInfo[]
+  binaries: string[]
+  webUrl: string | null
+  error: string | null
+}
+
+export interface ResourceUsage {
+  pids: number[]
+  cpu: number
+  memMb: number
+}
+
+export interface VersionInfo {
+  formula: string
+  installed: boolean
+  version: string | null
+  running: boolean
+}
+
+export interface CatalogGroup {
+  key: string
+  services: ServiceInfo[]
+}
+
+export interface ActionResult {
+  ok: boolean
+  output: string
+}
+
+export interface PortEntry {
+  port: number
+  pid: number
+  command: string
+  user: string
+  addr: string
+}
+
+export interface HostEntry {
+  lineIndex: number
+  ip: string
+  hostname: string
+  aliases: string[]
+  enabled: boolean
+  comment: string | null
+}
+
+export interface HostsFile {
+  entries: HostEntry[]
+  raw: string
+  writableHint: string
+}
+
+export interface ReadResult {
+  path: string
+  isDir: boolean
+  content: string | null
+  entries: PathInfo[] | null
+  truncated: boolean
+}
+
+export interface SysInfo {
+  cpuUsage: number | null
+  memTotal: number | null
+  memUsed: number | null
+  load1: number | null
+  load5: number | null
+  load15: number | null
+}
+
+export interface ServiceGroup {
+  id: string
+  name: string
+  services: string[]
+}
+
+export interface AppSettings {
+  theme: 'dark' | 'light' | 'system'
+  locale: 'zh' | 'en'
+  refreshSec: number
+  envOverrides: Record<string, string>
+  /** 服务可见性：null = 全部显示；数组 = 只显示列出的服务（勾选=显示） */
+  enabledServices: string[] | null
+  serviceGroups: ServiceGroup[]
+  /** 默认启动组 id */
+  defaultGroupId: string | null
+}
+
+export interface EnvVar {
+  key: string
+  value: string
+}
+
+export interface PathDir {
+  dir: string
+  exists: boolean
+}
+
+export interface PingResult {
+  ok: boolean
+  summary: string
+  output: string
+}
+
+export interface DnsResult {
+  ok: boolean
+  records: string[]
+  error: string | null
+}
+
+export interface EnvInfo {
+  shell: string
+  vars: EnvVar[]
+  pathDirs: PathDir[]
+}
+
+export interface AppInfo {
+  name: string
+  version: string
+  brewPath: string | null
+  brewVersion: string | null
+  mcpCommand: string | null
+}
+
+export interface InstallProgress {
+  id: string
+  line: string
+  done: boolean
+  ok: boolean
+}
+
+// ===== Phase 2：站点 / 探活 / 证书 =====
+
+export interface Site {
+  id: string
+  domain: string
+  server: 'nginx' | 'caddy'
+  root: string
+  port: number
+  php: boolean
+  ssl: boolean
+  enabled: boolean
+  createdAt: number
+}
+
+export interface ProbeResult {
+  ok: boolean
+  kind: 'tcp' | 'http'
+  latencyMs: number | null
+  status: number | null
+  error: string | null
+}
+
+export interface CertFile {
+  domain: string
+  path: string
+}
+
+export interface MkcertInfo {
+  installed: boolean
+  path: string | null
+  caroot: string | null
+  certs: CertFile[]
+}
+
+// ===== 项目一键启动 =====
+
+export interface Project {
+  id: string
+  name: string
+  path: string
+  type: string
+  command: string
+  autoDetected: boolean
+}
+
+export interface RunningInfo {
+  pid: number
+  startedAt: number
+}
+
+export interface ProjectWithState extends Project {
+  running: RunningInfo | null
+}

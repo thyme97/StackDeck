@@ -1,0 +1,267 @@
+<script setup lang="ts">
+import { confirmDialog } from '../composables/confirm'
+import { errText } from '../utils'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { invoke } from '../api/client'
+import { useToastStore } from '../stores/services'
+import { t } from '../i18n'
+import type { Project, ProjectWithState } from '../types'
+import Modal from '../components/Modal.vue'
+
+const toasts = useToastStore()
+const projects = ref<ProjectWithState[]>([])
+const loading = ref(false)
+const scanning = ref(false)
+const scanRoot = ref('')
+
+const editing = ref<Project | null>(null)
+const logFor = ref<ProjectWithState | null>(null)
+const logText = ref('')
+const logAuto = ref(false)
+let logTimer: number | undefined
+
+function setLogAuto(on: boolean) {
+  if (logTimer) {
+    window.clearInterval(logTimer)
+    logTimer = undefined
+  }
+  if (on) {
+    logTimer = window.setInterval(() => {
+      if (logFor.value) viewLog(logFor.value)
+    }, 2000)
+  }
+}
+
+onBeforeUnmount(() => setLogAuto(false))
+// 运行中项目的最近一行日志摘要（随轮询刷新）
+const lastLogs = ref<Record<string, string>>({})
+let pollTimer: number | undefined
+
+async function refreshLastLogs(list: ProjectWithState[]) {
+  for (const p of list) {
+    if (!p.running) {
+      delete lastLogs.value[p.id]
+      continue
+    }
+    try {
+      const text = await invoke<string>('project_log', { id: p.id, lines: 3 })
+      const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
+      lastLogs.value[p.id] = lines.length ? lines[lines.length - 1] : ''
+    } catch {
+      /* 忽略 */
+    }
+  }
+}
+
+async function load() {
+  loading.value = true
+  try {
+    projects.value = await invoke<ProjectWithState[]>('get_projects')
+    refreshLastLogs(projects.value)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function scan() {
+  scanning.value = true
+  try {
+    projects.value = await invoke<ProjectWithState[]>('scan_projects', {
+      root: scanRoot.value.trim() || null
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    scanning.value = false
+  }
+}
+
+function add() {
+  editing.value = { id: '', name: '', path: '', type: 'manual', command: '', autoDetected: false }
+}
+function edit(p: ProjectWithState) {
+  editing.value = {
+    id: p.id,
+    name: p.name,
+    path: p.path,
+    type: p.type,
+    command: p.command,
+    autoDetected: p.autoDetected
+  }
+}
+
+async function save() {
+  if (!editing.value) return
+  try {
+    await invoke('save_project', { project: editing.value })
+    toasts.success(t('projects.saved'))
+    editing.value = null
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function del(p: ProjectWithState) {
+  if (!await confirmDialog(t('projects.deleteConfirm', { name: p.name }))) return
+  try {
+    await invoke('delete_project', { id: p.id })
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function start(p: ProjectWithState) {
+  try {
+    await invoke('start_project', { id: p.id })
+    toasts.success(`${p.name}: ${t('projects.started')}`)
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function stop(p: ProjectWithState) {
+  try {
+    await invoke('stop_project', { id: p.id })
+    toasts.success(`${p.name}: ${t('projects.stopped')}`)
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function viewLog(p: ProjectWithState) {
+  logFor.value = p
+  logText.value = ''
+  try {
+    logText.value = (await invoke<string>('project_log', { id: p.id, lines: 300 })) || '—'
+  } catch (e) {
+    logText.value = errText(e)
+  }
+}
+
+const typeIcon = (kind: string) =>
+  ({ node: '⬢', php: '🐘', docker: '🐳', rust: '🦀', go: '🐹', git: '📦' }[kind] ?? '📁')
+
+onMounted(() => {
+  load()
+  pollTimer = window.setInterval(load, 5000)
+})
+onBeforeUnmount(() => {
+  if (pollTimer) window.clearInterval(pollTimer)
+})
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>{{ t('nav.projects') }}</h1>
+    <span class="spacer"></span>
+    <input
+      class="input mono"
+      :placeholder="t('projects.scanPlaceholder')"
+      v-model="scanRoot"
+      style="width: 220px"
+      @keyup.enter="scan"
+    />
+    <button class="btn sm" :disabled="scanning" @click="scan">
+      <span v-if="scanning" class="spin"></span>
+      {{ t('projects.scan') }}
+    </button>
+    <button class="btn primary sm" @click="add">{{ t('projects.add') }}</button>
+  </div>
+
+  <div class="muted" style="font-size: 11.5px; margin-bottom: 14px">{{ t('projects.scanHint') }}</div>
+
+  <div class="card" v-if="projects.length" style="padding: 6px 12px">
+    <div v-for="p in projects" :key="p.id" class="path-row">
+      <span style="font-size: 15px">{{ typeIcon(p.type) }}</span>
+      <span class="path" style="font-weight: 700">{{ p.name }}</span>
+      <span class="tag info">{{ p.type }}</span>
+      <span v-if="p.autoDetected" class="tag">{{ t('projects.autoBadge') }}</span>
+      <span v-if="p.running" class="tag ok">● {{ t('projects.running') }} · {{ t('projects.pid') }} {{ p.running.pid }}</span>
+      <span class="muted mono" style="font-size: 11px; flex: 1; text-align: left">{{ p.path }}</span>
+      <span class="mono muted" style="font-size: 11.5px">{{ p.command || '—' }}</span>
+      <span
+        v-if="p.running && lastLogs[p.id]"
+        class="mono"
+        style="font-size: 10.5px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"
+        :style="lastLogs[p.id].match(/error|fail|ERR|Error/i) ? 'color: var(--err)' : 'color: var(--text-3)'"
+        :title="lastLogs[p.id]"
+      >
+        {{ lastLogs[p.id] }}
+      </span>
+      <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: p.path }).catch((e) => toasts.error(String(e)))">📂</button>
+      <button v-if="p.command && !p.running" class="btn sm primary" @click="start(p)">
+        {{ t('projects.start') }}
+      </button>
+      <button v-else-if="p.running" class="btn sm danger" @click="stop(p)">
+        {{ t('projects.stop') }}
+      </button>
+      <button class="btn sm" @click="viewLog(p)">{{ t('projects.log') }}</button>
+      <button class="btn sm" @click="edit(p)">{{ t('common.edit') }}</button>
+      <button class="btn sm danger" @click="del(p)">✕</button>
+    </div>
+  </div>
+  <div class="card" v-else>
+    <div class="empty">{{ loading ? t('common.loading') : t('projects.empty') }}</div>
+  </div>
+
+  <!-- 编辑 -->
+  <Modal
+    v-if="editing"
+    :title="editing.id ? t('projects.edit') : t('projects.add')"
+    @close="editing = null"
+  >
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 90px; flex: none">{{ t('projects.name') }}</span>
+        <input class="input" v-model="editing.name" style="flex: 1" />
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 90px; flex: none">{{ t('projects.path') }}</span>
+        <input class="input mono" v-model="editing.path" placeholder="/Users/you/Projects/myapp" style="flex: 1" />
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 90px; flex: none">{{ t('projects.type') }}</span>
+        <select class="input" v-model="editing.type" style="flex: 1">
+          <option value="node">Node</option>
+          <option value="php">PHP</option>
+          <option value="docker">Docker</option>
+          <option value="rust">Rust</option>
+          <option value="go">Go</option>
+          <option value="git">Git</option>
+          <option value="manual">Manual</option>
+        </select>
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 90px; flex: none">{{ t('projects.command') }}</span>
+        <input class="input mono" v-model="editing.command" placeholder="npm run dev" style="flex: 1" />
+      </label>
+    </div>
+    <template #footer>
+      <button class="btn" @click="editing = null">{{ t('common.cancel') }}</button>
+      <button class="btn primary" @click="save">{{ t('common.save') }}</button>
+    </template>
+  </Modal>
+
+  <!-- 日志 -->
+  <Modal
+    v-if="logFor"
+    :title="`${t('projects.log')} — ${logFor.name}`"
+    :subtitle="logFor.command"
+    @close="logFor = null"
+  >
+    <div class="log-box" style="max-height: 46vh">{{ logText }}</div>
+    <template #footer>
+      <label class="muted" style="display: flex; align-items: center; gap: 5px; font-size: 11.5px">
+        <input type="checkbox" v-model="logAuto" @change="setLogAuto(logAuto)" /> {{ t('svc.auto') }}
+      </label>
+      <button class="btn" @click="viewLog(logFor)">{{ t('common.refresh') }}</button>
+      <button class="btn" @click="logFor = null; setLogAuto(false); logAuto = false">
+        {{ t('common.close') }}
+      </button>
+    </template>
+  </Modal>
+</template>

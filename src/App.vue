@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useSettingsStore } from './stores/settings'
+import { useServicesStore, useToastStore } from './stores/services'
+import { useSitesStore } from './stores/sites'
+import { invoke, isTauri, listen } from './api/client'
+import { t } from './i18n'
+import CommandPalette from './components/CommandPalette.vue'
+import ConfirmHost from './components/ConfirmHost.vue'
+
+const settings = useSettingsStore()
+const services = useServicesStore()
+const sitesStore = useSitesStore()
+const toasts = useToastStore()
+const route = useRoute()
+
+let pollTimer: number | undefined
+let lastTitleCount = -1
+
+async function poll() {
+  try {
+    await services.load()
+    // 回传运行状态，刷新托盘菜单 ●/○ 标记（失败静默）
+    invoke('update_tray_menu', {
+      running: services.flat
+        .filter((s) => s.running && s.kind === 'service')
+        .map((s) => s.id)
+    }).catch(() => {})
+    // 窗口标题实时显示运行中服务数（仅在数字变化时更新）
+    const runningCount = services.flat.filter((s) => s.running && s.kind === 'service').length
+    if (runningCount !== lastTitleCount) {
+      lastTitleCount = runningCount
+      const title =
+        runningCount > 0 ? `StackDeck — ${runningCount} ${t('dash.runningServices')}` : 'StackDeck'
+      invoke('set_window_title', { title }).catch(() => {})
+    }
+  } catch (e) {
+    console.warn('catalog poll failed', e)
+  }
+}
+
+function restartPolling() {
+  if (pollTimer) window.clearInterval(pollTimer)
+  pollTimer = window.setInterval(poll, Math.max(2, settings.settings.refreshSec) * 1000)
+}
+
+onMounted(async () => {
+  await settings.init()
+  await poll()
+  restartPolling()
+  listen('services://changed', () => poll())
+  if (!isTauri) {
+    toasts.push(t('settings.browserMode'), 'info')
+  }
+})
+
+watch(() => settings.settings.refreshSec, restartPolling)
+
+onBeforeUnmount(() => {
+  if (pollTimer) window.clearInterval(pollTimer)
+})
+
+const nav = [
+  { to: '/', label: () => t('nav.overview'), icon: 'grid' },
+  { to: '/services', label: () => t('nav.services'), icon: 'stack' },
+  { to: '/sites', label: () => t('nav.sites'), icon: 'site' },
+  { to: '/projects', label: () => t('nav.projects'), icon: 'folder' },
+  { to: '/ports', label: () => t('nav.ports'), icon: 'port' },
+  { to: '/hosts', label: () => t('nav.hosts'), icon: 'globe' },
+  { to: '/crontab', label: () => t('nav.crontab'), icon: 'clock' },
+  { to: '/tools', label: () => t('nav.tools'), icon: 'wrench' },
+  { to: '/envs', label: () => t('nav.envs'), icon: 'env' },
+  { to: '/settings', label: () => t('nav.settings'), icon: 'gear' }
+]
+
+// ⌘K 命令面板
+const paletteOpen = ref(false)
+function onGlobalKey(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    paletteOpen.value = !paletteOpen.value
+  }
+}
+onMounted(() => window.addEventListener('keydown', onGlobalKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
+
+function openPalette() {
+  sitesStore.load().catch(() => {})
+  paletteOpen.value = true
+}
+
+function openDataDir() {
+  invoke('open_data_dir').catch(() => {})
+}
+</script>
+
+<template>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="logo">
+        <img src="/favicon.svg" alt="StackDeck" />
+        <span class="name">StackDeck</span>
+        <span class="ver">v{{ settings.appInfo?.version ?? '0.2.0' }}</span>
+      </div>
+
+      <button class="nav-item pal-btn" @click="openPalette">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <span>{{ t('palette.open') }}</span>
+        <kbd class="pal-kbd">⌘K</kbd>
+      </button>
+
+      <router-link v-for="item in nav" :key="item.to" :to="item.to" class="nav-item">
+        <svg v-if="item.icon === 'grid'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <svg v-else-if="item.icon === 'stack'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
+        <svg v-else-if="item.icon === 'site'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/></svg>
+        <svg v-else-if="item.icon === 'folder'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+        <svg v-else-if="item.icon === 'port'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 4 5.7 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.7-4-9s1.5-6.4 4-9Z"/></svg>
+        <svg v-else-if="item.icon === 'globe'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+        <svg v-else-if="item.icon === 'clock'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+        <svg v-else-if="item.icon === 'env'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg v-else-if="item.icon === 'wrench'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        <span>{{ item.label() }}</span>
+      </router-link>
+
+      <div class="sidebar-footer">
+        <div style="display: flex; align-items: center; gap: 6px">
+          <span class="dot" :class="services.brewAvailable ? 'ok' : 'err'"></span>
+          <span>{{ settings.appInfo?.brewVersion ?? 'Homebrew' }}</span>
+        </div>
+        <a href="#" @click.prevent="openDataDir" style="font-size: 11px">
+          {{ t('settings.dataDir') }}
+        </a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <router-view :key="route.path" />
+    </main>
+
+    <CommandPalette v-if="paletteOpen" @close="paletteOpen = false" />
+    <ConfirmHost />
+
+    <div class="toasts">
+      <div v-for="item in toasts.items" :key="item.id" class="toast" :class="item.kind">
+        {{ item.text }}
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.pal-btn {
+  margin-bottom: 8px;
+  color: var(--text-3);
+  font-weight: 500;
+}
+.pal-kbd {
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  color: var(--text-3);
+  font-family: inherit;
+}
+</style>

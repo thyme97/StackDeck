@@ -1,0 +1,151 @@
+<div align="center">
+
+# StackDeck
+
+**本地开发环境管理台 —— 对标 [FlyEnv](https://github.com/xpf0000/FlyEnv) 的 macOS 原生实现**
+
+Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
+
+</div>
+
+---
+
+## 功能
+
+### 服务管理（对标 FlyEnv 核心能力）
+- **服务目录**：Nginx / Apache / Caddy / MySQL / MariaDB / PostgreSQL / MongoDB / Redis / Memcached / RabbitMQ / Elasticsearch / Kafka / MinIO / Consul / etcd / Mailpit / Meilisearch / Typesense / PHP，以及 Node / Python / Go / Java / Composer 运行时
+- **三重状态检测**：`brew services` + 端口监听（lsof）+ 进程名（pgrep）+ 可执行路径归属校验（防同族服务误报，如 mysql/mariadb 共享 mysqld），未安装服务不会误显示为运行中
+- **服务可见性与启动组**：设置里勾选只显示常用服务（服务页/总览/托盘/⌘K 全部跟随）；**启动组**对齐 FlyEnv——总览页每组一张卡：组级开关、成员行逐个开关直接启停、随时添加成员、默认启动组标记、删除
+- **多版本共存与切换**：版本列表展示家族内全部 formula（含本机已装版本），一键安装指定版本、`brew unlink/link` 切换默认 CLI 版本（PHP 8.2/8.3 并行等）
+- **健康探活**：服务端口 TCP/HTTP 探测，显示延迟与 HTTP 状态码
+- **一键启停/重启**：基于 `brew services`，无需手动命令行
+- **一键安装**：未安装的服务可通过 Homebrew 安装，日志实时流式输出，完成后**自动启动**
+- **版本探测**：自动读取二进制版本（PATH / `/opt/homebrew` 全覆盖，GUI 无 PATH 也能工作）
+- **配置文件 & 日志**：每项服务列出其配置文件与日志路径，支持查看 / 编辑 / 在 Finder 中显示 / 日志尾部浏览
+- **资源占用与 Web 管理页**：运行中服务显示 CPU/内存占用（ps 聚合）；带 Web UI 的服务（RabbitMQ/MinIO/Mailpit/ES 等）一键打开管理页
+
+### 本地站点管理（对标 FlyEnv 虚拟主机）
+- 域名绑定本地目录，自动生成 **Nginx vhost** 到 brew 的 `servers/` 目录（自动 reload）
+- **mkcert 一键 SSL**：安装本地 CA（管理员授权）、为域名签发证书、HTTPS 站点配置
+- **hosts 托管块**：站点域名以托管块形式合并进 `/etc/hosts`，保留用户原有内容，可随时同步
+- 站点启用/停用（写入/移除 conf）、一键在浏览器打开、Caddy 配置生成
+- PHP 站点支持（FastCGI → php-fpm 9000）
+
+### 项目一键启动（吸取 Laragon Quick App 思路）
+- **自动扫描**：`~/Projects`（可自定义根目录，最多两层深）自动发现本地项目，识别 package.json（npm run dev/start）、Laravel artisan、docker-compose、Cargo.toml、go.mod、.git
+- **一键启动/停止**：dev 命令以独立进程组运行（`process_group(0)`），停止时整组终止（TERM→KILL）杜绝孤儿进程，应用退出自动清理
+- **运行日志**：stdout/stderr 落盘到应用数据目录，日志弹窗实时 tail
+- 手动添加/编辑项目与启动命令
+
+### 环境变量管理（安全设计）
+- **只读浏览**登录 shell 全量环境变量（`env -0` 解析，NUL 分隔防多行值歧义），支持搜索
+- **PATH 可视化**：逐条标注目录是否存在，快速发现失效 PATH
+- **应用级覆盖变量**：配置的 KV 注入到 StackDeck 启动的所有 dev server 进程（如 HTTP_PROXY、NODE_OPTIONS），**绝不修改 shell profile**，保存即对下次启动生效
+
+### 独特功能
+- **⌘K 命令面板**：全局快速搜索——服务启停、页面跳转、站点打开、主题切换，键盘导航
+- **服务健康探活**：TCP 连接测试 + HTTP 状态码探测与延迟测量，同时显示端口占用进程名（排查端口冲突零跳转）
+- **内置 MCP Server**：`StackDeck.app/Contents/MacOS/stackdeck --mcp` 即是标准 MCP 服务端（手写 stdio JSON-RPC，零依赖），暴露 **21 个工具**（服务列表/启停/版本家族、启动组批量启停、项目 dev server 启停/扫描、端口/探活、结束进程、站点、系统信息、crontab 读写、hosts 读取、shell 环境、Ping/DNS 网络诊断、文件读取）——把设置页的配置 JSON 复制进 ZCode / Claude Desktop，AI 即可直接管理本地服务
+- **浏览器开发模式**：前端自带 mock 数据层，`npm run dev` 即可在浏览器里调试全部 UI
+
+### 工具
+- **端口占用工具**：全量监听端口列表、单端口检查、结束占用进程
+- **Hosts 编辑器**：表格 / 原始双模式编辑 `/etc/hosts`，条目启用/禁用、别名、备注，保存前**重复条目校验**；保存时经 macOS 管理员授权（osascript），自动备份到 `/etc/hosts.stackdeck.bak`，可一键恢复
+- **计划任务**：直接编辑当前用户 crontab（无需管理员），常用表达式快捷插入 + **实时语义预览**（每条 cron 显示中文含义）
+- **工具箱**：JSON 格式化/压缩/校验、时间戳转换、UUID 生成、Base64、URL 编解码、正则测试、颜色转换（HEX↔RGB）、**网络工具（Ping 延迟统计 / DNS A+AAAA 查询）**
+- **系统总览**：CPU / 内存 / 负载 / 运行服务数 / 监听端口数，按分组快捷启停；CPU 与内存带 40 点历史迷你趋势线
+
+### 项目联动体验
+- **站点探活**：站点列表一键探测域名对应端口（HTTP 状态码 + 延迟徽章）
+- **总览页 dev server 状态**：运行中的项目直接显示在总览页，可一键停止
+
+### 应用体验
+- **托盘常驻**：关闭窗口即隐藏到托盘（FlyEnv 同款行为），托盘菜单可快捷启停各服务，菜单标题实时显示运行状态（●/○）
+- **端口标注**：端口页对 18 个常见端口显示服务标签（MySQL / Redis / Vite…）
+- **日志自动刷新**：服务日志 2 秒自动刷新开关 + Finder 定位
+- **中英双语**、**深浅色主题**（含跟随系统）、**可配置刷新间隔**
+- **数据备份与迁移**：站点 / 项目 / 设置一键导出为 JSON（复制到剪贴板），粘贴导入时现有文件自动备份为 `*.import-bak`
+- **窗口位置记忆**：关闭时保存窗口位置/尺寸，下次启动自动恢复
+- **Nginx 配置语法检查**：站点配置预览一键 `nginx -t`，写错配置在 reload 之前就能发现
+
+## 截图
+
+| 总览 | 服务 |
+| --- | --- |
+| ![dashboard](docs/screenshots/dashboard.png) | ![services](docs/screenshots/services.png) |
+| **站点** | **项目** |
+| ![sites](docs/screenshots/sites.png) | ![projects](docs/screenshots/projects.png) |
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 桌面框架 | Tauri 2（Rust 后端，6 MB 级安装包） |
+| 前端 | Vue 3 + TypeScript + Pinia + Vue Router + Vite |
+| 服务控制 | Homebrew（`brew services` / `brew install`） |
+| 系统探测 | lsof / pgrep / top / vm_stat / sysctl（零第三方运行时依赖） |
+
+## 开发
+
+```bash
+npm install
+
+# 浏览器模式开发（mock 数据，无需 Tauri）
+npm run dev
+
+# 桌面应用开发
+npm run app:dev
+
+# 打包 macOS .app
+npm run app:build
+
+# 构建 DMG（hdiutil，不依赖 Finder AppleScript，任何会话环境可用）
+npm run app:dmg
+
+# Rust 单元测试（brew/lsof/hosts/sysinfo 解析器等 20 个用例）
+cd src-tauri && cargo test
+```
+
+产物位置：
+- `src-tauri/target/release/bundle/macos/StackDeck.app`
+- `src-tauri/target/release/bundle/dmg/StackDeck_<version>_aarch64.dmg`
+
+## 架构
+
+```
+src-tauri/src/
+├── catalog.rs   # 服务目录定义（新增服务只改这一个文件）
+├── services.rs  # 状态检测 / 启停 / 安装流（brew + lsof + pgrep）
+├── sites.rs     # 本地站点：vhost conf 生成 / hosts 托管块 / mkcert
+├── probe.rs     # TCP/HTTP 健康探活
+├── crontab.rs   # 用户 crontab 读写
+├── ports.rs     # 端口占用
+├── hosts.rs     # /etc/hosts 解析与提权写入
+├── files.rs     # 文件查看 / tail / Finder / pbcopy
+├── sysinfo.rs   # CPU / 内存 / 负载解析
+├── settings.rs  # 设置持久化（app data 目录）
+├── util.rs      # 二进制查找（GUI 无 PATH 场景）/ brew 定位
+└── lib.rs       # 窗口 / 托盘 / 命令注册
+
+src/
+├── api/         # invoke 封装 + 浏览器 mock
+├── stores/      # services / sites / settings（Pinia）
+├── i18n/        # 中英词典
+├── views/       # Dashboard / Services / Sites / Ports / Hosts / Crontab / Tools / Settings
+└── components/  # Modal / FileViewer / CommandPalette
+```
+
+## Roadmap（对标 FlyEnv 的后续方向）
+- [x] ~~本地站点管理：域名绑定 + 自动生成 Nginx vhost~~（v0.2.0）
+- [x] ~~HTTPS 证书：mkcert 一键签发~~（v0.2.0）
+- [x] ~~计划任务 crontab 编辑器~~（v0.2.0）
+- [x] ~~多版本共存与切换~~（v0.2.1：版本列表 / 指定版本安装 / brew link 切换默认）
+- [x] ~~内置 MCP Server~~（v0.2.1：`stackdeck --mcp`，8 个工具，设置页一键复制配置）
+- [x] ~~项目扫描：识别本地项目一键启动 dev server~~（v0.2.2：两层扫描 + 进程组管理 + 日志）
+- [x] ~~环境变量管理~~（v0.2.4：只读 shell 环境浏览 + PATH 可视化 + 应用级覆盖注入 dev server；有意不写 shell profile 以避免破坏用户配置）
+- [ ] Windows / Linux 支持
+
+## 说明
+- 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
+- 写入 hosts 时 macOS 会弹出管理员密码窗口（经 osascript），旧文件自动备份
+- 仅在 macOS（Apple Silicon 优先）上开发测试

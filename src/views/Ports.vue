@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { confirmDialog } from '../composables/confirm'
+import { errText } from '../utils'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { invoke } from '../api/client'
+import { useToastStore } from '../stores/services'
+import { t } from '../i18n'
+import type { PortEntry } from '../types'
+
+const toasts = useToastStore()
+
+// 常见端口标注（技术名词不做 i18n）
+const KNOWN_PORTS: Record<number, string> = {
+  80: 'HTTP',
+  443: 'HTTPS',
+  3000: 'Node dev',
+  3306: 'MySQL',
+  5432: 'PostgreSQL',
+  6379: 'Redis',
+  8080: 'HTTP-alt',
+  9000: 'PHP-FPM/MinIO',
+  9200: 'Elasticsearch',
+  27017: 'MongoDB',
+  11211: 'Memcached',
+  5672: 'AMQP',
+  15672: 'RabbitMQ UI',
+  8025: 'Mailpit',
+  5173: 'Vite',
+  7700: 'Meilisearch',
+  8108: 'Typesense',
+  8500: 'Consul'
+}
+const entries = ref<PortEntry[]>([])
+const loading = ref(false)
+const search = ref('')
+const checkPort = ref<number | null>(null)
+const checkResult = ref<PortEntry | null | 'invalid'>(null)
+const autoRefresh = ref(true)
+let timer: number | undefined
+
+async function load() {
+  loading.value = true
+  try {
+    entries.value = await invoke<PortEntry[]>('get_ports')
+  } finally {
+    loading.value = false
+  }
+}
+
+const filtered = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return entries.value
+  return entries.value.filter(
+    (e) =>
+      e.command.toLowerCase().includes(q) ||
+      String(e.port).includes(q) ||
+      e.user.toLowerCase().includes(q) ||
+      e.addr.toLowerCase().includes(q)
+  )
+})
+
+async function doCheck() {
+  const p = checkPort.value
+  if (p == null || Number.isNaN(p) || p < 1 || p > 65535) {
+    checkResult.value = 'invalid'
+    return
+  }
+  checkResult.value = await invoke<PortEntry | null>('check_port', { port: p })
+}
+
+async function kill(e: PortEntry) {
+  if (!await confirmDialog(t('ports.killConfirm', { cmd: e.command, pid: e.pid, port: e.port }))) return
+  try {
+    const r = await invoke<{ ok: boolean; output: string }>('kill_port', { port: e.port })
+    if (r.ok) {
+      toasts.success(`${t('ports.killed')}: ${e.command}:${e.port}`)
+      // SIGKILL 后端口释放与 lsof 刷新有延迟，稍等再刷新列表
+      await new Promise((r) => setTimeout(r, 500))
+    } else {
+      toasts.error(r.output)
+    }
+    await load()
+  } catch (err) {
+    toasts.error(errText(err))
+  }
+}
+
+onMounted(() => {
+  load()
+  timer = window.setInterval(() => {
+    if (autoRefresh.value) load()
+  }, 5000)
+})
+onBeforeUnmount(() => {
+  if (timer) window.clearInterval(timer)
+})
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>{{ t('nav.ports') }}</h1>
+    <span class="spacer"></span>
+    <label class="muted" style="display: flex; align-items: center; gap: 6px; font-size: 12px">
+      <input type="checkbox" v-model="autoRefresh" />
+      {{ t('ports.autoRefresh') }}
+    </label>
+    <button class="btn sm" :disabled="loading" @click="load()">
+      <span v-if="loading" class="spin"></span>
+      {{ t('common.refresh') }}
+    </button>
+  </div>
+
+  <div class="card" style="margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+    <input class="input" :placeholder="t('common.search')" v-model="search" style="width: 220px" />
+    <span style="flex: 1"></span>
+    <input
+      class="input mono"
+      :placeholder="t('ports.checkPlaceholder')"
+      type="number"
+      v-model.number="checkPort"
+      style="width: 160px"
+      @keyup.enter="doCheck"
+    />
+    <button class="btn primary sm" @click="doCheck">{{ t('ports.check') }}</button>
+  </div>
+
+  <div v-if="checkResult === 'invalid'" class="toast error" style="position: static; margin-bottom: 12px; animation: none">
+    1 – 65535
+  </div>
+  <div v-else-if="checkResult" class="toast" style="position: static; margin-bottom: 12px; animation: none; border-left-color: var(--err)">
+    {{ t('ports.checkResult', { port: checkResult.port, result: t('ports.occupied') }) }} —
+    {{ checkResult.command }} (pid {{ checkResult.pid }}, {{ checkResult.addr }})
+  </div>
+  <div v-else-if="checkResult === null && checkPort" class="toast success" style="position: static; margin-bottom: 12px; animation: none">
+    {{ t('ports.checkResult', { port: checkPort, result: t('ports.free') }) }}
+  </div>
+
+  <div class="card" style="padding: 6px 12px">
+    <table class="table mono" v-if="filtered.length">
+      <thead>
+        <tr>
+          <th style="width: 90px">{{ t('ports.port') }}</th>
+          <th>{{ t('ports.address') }}</th>
+          <th>{{ t('ports.process') }}</th>
+          <th style="width: 100px">{{ t('ports.pid') }}</th>
+          <th style="width: 110px">{{ t('ports.user') }}</th>
+          <th style="width: 90px"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="e in filtered" :key="e.port + '-' + e.pid">
+          <td style="font-weight: 700">
+            {{ e.port }}
+            <span v-if="KNOWN_PORTS[e.port]" class="tag info" style="font-size: 10px; margin-left: 4px">
+              {{ KNOWN_PORTS[e.port] }}
+            </span>
+          </td>
+          <td>{{ e.addr }}</td>
+          <td>{{ e.command }}</td>
+          <td>{{ e.pid }}</td>
+          <td>{{ e.user }}</td>
+          <td style="text-align: right">
+            <button class="btn sm danger" @click="kill(e)">{{ t('ports.kill') }}</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-else class="empty">{{ t('ports.noPorts') }}</div>
+  </div>
+</template>
