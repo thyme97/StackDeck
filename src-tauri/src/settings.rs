@@ -27,6 +27,8 @@ pub struct Settings {
     pub service_groups: Vec<ServiceGroup>,
     /// 默认启动组 id（标记用途）
     pub default_group_id: Option<String>,
+    /// 端口关注列表（星标端口，Ports 页置顶显示状态）
+    pub watched_ports: Vec<u16>,
 }
 
 impl Default for Settings {
@@ -39,6 +41,7 @@ impl Default for Settings {
             enabled_services: None,
             service_groups: vec![],
             default_group_id: None,
+            watched_ports: vec![],
         }
     }
 }
@@ -71,6 +74,60 @@ pub fn init(app: &AppHandle) -> SettingsState {
         path,
         value: Mutex::new(value),
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceEvent {
+    pub timestamp_ms: u64,
+    pub service: String,
+    pub action: String,
+    pub source: String,
+    pub ok: bool,
+}
+
+fn events_path(data_dir: &std::path::Path) -> std::path::PathBuf {
+    data_dir.join("events.json")
+}
+
+pub fn record_service_event(
+    data_dir: &std::path::Path,
+    service: &str,
+    action: &str,
+    source: &str,
+    ok: bool,
+) {
+    let mut events: Vec<ServiceEvent> = std::fs::read_to_string(events_path(data_dir))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    events.push(ServiceEvent {
+        timestamp_ms: ts,
+        service: service.into(),
+        action: action.into(),
+        source: source.into(),
+        ok,
+    });
+    let len = events.len();
+    if len > 200 {
+        events = events.split_off(len - 200);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&events) {
+        let _ = std::fs::write(events_path(data_dir), json);
+    }
+}
+
+pub fn load_service_events(data_dir: &std::path::Path, count: usize) -> Vec<ServiceEvent> {
+    let mut events: Vec<ServiceEvent> = std::fs::read_to_string(events_path(data_dir))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    events.reverse();
+    events.into_iter().take(count).collect()
 }
 
 /// 从数据目录读启动组定义（MCP 等非前端场景使用）
@@ -134,6 +191,7 @@ mod tests {
             refresh_sec: 10,
             env_overrides: std::collections::HashMap::new(),
             enabled_services: Some(vec!["redis".into()]),
+            watched_ports: vec![],
             service_groups: vec![ServiceGroup {
                 id: "g1".into(),
                 name: "dev".into(),
@@ -153,4 +211,18 @@ mod tests {
         assert_eq!(s.locale, "zh");
         assert_eq!(s.refresh_sec, 5);
     }
+}
+
+/// 最近服务事件（总览页「最近动态」卡）
+#[tauri::command]
+pub fn get_recent_events(
+    app: tauri::AppHandle,
+    count: Option<usize>,
+) -> Result<Vec<ServiceEvent>, String> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    Ok(load_service_events(&dir, count.unwrap_or(10)))
 }

@@ -106,6 +106,14 @@ export interface DiagnosticReport {
   issues: DiagnosticIssue[]
 }
 
+export interface ServiceEvent {
+  timestampMs: number
+  service: string
+  action: string
+  source: string
+  ok: boolean
+}
+
 export interface ServiceGroup {
   id: string
   name: string
@@ -119,6 +127,8 @@ export interface AppSettings {
   envOverrides: Record<string, string>
   /** 服务可见性：null = 全部显示；数组 = 只显示列出的服务（勾选=显示） */
   enabledServices: string[] | null
+  /** 端口关注列表（星标端口） */
+  watchedPorts: number[]
   serviceGroups: ServiceGroup[]
   /** 默认启动组 id */
   defaultGroupId: string | null

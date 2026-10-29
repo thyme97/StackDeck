@@ -12,6 +12,19 @@ import Toggle from '../components/Toggle.vue'
 import Modal from '../components/Modal.vue'
 import ServicePicker from '../components/ServicePicker.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
+
+// 最近服务事件（启停时间线）
+const recentEvents = ref<{ timestampMs: number; service: string; action: string; source: string; ok: boolean }[]>([])
+async function loadEvents() {
+  try {
+    recentEvents.value = await invoke('get_recent_events', { count: 8 })
+  } catch {
+    /* 无事件文件时静默 */
+  }
+}
+function fmtTime(ms: number) {
+  return new Date(ms).toLocaleTimeString()
+}
 import { confirmDialog } from '../composables/confirm'
 
 const services = useServicesStore()
@@ -207,6 +220,7 @@ onMounted(() => {
     loadSys()
     loadProjects()
   }, 5000)
+  loadEvents()
 })
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer)
@@ -285,6 +299,16 @@ async function toggle(id: string, running: boolean) {
       </div>
       <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
       <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" />
+    </div>
+  </div>
+
+  <div class="card" v-if="recentEvents.length" style="margin-bottom: 14px">
+    <h3>{{ t('dash.recentEvents') }}</h3>
+    <div v-for="(e, i) in recentEvents" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
+      <span class="dot" :class="e.action === 'start' ? 'ok' : ''" style="width: 7px; height: 7px"></span>
+      <span class="mono" style="font-weight: 600">{{ e.service }}</span>
+      <span class="muted">{{ e.action === 'start' ? t('svc.start') : e.action === 'stop' ? t('svc.stop') : e.action }}</span>
+      <span class="muted" style="font-size: 11px; margin-left: auto">via {{ e.source }} · {{ fmtTime(e.timestampMs) }}</span>
     </div>
   </div>
 

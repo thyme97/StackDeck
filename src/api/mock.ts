@@ -319,6 +319,19 @@ const sysinfo: SysInfo = {
   load15: 1.94
 }
 
+let mockSettingsState: Record<string, unknown> = {
+  theme: 'dark',
+  locale: 'zh',
+  refreshSec: 5,
+  envOverrides: { HTTP_PROXY: 'http://127.0.0.1:7890', NODE_OPTIONS: '--max-old-space-size=4096' },
+  enabledServices: null,
+  watchedPorts: [80, 3306, 5173],
+  defaultGroupId: 'g-dev',
+  serviceGroups: [
+    { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
+  ]
+}
+
 const appInfo: AppInfo = {
   name: 'StackDeck',
   version: '0.2.6',
@@ -507,12 +520,18 @@ export async function mockInvoke<T>(
         cpuUsage: Math.round((30 + Math.random() * 40) * 10) / 10
       } as T
     case 'get_settings':
+      return mockSettingsState as unknown as T
+    case 'save_settings':
+      mockSettingsState = args.settings as unknown as Record<string, unknown>
+      return undefined as T
+    case 'get_settings_orig':
       return {
         theme: 'dark',
         locale: 'zh',
         refreshSec: 5,
         envOverrides: { HTTP_PROXY: 'http://127.0.0.1:7890', NODE_OPTIONS: '--max-old-space-size=4096' },
         enabledServices: null,
+        watchedPorts: [80, 3306, 5173],
         defaultGroupId: 'g-dev',
         serviceGroups: [
           { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
@@ -675,6 +694,11 @@ export async function mockInvoke<T>(
           }
         ]
       } as unknown as T
+    case 'get_recent_events':
+      return [
+        { timestampMs: Date.now() - 60000, service: 'mysql', action: 'start', source: 'app', ok: true },
+        { timestampMs: Date.now() - 180000, service: 'redis', action: 'stop', source: 'tray', ok: true }
+      ] as T
     case 'ping_host':
       return {
         ok: true,

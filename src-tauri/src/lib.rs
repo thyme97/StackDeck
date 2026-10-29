@@ -178,6 +178,7 @@ pub fn run() {
             envs::get_env_info_cmd,
             envs::registry_current_cmd,
             envs::registry_set_cmd,
+            settings::get_recent_events,
             data::export_data,
             data::import_data,
             netutil::ping_host,

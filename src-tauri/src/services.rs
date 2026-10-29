@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::catalog::{self, Kind, ServiceDef, SERVICES};
 use crate::util::{brew_path, find_binary, run_capture};
@@ -509,11 +509,18 @@ pub fn open_url(url: String) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn service_action(
     state: State<'_, AppState>,
+    app: tauri::AppHandle,
     id: String,
     action: String,
 ) -> Result<serde_json::Value, String> {
     let r = service_action_inner(&id, &action)?;
     invalidate_catalog_cache(&state);
+    // 事件时间线：记录应用内服务操作
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    crate::settings::record_service_event(&data_dir, &id, &action, "app", true);
     Ok(r)
 }
 

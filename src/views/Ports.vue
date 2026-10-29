@@ -6,11 +6,23 @@ import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { useCopy } from '../composables/useCopy'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
+import { useSettingsStore } from '../stores/settings'
 import { t } from '../i18n'
 import type { PortEntry } from '../types'
 
 const toasts = useToastStore()
 const { copy } = useCopy()
+const settings = useSettingsStore()
+
+function isWatched(port: number) {
+  return (settings.settings.watchedPorts ?? []).includes(port)
+}
+async function toggleWatch(port: number) {
+  const cur = new Set(settings.settings.watchedPorts ?? [])
+  if (cur.has(port)) cur.delete(port)
+  else cur.add(port)
+  await settings.save({ watchedPorts: [...cur] })
+}
 
 // 常见端口标注（技术名词不做 i18n）
 // 端口右键菜单
@@ -60,16 +72,24 @@ async function load() {
   }
 }
 
+const sortedWatchedFirst = computed(() => filtered.value)
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
-  if (!q) return entries.value
-  return entries.value.filter(
+  const base = entries.value.filter(
     (e) =>
+      !q ||
       e.command.toLowerCase().includes(q) ||
       String(e.port).includes(q) ||
       e.user.toLowerCase().includes(q) ||
       e.addr.toLowerCase().includes(q)
   )
+  // 关注端口置顶
+  const watched = new Set(settings.settings.watchedPorts ?? [])
+  return base.sort((a, b) => {
+    const wa = watched.has(a.port) ? 0 : 1
+    const wb = watched.has(b.port) ? 0 : 1
+    return wa - wb || a.port - b.port
+  })
 })
 
 async function doCheck() {
@@ -161,8 +181,21 @@ onBeforeUnmount(() => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="e in filtered" :key="e.port + '-' + e.pid" @contextmenu="portMenu($event, e)">
+        <tr
+          v-for="e in sortedWatchedFirst"
+          :key="e.port + '-' + e.pid"
+          :style="isWatched(e.port) ? 'background: color-mix(in srgb, var(--accent) 5%, transparent)' : ''"
+          @contextmenu="portMenu($event, e)"
+        >
           <td style="font-weight: 700">
+            <button
+              class="btn sm"
+              style="padding: 0 5px; border: none; background: none; font-size: 13px"
+              :title="isWatched(e.port) ? '取消关注' : '关注此端口'"
+              @click="toggleWatch(e.port)"
+            >
+              {{ isWatched(e.port) ? '★' : '☆' }}
+            </button>
             {{ e.port }}
             <span v-if="KNOWN_PORTS[e.port]" class="tag info" style="font-size: 10px; margin-left: 4px">
               {{ KNOWN_PORTS[e.port] }}
