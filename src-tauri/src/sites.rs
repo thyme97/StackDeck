@@ -70,6 +70,17 @@ pub(crate) fn load_sites(path: &PathBuf) -> Vec<Site> {
         .unwrap_or_default()
 }
 
+/// 按 id 顺序重排（拖拽排序）；不在 ids 中的站点保持原相对顺序排在末尾
+pub fn reorder_sites(sites: Vec<Site>, ids: &[String]) -> Vec<Site> {
+    let mut rank: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for (i, id) in ids.iter().enumerate() {
+        rank.insert(id.as_str(), i);
+    }
+    let mut out = sites;
+    out.sort_by_key(|s| rank.get(s.id.as_str()).copied().unwrap_or(usize::MAX));
+    out
+}
+
 fn save_sites(path: &PathBuf, sites: &[Site]) -> Result<(), String> {
     let json = serde_json::to_string_pretty(sites).map_err(|e| e.to_string())?;
     std::fs::write(path, json).map_err(|e| e.to_string())
@@ -412,6 +423,15 @@ fn write_site_conf_stub(site: &Site, _cert: &str, _key: &str) -> Result<(), Stri
 }
 
 /// 不经保存，直接把当前站点列表的域名同步到 /etc/hosts 托管块
+/// 拖拽排序持久化
+#[tauri::command(async)]
+pub fn sites_reorder(state: tauri::State<'_, SitesState>, ids: Vec<String>) -> Result<Vec<Site>, String> {
+    let sites = load_sites(&state.path);
+    let ordered = reorder_sites(sites, &ids);
+    save_sites(&state.path, &ordered)?;
+    Ok(ordered)
+}
+
 #[tauri::command(async)]
 pub fn sync_sites_hosts_cmd(state: tauri::State<'_, SitesState>) -> Result<usize, String> {
     let sites = load_sites(&state.path);
@@ -619,6 +639,21 @@ pub fn open_site_url(domain: String, port: u16, ssl: bool) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_reorder_sites() {
+        let mk = |id: &str| Site { id: id.into(), domain: format!("{id}.test"), server: "nginx".into(), root: "/tmp".into(), port: 80, php: false, ssl: false, enabled: true, created_at: 0, template: "none".into() };
+        let sites = vec![mk("a"), mk("b"), mk("c"), mk("d")];
+        // 拖 d 到最前
+        let out = reorder_sites(sites.clone(), &["d".into(), "a".into(), "b".into(), "c".into()]);
+        let ids: Vec<&str> = out.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["d", "a", "b", "c"]);
+        // 部分 ids：未提及的排末尾（保持原相对顺序）
+        let out2 = reorder_sites(sites, &["c".into()]);
+        let ids2: Vec<&str> = out2.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids2, vec!["c", "a", "b", "d"]);
+    }
+
 
     fn site() -> Site {
         Site {

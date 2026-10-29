@@ -219,6 +219,36 @@ function openSite(s: Site) {
   )
 }
 
+// ---- 拖拽排序 ----
+const dragId = ref('')
+const overId = ref('')
+function onDragStart(s: Site, e: DragEvent) {
+  dragId.value = s.id
+  e.dataTransfer?.setData('text/plain', s.id)
+}
+function onDragOver(s: Site) {
+  overId.value = s.id
+}
+async function onDrop(s: Site) {
+  const from = dragId.value
+  overId.value = ''
+  dragId.value = ''
+  if (!from || from === s.id) return
+  const list = [...sites.sites]
+  const fi = list.findIndex((x) => x.id === from)
+  const ti = list.findIndex((x) => x.id === s.id)
+  if (fi < 0 || ti < 0) return
+  const [moved] = list.splice(fi, 1)
+  list.splice(ti, 0, moved)
+  try {
+    await invoke('sites_reorder', { ids: list.map((x) => x.id) })
+    await sites.load()
+    toasts.success(t('sites.reordered'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 const newCertDomain = ref('')
 async function genCert() {
   const d = newCertDomain.value.trim()
@@ -255,8 +285,13 @@ onMounted(() => {
       v-for="s in sites.sites"
       :key="s.id"
       class="site-card"
-      :class="{ off: !s.enabled }"
+      :class="{ off: !s.enabled, dragging: dragId === s.id, over: overId === s.id && dragId !== s.id }"
+      draggable="true"
       @contextmenu="siteMenu($event, s)"
+      @dragstart="onDragStart(s, $event)"
+      @dragover.prevent="onDragOver(s)"
+      @drop.prevent="onDrop(s)"
+      @dragend="dragId = ''; overId = ''"
     >
       <div class="site-head">
         <span class="site-glyph">{{ s.ssl ? '🔒' : '🌐' }}</span>
@@ -435,6 +470,13 @@ onMounted(() => {
 }
 .site-card.off {
   opacity: 0.55;
+}
+.site-card.dragging {
+  opacity: 0.4;
+}
+.site-card.over {
+  border-color: var(--accent);
+  border-style: dashed;
 }
 .site-head {
   display: flex;

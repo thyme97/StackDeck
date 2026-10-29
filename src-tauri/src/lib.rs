@@ -161,6 +161,7 @@ pub fn run() {
             settings::open_data_dir,
             probe::probe_port,
             sites::get_sites,
+            sites::sites_reorder,
             sites::save_site,
             sites::delete_site,
             sites::toggle_site,

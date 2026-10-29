@@ -804,6 +804,15 @@ export async function mockInvoke<T>(
       return 'mock-plain-text' as T
     case 'random_key_hex':
       return Array.from({ length: Number(args.bytes) * 2 }, () => Math.floor(Math.random() * 16).toString(16)).join('') as T
+    case 'sites_reorder': {
+      const ids = (args.ids as string[]) || []
+      mockSites.sort((a, b) => {
+        const ia = ids.indexOf(a.id)
+        const ib = ids.indexOf(b.id)
+        return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib)
+      })
+      return structuredClone(mockSites) as T
+    }
     case 'certs_list':
       return [
         { domain: 'shop.test', file: '/certs/shop.test.pem', endDate: 'Aug 24 12:00:00 2028 GMT', expired: false, expiringSoon: false },
