@@ -47,6 +47,38 @@ function setLogAuto(on: boolean) {
 
 onBeforeUnmount(() => setLogAuto(false))
 
+// 批量操作模式
+const selectMode = ref(false)
+const selectedIds = ref<Set<string>>(new Set())
+function toggleSelectMode() {
+  selectMode.value = !selectMode.value
+  selectedIds.value = new Set()
+}
+function togglePick(id: string) {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+const batchBusy = ref(false)
+async function batchAction(action: 'start' | 'stop') {
+  batchBusy.value = true
+  try {
+    for (const id of selectedIds.value) {
+      try {
+        await services.act(id, action)
+      } catch {
+        /* 单个失败不阻塞 */
+      }
+    }
+    toasts.success(`✓ ${selectedIds.value.size}`)
+    selectedIds.value = new Set()
+    selectMode.value = false
+  } finally {
+    batchBusy.value = false
+  }
+}
+
 // 左列搜索过滤
 const searchQuery = ref('')
 const filteredGroups = computed(() => {
@@ -340,7 +372,47 @@ onMounted(() => {
 
   <div style="display: grid; grid-template-columns: 272px 1fr; gap: 22px; align-items: start">
     <div class="svc-list">
-      <input class="input" :placeholder="t('common.search')" v-model="searchQuery" style="margin-bottom: 10px" />
+      <input class="input" :placeholder="t('common.search')" v-model="searchQuery" style="margin-bottom: 8px" />
+      <button
+        class="btn sm"
+        style="width: 100%; margin-bottom: 6px"
+        :class="selectMode ? 'primary' : ''"
+        @click="toggleSelectMode"
+      >
+        {{ selectMode ? t('common.cancel') : t('svc.batchMode') }}
+      </button>
+      <div
+        v-if="selectMode && selectedIds.size"
+        style="
+          position: fixed;
+          bottom: 18px;
+          left: 268px;
+          z-index: 30;
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          padding: 9px 12px;
+          background: var(--panel);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          box-shadow: var(--shadow-md);
+        "
+      >
+        <span class="muted" style="font-size: 12px">{{ selectedIds.size }}</span>
+        <button class="btn sm primary" :disabled="batchBusy" @click="batchAction('start')">
+          {{ t('dash.groupStartAll') }}
+        </button>
+        <button class="btn sm" :disabled="batchBusy" @click="batchAction('stop')">
+          {{ t('dash.groupStopAll') }}
+        </button>
+        <button class="btn sm" @click="toggleSelectMode">{{ t('common.cancel') }}</button>
+      </div>
+      <div
+        v-if="services.loading && !services.groups.length"
+        style="display: flex; flex-direction: column; gap: 10px"
+      >
+        <div v-for="i in 8" :key="i" class="skeleton" style="height: 44px"></div>
+      </div>
       <div v-if="!filteredGroups.length" class="empty" style="font-size: 12px; padding: 18px 8px">
         {{ searchQuery ? t('svc.noMatch') : t('svc.noneVisible') }}
         <div v-if="!searchQuery" style="margin-top: 6px">
@@ -353,10 +425,17 @@ onMounted(() => {
           v-for="s in g.services"
           :key="s.id"
           class="svc-item"
-          :class="{ active: s.id === selectedId }"
-          @click="selectedId = s.id"
+          :class="{ active: !selectMode && s.id === selectedId }"
+          @click="selectMode ? togglePick(s.id) : (selectedId = s.id)"
           @contextmenu="svcMenu($event, s)"
         >
+          <input
+            v-if="selectMode"
+            type="checkbox"
+            :checked="selectedIds.has(s.id)"
+            @click.stop
+            @change="togglePick(s.id)"
+          />
           <ServiceIcon :id="s.id" :size="24" />
           <span class="name">{{ s.id }}</span>
           <span class="dot" :class="statusOf(s).cls"></span>

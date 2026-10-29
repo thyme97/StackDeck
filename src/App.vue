@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSettingsStore } from './stores/settings'
 import { useServicesStore, useToastStore } from './stores/services'
@@ -109,8 +109,24 @@ function onGlobalKey(e: KeyboardEvent) {
   if (key === 't' && e.shiftKey) {
     e.preventDefault()
     settings.save({ theme: settings.settings.theme === 'dark' ? 'light' : 'dark' }).catch(() => {})
+    return
+  }
+  // ⌘/ 快捷键帮助
+  if (key === '/' ) {
+    e.preventDefault()
+    shortcutsHelp.value = !shortcutsHelp.value
   }
 }
+
+const shortcutsHelp = ref(false)
+const shortcutList = computed(() => [
+  ['⌘K', t('hotkey.palette')],
+  ['⌘1 ~ ⌘9', t('hotkey.switchPage')],
+  ['⌘R', t('common.refresh')],
+  ['⌘⇧T', t('palette.toggleTheme')],
+  ['⌘/', t('hotkey.help')],
+  ['右键', t('hotkey.ctxMenu')]
+])
 onMounted(() => window.addEventListener('keydown', onGlobalKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
 
@@ -127,6 +143,7 @@ function openDataDir() {
 <template>
   <div class="shell">
     <aside class="sidebar">
+      <div class="titlebar-space" data-tauri-drag-region></div>
       <div class="logo">
         <img src="/favicon.svg" alt="StackDeck" />
         <span class="name">StackDeck</span>
@@ -173,6 +190,41 @@ function openDataDir() {
     <CommandPalette v-if="paletteOpen" @close="paletteOpen = false" />
     <ConfirmHost />
     <ContextMenuHost />
+
+    <!-- 快捷键帮助 -->
+    <div
+      v-if="shortcutsHelp"
+      class="modal-mask"
+      style="z-index: 96"
+      @click.self="shortcutsHelp = false"
+    >
+      <div class="modal" style="width: min(420px, 90vw)">
+        <div class="modal-body" style="padding: 18px 22px">
+          <div
+            v-for="[k, d] in shortcutList"
+            :key="k"
+            style="display: flex; align-items: center; gap: 12px; padding: 5px 0"
+          >
+            <kbd
+              class="mono"
+              style="
+                background: var(--panel-2);
+                border: 1px solid var(--border);
+                border-radius: 6px;
+                padding: 2px 8px;
+                font-size: 11px;
+                min-width: 66px;
+                text-align: center;
+              "
+            >{{ k }}</kbd>
+            <span style="font-size: 12.5px">{{ d }}</span>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" @click="shortcutsHelp = false">{{ t('common.close') }}</button>
+        </div>
+      </div>
+    </div>
 
     <div class="toasts">
       <div v-for="item in toasts.items" :key="item.id" class="toast" :class="item.kind">
