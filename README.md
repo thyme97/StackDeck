@@ -146,7 +146,7 @@ src/
 
 ## Roadmap
 
-详细的中长期开发规划见 [ROADMAP.md](ROADMAP.md)。
+详细的中长期开发规划见 [ROADMAP.md](ROADMAP.md)，功能/界面/操作三维度专项清单见 [FEATURE-PLAN.md](FEATURE-PLAN.md)。
 
 已完成：本地站点管理 / mkcert SSL / crontab / 多版本切换 / MCP Server（21 工具）/ 项目 dev server / 环境变量 / 工具箱 21 项 / 启动组 / 服务可见性 / 资源占用与趋势线 / 桌面级操作。
 
