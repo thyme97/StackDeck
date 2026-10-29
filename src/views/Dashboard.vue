@@ -11,6 +11,7 @@ import Sparkline from '../components/Sparkline.vue'
 import Toggle from '../components/Toggle.vue'
 import Modal from '../components/Modal.vue'
 import ServicePicker from '../components/ServicePicker.vue'
+import ServiceIcon from '../components/ServiceIcon.vue'
 import { confirmDialog } from '../composables/confirm'
 
 const services = useServicesStore()
@@ -321,8 +322,9 @@ async function toggle(id: string, running: boolean) {
         class="group-member"
         :class="{ missing: services.byId(id)?.installed === false }"
       >
-        <span class="dot" :class="services.byId(id)?.running ? 'ok' : ''"></span>
+        <ServiceIcon :id="id" :size="20" />
         <span class="member-name">{{ id }}</span>
+        <span class="dot" :class="services.byId(id)?.running ? 'ok' : ''"></span>
         <span class="muted mono" style="font-size: 10.5px">{{ services.byId(id)?.version ?? '—' }}</span>
         <span
           v-if="services.byId(id)?.installed === false"

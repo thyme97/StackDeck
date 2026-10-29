@@ -7,6 +7,7 @@ import { invoke } from '../api/client'
 import { errText } from '../utils'
 import { t } from '../i18n'
 import Toggle from '../components/Toggle.vue'
+import ServiceIcon from '../components/ServiceIcon.vue'
 
 const settings = useSettingsStore()
 const services = useServicesStore()
@@ -229,6 +230,7 @@ const tabs: { id: Tab; label: () => string }[] = [
             :class="{ on: isServiceVisible(s.id) }"
             @click="toggleServiceVisible(s.id)"
           >
+            <ServiceIcon :id="s.id" :size="26" />
             <div style="flex: 1; min-width: 0">
               <div class="svc-card-name">{{ s.id }}</div>
               <div class="svc-card-ver mono">{{ s.version ?? '—' }}</div>

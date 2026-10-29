@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "StackDeck main window capabilities",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:default"]
 }

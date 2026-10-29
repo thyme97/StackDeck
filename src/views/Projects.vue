@@ -3,6 +3,8 @@ import { confirmDialog } from '../composables/confirm'
 import { errText } from '../utils'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
+import { pickDirectory } from '../api/dialog'
+import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
 import type { Project, ProjectWithState } from '../types'
@@ -76,6 +78,11 @@ async function scan() {
   }
 }
 
+async function browsePath() {
+  const dir = await pickDirectory()
+  if (dir && editing.value) editing.value.path = dir
+}
+
 function add() {
   editing.value = { id: '', name: '', path: '', type: 'manual', command: '', autoDetected: false }
 }
@@ -103,13 +110,51 @@ async function save() {
 }
 
 async function del(p: ProjectWithState) {
-  if (!await confirmDialog(t('projects.deleteConfirm', { name: p.name }))) return
   try {
+    const saved: Project = {
+      id: p.id,
+      name: p.name,
+      path: p.path,
+      type: p.type,
+      command: p.command,
+      autoDetected: p.autoDetected
+    }
     await invoke('delete_project', { id: p.id })
     await load()
+    toasts.push(`${t('projects.deleted')}: ${p.name}`, 'info', {
+      label: t('common.undo'),
+      run: async () => {
+        try {
+          await invoke('save_project', { project: saved })
+          await load()
+        } catch (e) {
+          toasts.error(errText(e))
+        }
+      }
+    })
   } catch (e) {
     toasts.error(errText(e))
   }
+}
+
+// 项目右键菜单
+function projectMenu(e: MouseEvent, p: ProjectWithState) {
+  const items: ContextMenuItem[] = []
+  if (p.command) {
+    items.push({
+      label: p.running ? t('projects.stop') : t('projects.start'),
+      action: () => (p.running ? stop(p) : start(p))
+    })
+  }
+  items.push({ label: t('projects.log'), action: () => viewLog(p) })
+  items.push({
+    label: t('svc.reveal'),
+    action: () => {
+      invoke('reveal_path', { path: p.path }).catch((err) => toasts.error(String(err)))
+    }
+  })
+  items.push({ label: t('common.delete'), danger: true, action: () => del(p) })
+  showContextMenu(e, items)
 }
 
 async function start(p: ProjectWithState) {
@@ -175,7 +220,7 @@ onBeforeUnmount(() => {
   <div class="muted" style="font-size: 11.5px; margin-bottom: 14px">{{ t('projects.scanHint') }}</div>
 
   <div class="card" v-if="projects.length" style="padding: 6px 12px">
-    <div v-for="p in projects" :key="p.id" class="path-row">
+    <div v-for="p in projects" :key="p.id" class="path-row" @contextmenu="projectMenu($event, p)">
       <span style="font-size: 15px">{{ typeIcon(p.type) }}</span>
       <span class="path" style="font-weight: 700">{{ p.name }}</span>
       <span class="tag info">{{ p.type }}</span>
@@ -205,7 +250,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
   <div class="card" v-else>
-    <div class="empty">{{ loading ? t('common.loading') : t('projects.empty') }}</div>
+    <div class="empty"><span class="empty-icon">📁</span>{{ loading ? t('common.loading') : t('projects.empty') }}</div>
   </div>
 
   <!-- 编辑 -->
@@ -222,6 +267,7 @@ onBeforeUnmount(() => {
       <label style="display: flex; align-items: center; gap: 10px">
         <span class="muted" style="width: 90px; flex: none">{{ t('projects.path') }}</span>
         <input class="input mono" v-model="editing.path" placeholder="/Users/you/Projects/myapp" style="flex: 1" />
+        <button class="btn sm" @click="browsePath">{{ t('sites.browse') }}</button>
       </label>
       <label style="display: flex; align-items: center; gap: 10px">
         <span class="muted" style="width: 90px; flex: none">{{ t('projects.type') }}</span>

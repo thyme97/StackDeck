@@ -1,0 +1,105 @@
+<script setup lang="ts">
+// 文件：哈希 / Base64（原生文件选择器）
+import { ref } from 'vue'
+import { invoke } from '../../api/client'
+import { pickFile } from '../../api/dialog'
+import { useToastStore } from '../../stores/services'
+import { useCopy } from '../../composables/useCopy'
+import { errText } from '../../utils'
+import { t } from '../../i18n'
+
+const toasts = useToastStore()
+const { copy } = useCopy()
+
+const filePath = ref('')
+const hashAlgo = ref('sha256')
+const hashResult = ref<{ path: string; algo: string; hash: string; size: number } | null>(null)
+const b64Result = ref<{ path: string; size: number; base64: string } | null>(null)
+const dataUri = ref(false)
+const busy = ref(false)
+
+async function chooseFile() {
+  const p = await pickFile()
+  if (!p) return
+  filePath.value = p
+  hashResult.value = null
+  b64Result.value = null
+}
+
+async function doHash() {
+  if (!filePath.value) return
+  busy.value = true
+  try {
+    hashResult.value = await invoke('file_hash', { path: filePath.value, algo: hashAlgo.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    busy.value = false
+  }
+}
+
+async function doBase64() {
+  if (!filePath.value) return
+  busy.value = true
+  try {
+    b64Result.value = await invoke('file_base64', { path: filePath.value, dataUri: dataUri.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    busy.value = false
+  }
+}
+
+function fmtSize(n: number): string {
+  return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'
+}
+</script>
+
+<template>
+  <div class="grid-2" style="align-items: start">
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('tools.catFile') }}</h3>
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+        <button class="btn sm primary" @click="chooseFile">{{ t('tools.selectFile') }}</button>
+        <span class="mono muted" style="font-size: 12px; word-break: break-all">{{ filePath || '—' }}</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>{{ t('tools.fileHash') }}</h3>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+        <select class="input" v-model="hashAlgo" style="flex: 1">
+          <option value="md5">MD5</option>
+          <option value="sha1">SHA-1</option>
+          <option value="sha256">SHA-256</option>
+          <option value="sha512">SHA-512</option>
+        </select>
+        <button class="btn sm primary" :disabled="busy || !filePath" @click="doHash">
+          <span v-if="busy" class="spin"></span>
+          {{ t('tools.generate') }}
+        </button>
+      </div>
+      <div v-if="hashResult">
+        <div class="muted" style="font-size: 11.5px; margin-bottom: 4px">{{ fmtSize(hashResult.size) }} · {{ hashResult.algo.toUpperCase() }}</div>
+        <div class="log-box mono" style="padding: 10px; word-break: break-all">{{ hashResult.hash }}</div>
+        <button class="btn sm" style="margin-top: 8px" @click="copy(hashResult.hash)">{{ t('common.copy') }}</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>{{ t('tools.fileB64') }}</h3>
+      <label class="muted" style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 10px">
+        <input type="checkbox" v-model="dataUri" /> {{ t('tools.dataUri') }}
+      </label>
+      <button class="btn sm primary" :disabled="busy || !filePath" @click="doBase64">
+        <span v-if="busy" class="spin"></span>
+        {{ t('tools.generate') }}
+      </button>
+      <div v-if="b64Result" style="margin-top: 10px">
+        <div class="muted" style="font-size: 11.5px; margin-bottom: 4px">{{ fmtSize(b64Result.size) }}</div>
+        <div class="log-box mono" style="max-height: 140px; word-break: break-all">{{ b64Result.base64 }}</div>
+        <button class="btn sm" style="margin-top: 8px" @click="copy(b64Result.base64)">{{ t('common.copy') }}</button>
+      </div>
+    </div>
+  </div>
+</template>

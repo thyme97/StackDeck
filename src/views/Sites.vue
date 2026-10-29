@@ -3,8 +3,10 @@ import { confirmDialog } from '../composables/confirm'
 import { errText } from '../utils'
 import { onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
+import { pickDirectory } from '../api/dialog'
 import { useSitesStore } from '../stores/sites'
 import { useServicesStore, useToastStore } from '../stores/services'
+import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { t } from '../i18n'
 import type { ProbeResult, Site } from '../types'
 import Modal from '../components/Modal.vue'
@@ -90,6 +92,11 @@ function emptySite(): Site {
   }
 }
 
+async function browseRoot() {
+  const dir = await pickDirectory()
+  if (dir && editing.value) editing.value.root = dir
+}
+
 function add() {
   editing.value = emptySite()
   syncHosts.value = true
@@ -110,12 +117,39 @@ async function save() {
 }
 
 async function del(s: Site) {
-  if (!await confirmDialog(t('sites.deleteConfirm', { domain: s.domain }))) return
   try {
+    const saved = { ...s }
     await sites.remove(s.id, syncHosts.value)
+    // 可撤销：6 秒内可从 toast 恢复
+    toasts.push(`${t('sites.deleted')}: ${s.domain}`, 'info', {
+      label: t('common.undo'),
+      run: async () => {
+        try {
+          await sites.save(saved, false)
+        } catch (e) {
+          toasts.error(errText(e))
+        }
+      }
+    })
   } catch (e) {
     toasts.error(errText(e))
   }
+}
+
+// 站点右键菜单
+function siteMenu(e: MouseEvent, s: Site) {
+  const items: ContextMenuItem[] = [
+    { label: t('sites.open'), action: () => openSite(s) },
+    { label: t('svc.probe'), action: () => probeSite(s) },
+    {
+      label: t('svc.reveal'),
+      action: () => {
+        invoke('reveal_path', { path: s.root }).catch((err) => toasts.error(String(err)))
+      }
+    },
+    { label: t('common.delete'), danger: true, action: () => del(s) }
+  ]
+  showContextMenu(e, items)
 }
 
 async function viewConf(s: Site) {
@@ -182,7 +216,13 @@ onMounted(() => {
 
   <div class="grid-2" style="margin-bottom: 14px; align-items: start">
     <div class="card" style="grid-column: 1 / -1" v-if="sites.sites.length">
-      <div v-for="s in sites.sites" :key="s.id" class="path-row" :style="s.enabled ? '' : 'opacity: 0.55'">
+      <div
+        v-for="s in sites.sites"
+        :key="s.id"
+        class="path-row"
+        :style="s.enabled ? '' : 'opacity: 0.55'"
+        @contextmenu="siteMenu($event, s)"
+      >
         <span>{{ s.ssl ? '🔒' : '🌐' }}</span>
         <span class="path mono" style="font-weight: 700">{{ s.domain }}</span>
         <span class="tag" :class="s.enabled ? 'ok' : ''">{{ s.enabled ? 'ON' : 'OFF' }}</span>
@@ -211,7 +251,7 @@ onMounted(() => {
       </div>
     </div>
     <div class="card" v-else style="grid-column: 1 / -1">
-      <div class="empty">{{ t('sites.empty') }}</div>
+      <div class="empty"><span class="empty-icon">🌐</span>{{ t('sites.empty') }}</div>
     </div>
 
     <!-- mkcert 证书 -->
@@ -264,6 +304,7 @@ onMounted(() => {
       <label style="display: flex; align-items: center; gap: 10px">
         <span class="muted" style="width: 110px; flex: none">{{ t('sites.root') }}</span>
         <input class="input mono" v-model="editing.root" placeholder="/Users/you/Projects/myapp/public" style="flex: 1" />
+        <button class="btn sm" @click="browseRoot">{{ t('sites.browse') }}</button>
       </label>
       <label style="display: flex; align-items: center; gap: 10px">
         <span class="muted" style="width: 110px; flex: none">{{ t('sites.server') }}</span>

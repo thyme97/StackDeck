@@ -4,12 +4,25 @@ import { errText } from '../utils'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
+import { useCopy } from '../composables/useCopy'
+import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { t } from '../i18n'
 import type { PortEntry } from '../types'
 
 const toasts = useToastStore()
+const { copy } = useCopy()
 
 // 常见端口标注（技术名词不做 i18n）
+// 端口右键菜单
+function portMenu(ev: MouseEvent, e: PortEntry) {
+  const items: ContextMenuItem[] = [
+    { label: t('ports.kill'), danger: true, action: () => kill(e) },
+    { label: `PID ${e.pid}`, action: () => copy(String(e.pid)) },
+    { label: e.command, action: () => copy(e.command) }
+  ]
+  showContextMenu(ev, items)
+}
+
 const KNOWN_PORTS: Record<number, string> = {
   80: 'HTTP',
   443: 'HTTPS',
@@ -148,7 +161,7 @@ onBeforeUnmount(() => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="e in filtered" :key="e.port + '-' + e.pid">
+        <tr v-for="e in filtered" :key="e.port + '-' + e.pid" @contextmenu="portMenu($event, e)">
           <td style="font-weight: 700">
             {{ e.port }}
             <span v-if="KNOWN_PORTS[e.port]" class="tag info" style="font-size: 10px; margin-left: 4px">
@@ -165,6 +178,6 @@ onBeforeUnmount(() => {
         </tr>
       </tbody>
     </table>
-    <div v-else class="empty">{{ t('ports.noPorts') }}</div>
+    <div v-else class="empty"><span class="empty-icon">🔌</span>{{ t('ports.noPorts') }}</div>
   </div>
 </template>

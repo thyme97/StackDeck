@@ -16,6 +16,7 @@ mod settings;
 mod sites;
 mod tray;
 mod sysinfo;
+mod tools;
 mod util;
 mod window_bounds;
 
@@ -109,6 +110,7 @@ fn show_main(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(settings::init(app.handle()));
             app.manage(services::AppState::default());
@@ -177,6 +179,18 @@ pub fn run() {
             data::import_data,
             netutil::ping_host,
             netutil::dns_lookup,
+            tools::hash_text,
+            tools::hmac_text,
+            tools::aes_gcm_encrypt,
+            tools::aes_gcm_decrypt,
+            tools::fake_data,
+            tools::password_gen,
+            tools::random_bytes,
+            tools::snowflake_gen,
+            tools::snowflake_parse,
+            tools::file_hash,
+            tools::file_base64,
+            tools::save_png_base64,
             tray::update_tray_menu,
             window_bounds::set_window_title,
         ])

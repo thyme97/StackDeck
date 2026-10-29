@@ -54,7 +54,7 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
   height: 15px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.18s;
+  transition: transform 0.22s var(--ease-spring, ease);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .size-sm .knob {

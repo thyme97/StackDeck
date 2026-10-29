@@ -601,6 +601,55 @@ export async function mockInvoke<T>(
         ok: true,
         output: `$ brew unlink php → ok\n$ brew link --overwrite --force ${args.formula} → ok (mock)`
       } as ActionResult as T
+    case 'hash_text':
+      return 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' as T
+    case 'hmac_text':
+      return 'f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8' as T
+    case 'aes_gcm_encrypt':
+      return 'bW9jay1jaXBoZXJ0ZXh0LWJhc2U2NA==' as T
+    case 'aes_gcm_decrypt':
+      return 'mock-plaintext' as T
+    case 'fake_data': {
+      const kind = args.kind as string
+      const count = (args.count as number) || 1
+      const samples: Record<string, string[]> = {
+        idcard: ['110105199003074219', '310115198512120035'],
+        phone: ['13812345678', '15900001111'],
+        name: ['王伟', '李秀英'],
+        email: ['abc12345@example.com', 'xyz99887@test.local'],
+        bankcard: ['6222020200001234567', '6217000010000000002'],
+        ipv4: ['203.0.113.42', '198.51.100.7'],
+        mac: ['02:1A:2B:3C:4D:5E', '02:9F:88:77:66:55']
+      }
+      const pool = samples[kind] ?? ['mock']
+      return Array.from({ length: count }, (_, i) => pool[i % pool.length]) as T
+    }
+    case 'password_gen':
+      return 'M0ck#Passw0rd!x9A' as T
+    case 'random_bytes':
+      return (args.encoding === 'base64' ? 'bW9jay1rZXktYnl0ZXM=' : '6d6f636b2d6b65792d6279746573') as T
+    case 'snowflake_gen':
+      return [1793112345678901234, 1793112345678901235] as T
+    case 'snowflake_parse':
+      return {
+        id: args.id,
+        timestampMs: 1793112345678,
+        datetime: '2026-10-29 10:00:00 UTC',
+        datacenterId: 1,
+        workerId: 1,
+        sequence: 2
+      } as unknown as T
+    case 'file_hash':
+      return {
+        path: args.path,
+        algo: args.algo,
+        hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        size: 1024
+      } as unknown as T
+    case 'file_base64':
+      return { path: args.path, size: 1024, base64: 'aGVsbG8gbW9jaw==' } as unknown as T
+    case 'save_png_base64':
+      return '/tmp/mock-qrcode.png' as T
     case 'ping_host':
       return {
         ok: true,

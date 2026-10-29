@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useSettingsStore } from './stores/settings'
 import { useServicesStore, useToastStore } from './stores/services'
 import { useSitesStore } from './stores/sites'
@@ -8,17 +8,21 @@ import { invoke, isTauri, listen } from './api/client'
 import { t } from './i18n'
 import CommandPalette from './components/CommandPalette.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
+import ContextMenuHost from './components/ContextMenuHost.vue'
 
 const settings = useSettingsStore()
 const services = useServicesStore()
 const sitesStore = useSitesStore()
 const toasts = useToastStore()
 const route = useRoute()
+const router = useRouter()
 
 let pollTimer: number | undefined
 let lastTitleCount = -1
 
 async function poll() {
+  // 省电：窗口隐藏（最小化/托盘）时跳过轮询
+  if (typeof document !== 'undefined' && document.hidden) return
   try {
     await services.load()
     // 回传运行状态，刷新托盘菜单 ●/○ 标记（失败静默）
@@ -74,12 +78,37 @@ const nav = [
   { to: '/settings', label: () => t('nav.settings'), icon: 'gear' }
 ]
 
-// ⌘K 命令面板
+// ⌘K 命令面板 + 快捷键矩阵
 const paletteOpen = ref(false)
+const pageRoutes = ['/', '/services', '/sites', '/projects', '/ports', '/hosts', '/crontab', '/tools', '/envs', '/settings']
 function onGlobalKey(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+  const mod = e.metaKey || e.ctrlKey
+  if (!mod) return
+  const key = e.key.toLowerCase()
+  if (key === 'k') {
     e.preventDefault()
     paletteOpen.value = !paletteOpen.value
+    return
+  }
+  // ⌘1~9 快速切页
+  if (/^[1-9]$/.test(key)) {
+    const idx = Number(key) - 1
+    if (pageRoutes[idx]) {
+      e.preventDefault()
+      router.push(pageRoutes[idx])
+    }
+    return
+  }
+  // ⌘R 刷新当前数据
+  if (key === 'r') {
+    e.preventDefault()
+    poll()
+    return
+  }
+  // ⌘⇧T 切换主题
+  if (key === 't' && e.shiftKey) {
+    e.preventDefault()
+    settings.save({ theme: settings.settings.theme === 'dark' ? 'light' : 'dark' }).catch(() => {})
   }
 }
 onMounted(() => window.addEventListener('keydown', onGlobalKey))
@@ -136,15 +165,26 @@ function openDataDir() {
     </aside>
 
     <main class="main">
-      <router-view :key="route.path" />
+      <div :key="route.path" class="page-anim">
+        <router-view />
+      </div>
     </main>
 
     <CommandPalette v-if="paletteOpen" @close="paletteOpen = false" />
     <ConfirmHost />
+    <ContextMenuHost />
 
     <div class="toasts">
       <div v-for="item in toasts.items" :key="item.id" class="toast" :class="item.kind">
-        {{ item.text }}
+        <span>{{ item.text }}</span>
+        <button
+          v-if="item.action"
+          class="btn sm"
+          style="margin-left: 10px"
+          @click="item.action!.run(); toasts.items = toasts.items.filter((x) => x.id !== item.id)"
+        >
+          {{ item.action.label }}
+        </button>
       </div>
     </div>
   </div>

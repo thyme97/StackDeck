@@ -5,10 +5,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { invoke, listen } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
+import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { t } from '../i18n'
 import type { InstallProgress, ProbeResult, ResourceUsage, ServiceInfo, VersionInfo } from '../types'
 import Modal from '../components/Modal.vue'
 import FileViewer from '../components/FileViewer.vue'
+import ServiceIcon from '../components/ServiceIcon.vue'
 
 const services = useServicesStore()
 const settings = useSettingsStore()
@@ -104,6 +106,42 @@ const installLogs = ref<string[]>([])
 const installDone = ref<null | boolean>(null)
 
 const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
+
+// 服务右键菜单
+function svcMenu(e: MouseEvent, s: ServiceInfo) {
+  const items: ContextMenuItem[] = []
+  if (s.kind === 'service' && s.installed) {
+    items.push({ label: t('svc.start'), action: () => act(s, 'start') })
+    items.push({ label: t('svc.stop'), action: () => act(s, 'stop') })
+    items.push({ label: t('svc.restart'), action: () => act(s, 'restart') })
+  }
+  if (s.configs.length) {
+    items.push({
+      label: t('svc.openEditor'),
+      action: () => {
+        invoke('open_text', { path: s.configs[0].path }).catch((err) => toasts.error(String(err)))
+      }
+    })
+    items.push({
+      label: t('svc.reveal'),
+      action: () => {
+        invoke('reveal_path', { path: s.configs[0].path }).catch((err) => toasts.error(String(err)))
+      }
+    })
+  }
+  if (s.logs.length) {
+    items.push({
+      label: t('svc.logs'),
+      action: () => {
+        selectedId.value = s.id
+        logPath.value = s.logs[0].path
+        tab.value = 'logs'
+        refreshLog()
+      }
+    })
+  }
+  if (items.length) showContextMenu(e, items)
+}
 
 function statusOf(s: ServiceInfo) {
   if (s.kind === 'runtime') return { cls: 'info', key: 'status.runtime' }
@@ -317,9 +355,11 @@ onMounted(() => {
           class="svc-item"
           :class="{ active: s.id === selectedId }"
           @click="selectedId = s.id"
+          @contextmenu="svcMenu($event, s)"
         >
-          <span class="dot" :class="statusOf(s).cls"></span>
+          <ServiceIcon :id="s.id" :size="24" />
           <span class="name">{{ s.id }}</span>
+          <span class="dot" :class="statusOf(s).cls"></span>
           <span class="meta">{{ s.version ?? '' }}</span>
         </button>
       </div>

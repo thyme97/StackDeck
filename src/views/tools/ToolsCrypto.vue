@@ -1,0 +1,192 @@
+<script setup lang="ts">
+// 摘要与加密：哈希 / HMAC / AES-256-GCM / 密码生成 / 随机密钥
+import { ref } from 'vue'
+import { invoke } from '../../api/client'
+import { useToastStore } from '../../stores/services'
+import { useCopy } from '../../composables/useCopy'
+import { errText } from '../../utils'
+import { t } from '../../i18n'
+
+const toasts = useToastStore()
+const { copy } = useCopy()
+
+// 哈希
+const hashIn = ref('')
+const hashAlgo = ref('sha256')
+const hashOut = ref('')
+async function doHash() {
+  try {
+    hashOut.value = await invoke<string>('hash_text', { text: hashIn.value, algo: hashAlgo.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+// HMAC
+const hmacIn = ref('')
+const hmacKey = ref('')
+const hmacAlgo = ref('sha256')
+const hmacOut = ref('')
+async function doHmac() {
+  try {
+    hmacOut.value = await invoke<string>('hmac_text', {
+      text: hmacIn.value,
+      key: hmacKey.value,
+      algo: hmacAlgo.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+// AES-256-GCM
+const aesIn = ref('')
+const aesKey = ref('')
+const aesOut = ref('')
+async function aesEncrypt() {
+  try {
+    aesOut.value = await invoke<string>('aes_gcm_encrypt', { text: aesIn.value, key: aesKey.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function aesDecrypt() {
+  try {
+    aesOut.value = await invoke<string>('aes_gcm_decrypt', { cipherB64: aesIn.value, key: aesKey.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+// 密码生成
+const pwLen = ref(20)
+const pwUpper = ref(true)
+const pwLower = ref(true)
+const pwDigits = ref(true)
+const pwSymbols = ref(true)
+const pwNoAmbiguous = ref(false)
+const pwOut = ref('')
+async function doPassword() {
+  try {
+    pwOut.value = await invoke<string>('password_gen', {
+      length: pwLen.value,
+      upper: pwUpper.value,
+      lower: pwLower.value,
+      digits: pwDigits.value,
+      symbols: pwSymbols.value,
+      excludeAmbiguous: pwNoAmbiguous.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+// 随机密钥
+const keyBytes = ref(32)
+const keyEnc = ref('hex')
+const keyOut = ref('')
+async function doRandomKey() {
+  try {
+    keyOut.value = await invoke<string>('random_bytes', {
+      bytes: keyBytes.value,
+      encoding: keyEnc.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+const algos = ['md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512']
+const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
+</script>
+
+<template>
+  <div class="grid-2" style="align-items: start">
+    <!-- 哈希 -->
+    <div class="card">
+      <h3>{{ t('tools.hash') }}</h3>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center">
+        <span class="muted" style="font-size: 12px">{{ t('tools.algo') }}</span>
+        <select class="input" v-model="hashAlgo" style="flex: 1">
+          <option v-for="a in algos" :key="a" :value="a">{{ a.toUpperCase() }}</option>
+        </select>
+      </div>
+      <textarea class="input mono" rows="3" v-model="hashIn" :placeholder="t('tools.input')" />
+      <div class="btn-group" style="margin: 10px 0">
+        <button class="btn sm primary" @click="doHash">{{ t('tools.generate') }}</button>
+        <button v-if="hashOut" class="btn sm" @click="copy(hashOut)">{{ t('common.copy') }}</button>
+      </div>
+      <pre v-if="hashOut" class="log-box" style="max-height: 100px">{{ hashOut }}</pre>
+    </div>
+
+    <!-- HMAC -->
+    <div class="card">
+      <h3>{{ t('tools.hmac') }}</h3>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center">
+        <span class="muted" style="font-size: 12px">{{ t('tools.algo') }}</span>
+        <select class="input" v-model="hmacAlgo" style="width: 110px">
+          <option v-for="a in hmacAlgos" :key="a" :value="a">{{ a.toUpperCase() }}</option>
+        </select>
+        <input class="input mono" v-model="hmacKey" :placeholder="t('tools.hmacKey')" style="flex: 1" />
+      </div>
+      <textarea class="input mono" rows="3" v-model="hmacIn" :placeholder="t('tools.input')" />
+      <div class="btn-group" style="margin: 10px 0">
+        <button class="btn sm primary" @click="doHmac">{{ t('tools.generate') }}</button>
+        <button v-if="hmacOut" class="btn sm" @click="copy(hmacOut)">{{ t('common.copy') }}</button>
+      </div>
+      <pre v-if="hmacOut" class="log-box" style="max-height: 100px">{{ hmacOut }}</pre>
+    </div>
+
+    <!-- AES -->
+    <div class="card">
+      <h3>{{ t('tools.aes') }}</h3>
+      <input class="input mono" v-model="aesKey" :placeholder="t('tools.aesKey')" style="width: 100%; margin-bottom: 8px" />
+      <textarea class="input mono" rows="3" v-model="aesIn" :placeholder="t('tools.input') + ' / ' + t('tools.cipherPlaceholder')" />
+      <div class="btn-group" style="margin: 10px 0">
+        <button class="btn sm primary" @click="aesEncrypt">{{ t('tools.encrypt') }}</button>
+        <button class="btn sm" @click="aesDecrypt">{{ t('tools.decrypt') }}</button>
+        <button v-if="aesOut" class="btn sm" @click="copy(aesOut)">{{ t('common.copy') }}</button>
+      </div>
+      <pre v-if="aesOut" class="log-box" style="max-height: 120px">{{ aesOut }}</pre>
+    </div>
+
+    <!-- 密码生成 -->
+    <div class="card">
+      <h3>{{ t('tools.password') }}</h3>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px">
+        <span class="muted" style="font-size: 12px">{{ t('tools.passwordLen') }}</span>
+        <input class="input mono" type="number" v-model.number="pwLen" style="width: 80px" />
+      </div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; margin-bottom: 10px">
+        <label class="muted" style="display: flex; gap: 4px; align-items: center"><input type="checkbox" v-model="pwUpper" />{{ t('tools.optUpper') }}</label>
+        <label class="muted" style="display: flex; gap: 4px; align-items: center"><input type="checkbox" v-model="pwLower" />{{ t('tools.optLower') }}</label>
+        <label class="muted" style="display: flex; gap: 4px; align-items: center"><input type="checkbox" v-model="pwDigits" />{{ t('tools.optDigits') }}</label>
+        <label class="muted" style="display: flex; gap: 4px; align-items: center"><input type="checkbox" v-model="pwSymbols" />{{ t('tools.optSymbols') }}</label>
+        <label class="muted" style="display: flex; gap: 4px; align-items: center"><input type="checkbox" v-model="pwNoAmbiguous" />{{ t('tools.optNoAmbiguous') }}</label>
+      </div>
+      <div class="btn-group">
+        <button class="btn sm primary" @click="doPassword">{{ t('tools.generate') }}</button>
+        <button v-if="pwOut" class="btn sm" @click="copy(pwOut)">{{ t('common.copy') }}</button>
+      </div>
+      <pre v-if="pwOut" class="log-box" style="max-height: 80px; margin-top: 10px">{{ pwOut }}</pre>
+    </div>
+
+    <!-- 随机密钥 -->
+    <div class="card">
+      <h3>{{ t('tools.randomKey') }}</h3>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+        <span class="muted" style="font-size: 12px">{{ t('tools.bytes') }}</span>
+        <input class="input mono" type="number" v-model.number="keyBytes" style="width: 90px" />
+        <select class="input" v-model="keyEnc" style="flex: 1">
+          <option value="hex">Hex</option>
+          <option value="base64">Base64</option>
+        </select>
+      </div>
+      <div class="btn-group">
+        <button class="btn sm primary" @click="doRandomKey">{{ t('tools.generate') }}</button>
+        <button v-if="keyOut" class="btn sm" @click="copy(keyOut)">{{ t('common.copy') }}</button>
+      </div>
+      <pre v-if="keyOut" class="log-box" style="max-height: 80px; margin-top: 10px">{{ keyOut }}</pre>
+    </div>
+  </div>
+</template>

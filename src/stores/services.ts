@@ -57,17 +57,25 @@ export const useServicesStore = defineStore('services', {
   }
 })
 
+export interface ToastAction {
+  label: string
+  run: () => void | Promise<void>
+}
+
 export const useToastStore = defineStore('toast', {
   state: () => ({
-    items: [] as { id: number; text: string; kind: string }[]
+    items: [] as { id: number; text: string; kind: string; action?: ToastAction }[]
   }),
   actions: {
-    push(text: string, kind = 'info') {
+    push(text: string, kind = 'info', action?: ToastAction) {
       const id = Date.now() + Math.random()
-      this.items.push({ id, text, kind })
-      setTimeout(() => {
-        this.items = this.items.filter((x) => x.id !== id)
-      }, 4200)
+      this.items.push({ id, text, kind, action })
+      setTimeout(
+        () => {
+          this.items = this.items.filter((x) => x.id !== id)
+        },
+        action ? 6000 : 4200
+      )
     },
     success(text: string) {
       this.push(text, 'success')
