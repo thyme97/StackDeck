@@ -12,6 +12,7 @@ const router = createRouter({
     { path: '/crontab', name: 'crontab', component: () => import('./views/Crontab.vue') },
     { path: '/tools', name: 'tools', component: () => import('./views/Tools.vue') },
     { path: '/envs', name: 'envs', component: () => import('./views/EnvView.vue') },
+    { path: '/checkup', name: 'checkup', component: () => import('./views/Checkup.vue') },
     { path: '/settings', name: 'settings', component: () => import('./views/Settings.vue') }
   ]
 })

@@ -3,6 +3,7 @@
 mod catalog;
 mod crontab;
 mod data;
+mod diagnostics;
 mod envs;
 mod files;
 mod hosts;
@@ -193,6 +194,7 @@ pub fn run() {
             tools::file_hash,
             tools::file_base64,
             tools::save_png_base64,
+            diagnostics::run_diagnostics,
             tray::update_tray_menu,
             window_bounds::set_window_title,
         ])

@@ -22,7 +22,7 @@ pub struct PathDir {
     pub exists: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EnvInfo {
     pub shell: String,

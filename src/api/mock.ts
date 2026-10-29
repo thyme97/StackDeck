@@ -653,6 +653,28 @@ export async function mockInvoke<T>(
       return { path: args.path, size: 1024, base64: 'aGVsbG8gbW9jaw==' } as unknown as T
     case 'save_png_base64':
       return '/tmp/mock-qrcode.png' as T
+    case 'run_diagnostics':
+      return {
+        score: 75,
+        issues: [
+          {
+            id: 'php-not-running',
+            severity: 'error',
+            title: 'PHP 服务未运行，PHP 站点会 502',
+            detail: '站点 myapp.test 使用 PHP 但 php/php-fpm 未启动。',
+            fixId: 'start-php',
+            fixArg: null
+          },
+          {
+            id: 'hosts-missing',
+            severity: 'warn',
+            title: '1 个站点域名未注册到 hosts',
+            detail: '以下域名无法本地解析：myapp.test。可一键同步。',
+            fixId: 'sync-hosts',
+            fixArg: null
+          }
+        ]
+      } as unknown as T
     case 'ping_host':
       return {
         ok: true,

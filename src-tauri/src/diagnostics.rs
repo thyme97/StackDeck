@@ -1,0 +1,462 @@
+//! 诊断体检引擎：纯函数检查器（输入快照数据 → 输出问题清单），可单测、GUI 与 MCP 共用。
+//! 检查器按「严重级别 + 可修复动作」输出，修复动作由前端映射到已有命令。
+
+use serde::Serialize;
+
+use crate::envs::{get_env_info, EnvInfo};
+use crate::services::CatalogGroup;
+use crate::sites::Site;
+use crate::settings::ServiceGroup;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticIssue {
+    pub id: String,
+    /// error | warn | info
+    pub severity: String,
+    pub title: String,
+    pub detail: String,
+    /// 可修复动作 id（前端映射到命令），无则不可一键修复
+    pub fix_id: Option<String>,
+    pub fix_arg: Option<String>,
+}
+
+fn issue(
+    id: &str,
+    severity: &str,
+    title: String,
+    detail: String,
+    fix_id: Option<&str>,
+    fix_arg: Option<String>,
+) -> DiagnosticIssue {
+    DiagnosticIssue {
+        id: id.to_string(),
+        severity: severity.to_string(),
+        title,
+        detail,
+        fix_id: fix_id.map(|s| s.to_string()),
+        fix_arg,
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticReport {
+    pub score: u32,
+    pub issues: Vec<DiagnosticIssue>,
+}
+
+/// 检查 1：服务 brew error 态
+fn check_service_errors(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
+    for g in catalog {
+        for s in &g.services {
+            if s.installed && s.brew_state == "error" {
+                out.push(issue(
+                    &format!("svc-error-{}", s.id),
+                    "error",
+                    format!("服务 {} 状态异常（brew error）", s.id),
+                    "Homebrew 服务处于 error 状态，尝试重启该服务；若仍失败请查看其日志。".into(),
+                    Some("restart-service"),
+                    Some(s.id.clone()),
+                ));
+            }
+        }
+    }
+}
+
+/// 检查 2：PHP 站点但 php 未运行
+fn check_php_sites(sites: &[Site], catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
+    let php_running = catalog
+        .iter()
+        .flat_map(|g| &g.services)
+        .find(|s| s.id == "php")
+        .map(|s| s.running)
+        .unwrap_or(false);
+    let php_installed = catalog
+        .iter()
+        .flat_map(|g| &g.services)
+        .find(|s| s.id == "php")
+        .map(|s| s.installed)
+        .unwrap_or(false);
+    if !php_installed {
+        return;
+    }
+    for s in sites {
+        if s.enabled && s.php && !php_running {
+            out.push(issue(
+                "php-not-running",
+                "error",
+                "PHP 服务未运行，PHP 站点会 502".to_string(),
+                format!("站点 {} 使用 PHP 但 php/php-fpm 未启动。", s.domain),
+                Some("start-php"),
+                None,
+            ));
+            return; // 一条即可
+        }
+    }
+}
+
+/// 检查 3：启用站点域名未注册 hosts
+fn check_hosts_registered(sites: &[Site], hosts_raw: &str, out: &mut Vec<DiagnosticIssue>) {
+    let registered: Vec<String> = crate::hosts::parse_hosts(hosts_raw)
+        .iter()
+        .filter(|e| e.enabled)
+        .flat_map(|e| {
+            let mut v = vec![e.hostname.clone()];
+            v.extend(e.aliases.iter().cloned());
+            v
+        })
+        .collect();
+    let missing: Vec<String> = sites
+        .iter()
+        .filter(|s| s.enabled && !registered.contains(&s.domain))
+        .map(|s| s.domain.clone())
+        .collect();
+    if !missing.is_empty() {
+        out.push(issue(
+            "hosts-missing",
+            "warn",
+            format!("{} 个站点域名未注册到 hosts", missing.len()),
+            format!("以下域名无法本地解析：{}。可一键同步。", missing.join(", ")),
+            Some("sync-hosts"),
+            None,
+        ));
+    }
+}
+
+/// 检查 4：启动组成员未安装
+fn check_group_members(
+    groups: &[ServiceGroup],
+    catalog: &[CatalogGroup],
+    out: &mut Vec<DiagnosticIssue>,
+) {
+    for g in groups {
+        for id in &g.services {
+            let info = catalog
+                .iter()
+                .flat_map(|cg| &cg.services)
+                .find(|s| &s.id == id);
+            let installed = info.map(|s| s.installed).unwrap_or(false);
+            if !installed {
+                out.push(issue(
+                    &format!("group-missing-{}-{}", g.id, id),
+                    "warn",
+                    format!("启动组「{}」包含未安装的服务 {}", g.name, id),
+                    "一键启动该组时会跳过或失败，请先安装或从组中移除。".into(),
+                    None,
+                    None,
+                ));
+            }
+        }
+    }
+}
+
+/// 检查 5：端口冲突（多个服务声明同一端口且都在监听）
+fn check_port_conflicts(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
+    use std::collections::HashMap;
+    let mut port_owner: HashMap<u16, String> = HashMap::new();
+    for g in catalog {
+        for s in &g.services {
+            if !s.running {
+                continue;
+            }
+            for p in &s.listening_ports {
+                match port_owner.get(p) {
+                    Some(first) => {
+                        if first != &s.id {
+                            out.push(issue(
+                                &format!("port-conflict-{p}"),
+                                "warn",
+                                format!("端口 {} 被多个服务同时声明监听", p),
+                                format!("{} 与 {} 均声明使用端口 {}，请确认实际归属。", first, s.id, p),
+                                None,
+                                None,
+                            ));
+                        }
+                    }
+                    None => {
+                        port_owner.insert(*p, s.id.clone());
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 检查 6：PATH 失效目录
+fn check_path(env: &EnvInfo, out: &mut Vec<DiagnosticIssue>) {
+    let missing: Vec<String> = env
+        .path_dirs
+        .iter()
+        .filter(|d| !d.exists)
+        .map(|d| d.dir.clone())
+        .collect();
+    if !missing.is_empty() {
+        out.push(issue(
+            "path-missing",
+            "info",
+            format!("PATH 中有 {} 个失效目录", missing.len()),
+            format!("以下目录已不存在：{}。建议从 shell 配置中移除。", missing.join(", ")),
+            None,
+            None,
+        ));
+    }
+}
+
+/// 检查 7：磁盘剩余空间（占位：由调用方传入可用字节，None 跳过）
+fn check_disk(free_bytes: Option<u64>, out: &mut Vec<DiagnosticIssue>) {
+    if let Some(free) = free_bytes {
+        let free_gb = free as f64 / 1024.0 / 1024.0 / 1024.0;
+        if free_gb < 10.0 {
+            out.push(issue(
+                "disk-low",
+                "error",
+                format!("磁盘剩余空间不足 10GB（{:.1} GB）", free_gb),
+                "磁盘空间过低会影响数据库与日志写入，请清理空间。".into(),
+                None,
+                None,
+            ));
+        }
+    }
+}
+
+/// 检查 8：启用站点 SSL=true 但证书缺失（不做文件检查，交由 mkcert 状态判断由前端补足，这里只提示组合）。
+/// 检查 9：重复 hosts 条目
+fn check_host_duplicates(hosts_raw: &str, out: &mut Vec<DiagnosticIssue>) {
+    use std::collections::HashSet;
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut dups: Vec<String> = vec![];
+    for e in crate::hosts::parse_hosts(hosts_raw) {
+        if !e.enabled {
+            continue;
+        }
+        let key = format!("{} {}", e.ip, e.hostname);
+        if seen.contains(&key) && !dups.contains(&key) {
+            dups.push(key.clone());
+        }
+        seen.insert(key);
+    }
+    if !dups.is_empty() {
+        out.push(issue(
+            "hosts-duplicate",
+            "warn",
+            format!("hosts 中有 {} 条重复条目", dups.len()),
+            format!("重复条目：{}。重复解析不影响结果但建议清理。", dups.join("；")),
+            None,
+            None,
+        ));
+    }
+}
+
+/// 检查 10：nginx/caddy 未安装但存在启用站点
+fn check_server_missing(sites: &[Site], catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
+    let installed_ids: Vec<&str> = catalog
+        .iter()
+        .flat_map(|g| &g.services)
+        .filter(|s| s.installed)
+        .map(|s| s.id.as_str())
+        .collect();
+    for s in sites {
+        if !s.enabled {
+            continue;
+        }
+        let server_installed = installed_ids.contains(&s.server.as_str());
+        if !server_installed {
+            out.push(issue(
+                &format!("server-missing-{}", s.id),
+                "error",
+                format!("站点 {} 的 Web 服务器（{}）未安装", s.domain, s.server),
+                "启用站点需要对应的 Web 服务器，请先安装或停用该站点。".into(),
+                None,
+                None,
+            ));
+        }
+    }
+}
+
+/// 运行全部检查器
+pub fn run_checks(
+    catalog: &[CatalogGroup],
+    sites: &[Site],
+    groups: &[ServiceGroup],
+    env: &EnvInfo,
+    hosts_raw: &str,
+    disk_free_bytes: Option<u64>,
+) -> DiagnosticReport {
+    let mut issues: Vec<DiagnosticIssue> = vec![];
+    check_service_errors(catalog, &mut issues);
+    check_php_sites(sites, catalog, &mut issues);
+    check_hosts_registered(sites, hosts_raw, &mut issues);
+    check_group_members(groups, catalog, &mut issues);
+    check_port_conflicts(catalog, &mut issues);
+    check_path(env, &mut issues);
+    check_disk(disk_free_bytes, &mut issues);
+    check_host_duplicates(hosts_raw, &mut issues);
+    check_server_missing(sites, catalog, &mut issues);
+    let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
+    let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
+    let score = (100u32).saturating_sub(errors * 15 + warns * 5);
+    DiagnosticReport { score, issues }
+}
+
+#[tauri::command(async)]
+pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
+    let catalog = crate::services::build_catalog(&crate::services::AppState::default());
+    let sites = crate::sites::load_sites(&crate::mcp_data_dir().join("sites.json"));
+    let groups = crate::settings::load_groups(&crate::mcp_data_dir());
+    let env = get_env_info();
+    let hosts_raw = std::fs::read_to_string("/etc/hosts").unwrap_or_default();
+    let disk_free = disk_free_bytes("/");
+    Ok(run_checks(
+        &catalog,
+        &sites,
+        &groups,
+        &env,
+        &hosts_raw,
+        disk_free,
+    ))
+}
+
+/// 根目录可用字节（statfs 不可用时的简化：df -k 解析）
+fn disk_free_bytes(path: &str) -> Option<u64> {
+    let out = std::process::Command::new("/bin/df")
+        .args(["-k", path])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().nth(1)?;
+    let cols: Vec<&str> = line.split_whitespace().collect();
+    cols.get(3)?.parse::<u64>().ok().map(|kb| kb * 1024)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn group(id: &str, services: serde_json::Value) -> CatalogGroup {
+        CatalogGroup {
+            key: id.into(),
+            services: serde_json::from_value(services).unwrap(),
+        }
+    }
+
+    fn svc_json(id: &str, installed: bool, running: bool, ports: Vec<u16>) -> serde_json::Value {
+        json!({
+            "id": id, "group": "x", "kind": "service",
+            "brewName": id, "installed": installed, "version": "1.0",
+            "brewState": if installed && running { "started" } else { "not_installed" },
+            "running": running, "ports": ports, "portProcesses": [],
+            "listeningPorts": if running { ports } else { vec![] },
+            "configs": [], "logs": [], "binaries": [], "webUrl": null, "error": null
+        })
+    }
+
+    #[test]
+    fn test_brew_error_detected() {
+        let catalog = [group("g", json!([svc_json("nginx", true, false, vec![])]))];
+        // 直接改 brewState 不可行（svc_json 固定），构造 error 用另一条路径：
+        let mut catalog = [group("g", json!([svc_json("nginx", true, false, vec![])]))];
+        catalog[0].services[0].brew_state = "error".into();
+        let mut out = vec![];
+        check_service_errors(&catalog, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].severity, "error");
+        assert_eq!(out[0].fix_id.as_deref(), Some("restart-service"));
+    }
+
+    #[test]
+    fn test_php_site_not_running() {
+        let catalog = [group(
+            "runtime",
+            json!([svc_json("php", true, false, vec![9000])]),
+        )];
+        let sites = vec![Site {
+            id: "s1".into(),
+            domain: "a.test".into(),
+            server: "nginx".into(),
+            root: "/tmp".into(),
+            port: 80,
+            php: true,
+            ssl: false,
+            enabled: true,
+            created_at: 1,
+            template: "none".into(),
+        }];
+        let mut out = vec![];
+        check_php_sites(&sites, &catalog, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].severity, "error");
+        assert_eq!(out[0].fix_id.as_deref(), Some("start-php"));
+    }
+
+    #[test]
+    fn test_hosts_missing_and_duplicates() {
+        let sites = vec![Site {
+            id: "s1".into(),
+            domain: "a.test".into(),
+            server: "nginx".into(),
+            root: "/tmp".into(),
+            port: 80,
+            php: false,
+            ssl: false,
+            enabled: true,
+            created_at: 1,
+            template: "none".into(),
+        }];
+        let hosts = "127.0.0.1 localhost\n127.0.0.1 dup.test\n127.0.0.1 dup.test\n";
+        let mut out = vec![];
+        check_hosts_registered(&sites, hosts, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].fix_id.as_deref(), Some("sync-hosts"));
+        let mut out2 = vec![];
+        check_host_duplicates(hosts, &mut out2);
+        assert_eq!(out2.len(), 1);
+        assert!(out2[0].detail.contains("dup.test"));
+    }
+
+    #[test]
+    fn test_group_missing_member() {
+        let catalog = [group(
+            "g",
+            json!([svc_json("mysql", false, false, vec![])]),
+        )];
+        let groups = vec![ServiceGroup {
+            id: "g1".into(),
+            name: "dev".into(),
+            services: vec!["mysql".into()],
+        }];
+        let mut out = vec![];
+        check_group_members(&groups, &catalog, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].severity, "warn");
+    }
+
+    #[test]
+    fn test_disk_low() {
+        let mut out = vec![];
+        check_disk(Some(5 * 1024 * 1024 * 1024), &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].severity, "error");
+        let mut out2 = vec![];
+        check_disk(Some(500 * 1024 * 1024 * 1024), &mut out2);
+        assert!(out2.is_empty());
+    }
+
+    #[test]
+    fn test_score_math() {
+        // 0 问题 → 100
+        let report = run_checks(
+            &[group(
+                "g",
+                json!([svc_json("redis", true, true, vec![6379])]),
+            )],
+            &[],
+            &[],
+            &EnvInfo::default(),
+            "",
+            None,
+        );
+        assert_eq!(report.score, 100);
+    }
+}

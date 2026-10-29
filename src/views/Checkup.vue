@@ -1,0 +1,158 @@
+<script setup lang="ts">
+// 诊断体检中心：一键健康检查 + 健康分 + 问题清单 + 修复
+import { computed, onMounted, ref } from 'vue'
+import { invoke } from '../api/client'
+import { useServicesStore, useToastStore } from '../stores/services'
+import { errText } from '../utils'
+import { t } from '../i18n'
+import type { DiagnosticIssue, DiagnosticReport } from '../types'
+
+const services = useServicesStore()
+const toasts = useToastStore()
+
+const report = ref<DiagnosticReport | null>(null)
+const loading = ref(false)
+const fixing = ref('')
+const lastRun = ref('')
+
+async function run() {
+  loading.value = true
+  try {
+    report.value = await invoke<DiagnosticReport>('run_diagnostics')
+    lastRun.value = new Date().toLocaleTimeString()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+const issues = computed(() => report.value?.issues ?? [])
+const errors = computed(() => issues.value.filter((i: DiagnosticIssue) => i.severity === 'error'))
+const warns = computed(() => issues.value.filter((i: DiagnosticIssue) => i.severity === 'warn'))
+
+const scoreColor = computed(() => {
+  const s = report.value?.score ?? 100
+  if (s >= 90) return 'var(--ok)'
+  if (s >= 60) return 'var(--warn)'
+  return 'var(--err)'
+})
+
+async function applyFix(issue: DiagnosticIssue) {
+  if (!issue.fixId) return
+  fixing.value = issue.id
+  try {
+    switch (issue.fixId) {
+      case 'restart-service':
+        await services.act(issue.fixArg ?? '', 'restart')
+        break
+      case 'start-php':
+        await services.act('php', 'start')
+        break
+      case 'sync-hosts':
+        await invoke('sync_sites_hosts_cmd')
+        break
+      default:
+        toasts.error(`未知修复动作: ${issue.fixId}`)
+    }
+    await run()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    fixing.value = ''
+  }
+}
+
+const severityIcon = (s: string) => (s === 'error' ? '✕' : s === 'warn' ? '⚠' : 'ℹ')
+const sevTagClass = (s: string) => (s === 'error' ? 'err' : s === 'warn' ? 'warn' : 'info')
+
+onMounted(run)
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>{{ t('nav.checkup') }}</h1>
+    <span class="spacer"></span>
+    <span v-if="lastRun" class="sub">{{ t('checkup.lastRun') }} {{ lastRun }}</span>
+    <button class="btn primary" :disabled="loading" @click="run">
+      <span v-if="loading" class="spin"></span>
+      {{ t('checkup.run') }}
+    </button>
+  </div>
+
+  <div class="grid-2" style="align-items: stretch">
+    <div class="card" style="display: flex; align-items: center; gap: 20px">
+      <div
+        style="
+          width: 96px;
+          height: 96px;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 26px;
+          font-weight: 800;
+          border: 6px solid;
+          flex: none;
+        "
+        :style="{ borderColor: scoreColor, color: scoreColor }"
+      >
+        {{ report?.score ?? '—' }}
+      </div>
+      <div>
+        <div style="font-size: 15px; font-weight: 700; margin-bottom: 4px">
+          {{ t('checkup.healthScore') }}
+        </div>
+        <div class="muted" style="font-size: 12.5px">
+          <template v-if="report">
+            {{ t('checkup.summary', { e: errors.length, w: warns.length }) }}
+          </template>
+          <template v-else>{{ t('common.loading') }}</template>
+        </div>
+        <div class="muted" style="font-size: 11.5px; margin-top: 6px">
+          {{ t('checkup.hint') }}
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="display: flex; flex-direction: column; justify-content: center">
+      <h3 style="margin-bottom: 8px">{{ t('checkup.legend') }}</h3>
+      <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px">
+        <div><span class="tag err">✕ {{ t('checkup.error') }}</span> <span class="muted">{{ t('checkup.errorDesc') }}</span></div>
+        <div><span class="tag warn">⚠ {{ t('checkup.warn') }}</span> <span class="muted">{{ t('checkup.warnDesc') }}</span></div>
+        <div class="muted" style="font-size: 11.5px; margin-top: 4px">{{ t('checkup.fixHint') }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" v-if="issues.length" style="margin-top: 14px">
+    <h3>{{ t('checkup.issues') }} ({{ issues.length }})</h3>
+    <div
+      v-for="i in issues"
+      :key="i.id"
+      class="path-row"
+      style="align-items: flex-start"
+    >
+      <span class="tag" :class="sevTagClass(i.severity)">
+        {{ severityIcon(i.severity) }} {{ t('checkup.' + i.severity) }}
+      </span>
+      <div style="flex: 1; min-width: 0">
+        <div style="font-weight: 600; font-size: 13px">{{ i.title }}</div>
+        <div class="muted" style="font-size: 12px; margin-top: 2px">{{ i.detail }}</div>
+      </div>
+      <button
+        v-if="i.fixId"
+        class="btn sm primary"
+        :disabled="fixing === i.id"
+        style="flex: none"
+        @click="applyFix(i)"
+      >
+        <span v-if="fixing === i.id" class="spin"></span>
+        {{ t('checkup.fix') }}
+      </button>
+    </div>
+  </div>
+  <div class="card" v-else-if="report" style="margin-top: 14px">
+    <div class="empty"><span class="empty-icon">✅</span>{{ t('checkup.allGood') }}</div>
+  </div>
+</template>

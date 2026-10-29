@@ -92,6 +92,20 @@ export interface SysInfo {
   load15: number | null
 }
 
+export interface DiagnosticIssue {
+  id: string
+  severity: 'error' | 'warn' | 'info'
+  title: string
+  detail: string
+  fixId: string | null
+  fixArg: string | null
+}
+
+export interface DiagnosticReport {
+  score: number
+  issues: DiagnosticIssue[]
+}
+
 export interface ServiceGroup {
   id: string
   name: string
