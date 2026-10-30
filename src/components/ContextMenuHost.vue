@@ -53,7 +53,7 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   box-shadow: var(--shadow);
   padding: 5px;
-  animation: ctx-in 0.1s ease;
+  animation: ctx-in var(--dur-fast) var(--ease-out);
 }
 @keyframes ctx-in {
   from {

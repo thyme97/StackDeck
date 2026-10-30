@@ -105,6 +105,40 @@ async function copyMcp() {
   }
 }
 
+// MCP prompt 模板库：标准工作流（独创，AI 生态）
+const mcpPromptList = computed(() => [
+  {
+    title: t('mcpPrompt.diag502.title'),
+    desc: t('mcpPrompt.diag502.desc'),
+    prompt: t('mcpPrompt.diag502.body')
+  },
+  {
+    title: t('mcpPrompt.siteSsl.title'),
+    desc: t('mcpPrompt.siteSsl.desc'),
+    prompt: t('mcpPrompt.siteSsl.body')
+  },
+  {
+    title: t('mcpPrompt.killPort.title'),
+    desc: t('mcpPrompt.killPort.desc'),
+    prompt: t('mcpPrompt.killPort.body')
+  },
+  {
+    title: t('mcpPrompt.healthCheck.title'),
+    desc: t('mcpPrompt.healthCheck.desc'),
+    prompt: t('mcpPrompt.healthCheck.body')
+  }
+])
+
+async function copyPrompt(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toasts.success(t('common.copied'))
+  } catch {
+    await invoke('copy_text', { text })
+    toasts.success(t('common.copied'))
+  }
+}
+
 async function save(patch: Parameters<typeof settings.save>[0]) {
   try {
     await settings.save(patch)
@@ -275,6 +309,20 @@ const tabs: { id: Tab; label: () => string }[] = [
       <div class="btn-group" style="margin-top: 10px">
         <button class="btn sm primary" @click="copyMcp">{{ t('settings.mcpCopy') }}</button>
       </div>
+
+      <!-- Prompt 模板库：标准工作流，复制给 AI 即可执行 -->
+      <div style="margin-top: 16px; font-size: 12.5px; font-weight: 600; color: var(--text-2)">
+        {{ t('settings.mcpPrompts') }}
+      </div>
+      <div class="mcp-prompts">
+        <div v-for="tpl in mcpPromptList" :key="tpl.title" class="mcp-prompt">
+          <div>
+            <div style="font-weight: 600; font-size: 12.5px">{{ tpl.title }}</div>
+            <div class="muted" style="font-size: 11.5px; margin-top: 2px">{{ tpl.desc }}</div>
+          </div>
+          <button class="btn sm" @click="copyPrompt(tpl.prompt)">{{ t('common.copy') }}</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -311,3 +359,29 @@ const tabs: { id: Tab; label: () => string }[] = [
     </div>
   </div>
 </template>
+
+<style scoped>
+.mcp-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.mcp-prompt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--panel-2);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.mcp-prompt:hover {
+  border-color: var(--border);
+}
+.mcp-prompt > div {
+  flex: 1;
+  min-width: 0;
+}
+</style>

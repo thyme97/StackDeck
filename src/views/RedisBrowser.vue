@@ -200,7 +200,7 @@ onMounted(scan)
   padding: 2px 4px;
   border-radius: 5px;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .rb-key:hover .rb-keybtn {
   opacity: 1;

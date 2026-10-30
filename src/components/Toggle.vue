@@ -31,7 +31,7 @@ const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
   background: var(--panel-2);
   position: relative;
   cursor: pointer;
-  transition: background 0.18s, border-color 0.18s;
+  transition: background var(--dur-med) var(--ease-out), border-color var(--dur-med) var(--ease-out);
   padding: 0;
 }
 .toggle.size-sm {

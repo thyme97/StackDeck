@@ -461,7 +461,7 @@ onMounted(() => {
   border-radius: 12px;
   background: var(--panel-2);
   border: 1px solid var(--border-soft);
-  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+  transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 .site-card:hover {
   border-color: var(--border);
