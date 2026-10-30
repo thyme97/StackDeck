@@ -8,6 +8,7 @@ mod data;
 mod db;
 mod diagnostics;
 mod redis_browser;
+mod rsa_tool;
 mod envs;
 mod files;
 mod hostprofile;
@@ -221,6 +222,11 @@ pub fn run() {
             aesmodes::aes_ecb_encrypt,
             aesmodes::aes_ecb_decrypt,
             aesmodes::random_key_hex,
+            rsa_tool::rsa_generate,
+            rsa_tool::rsa_encrypt,
+            rsa_tool::rsa_decrypt,
+            rsa_tool::rsa_sign,
+            rsa_tool::rsa_verify,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

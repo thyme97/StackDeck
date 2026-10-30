@@ -188,7 +188,7 @@ pub fn ecb_decrypt(cipher_b64: &str, key_hex: &str) -> Result<String, String> {
 pub fn random_hex(bytes: usize) -> String {
     use rand::Rng;
     let mut buf = vec![0u8; bytes];
-    rand::rng().fill(&mut buf[..]);
+    rand::thread_rng().fill(&mut buf[..]);
     encode_hex(&buf)
 }
 

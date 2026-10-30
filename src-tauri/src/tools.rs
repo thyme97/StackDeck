@@ -96,7 +96,7 @@ pub fn aes_gcm_encrypt(text: String, key: String) -> Result<String, String> {
     let key_bytes = derive_key(&key);
     let cipher = Aes256Gcm::new_from_slice(&key_bytes).map_err(|e| e.to_string())?;
     let mut nonce_bytes = [0u8; 12];
-    rand::rng().fill(&mut nonce_bytes);
+    rand::thread_rng().fill(&mut nonce_bytes);
     let nonce = Nonce::from_slice(&nonce_bytes);
     let ct = cipher
         .encrypt(nonce, text.as_bytes())
@@ -134,7 +134,7 @@ pub fn aes_gcm_decrypt(cipher_b64: String, key: String) -> Result<String, String
 use rand::Rng;
 
 fn random_range(rng: &mut impl Rng, lo: usize, hi: usize) -> usize {
-    rng.random_range(lo..hi)
+    rng.gen_range(lo..hi)
 }
 
 fn pick<'a>(rng: &mut impl Rng, items: &'a [&'a str]) -> &'a str {
@@ -268,7 +268,7 @@ pub fn fake_data(kind: String, count: usize) -> Result<Vec<String>, String> {
     if count == 0 || count > 1000 {
         return Err("数量需在 1~1000 之间".into());
     }
-    let mut rng = rand::rng();
+    let mut rng = rand::thread_rng();
     Ok((0..count)
         .map(|_| match kind.as_str() {
             "idcard" => fake_id_card(&mut rng),
@@ -318,7 +318,7 @@ pub fn password_gen(
     if pool.is_empty() {
         return Err("至少选择一种字符类型".into());
     }
-    let mut rng = rand::rng();
+    let mut rng = rand::thread_rng();
     Ok((0..length)
         .map(|_| pool[random_range(&mut rng, 0, pool.len())])
         .collect())
@@ -330,7 +330,7 @@ pub fn random_bytes(bytes: usize, encoding: String) -> Result<String, String> {
         return Err("字节数需在 1~1024 之间".into());
     }
     let mut buf = vec![0u8; bytes];
-    rand::rng().fill(&mut buf[..]);
+    rand::thread_rng().fill(&mut buf[..]);
     Ok(if encoding == "hex" {
         hex_bytes(&buf)
     } else {

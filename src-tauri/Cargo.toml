@@ -1,6 +1,6 @@
 [package]
 name = "stackdeck"
-version = "0.17.2"
+version = "0.18.0"
 description = "StackDeck — 本地开发环境管理台"
 edition = "2021"
 
@@ -24,7 +24,8 @@ sha2 = "0.10"
 hmac = "0.12"
 aes-gcm = "0.10"
 base64 = "0.22"
-rand = "0.9"
+rand = "0.8"
+rsa = { version = "0.9", features = ["sha2"] }
 
 [profile.release]
 strip = true

@@ -39,6 +39,7 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
       { key: 'hmac', label: () => t('tools.hmac') },
       { key: 'aes', label: () => t('tools.aes') },
       { key: 'aesModes', label: () => t('tools.aesModes') },
+      { key: 'rsa', label: () => t('tools.rsa') },
       { key: 'password', label: () => t('tools.password') },
       { key: 'randomKey', label: () => t('tools.randomKey') }
     ]

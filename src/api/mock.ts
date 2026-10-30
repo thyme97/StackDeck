@@ -813,6 +813,19 @@ export async function mockInvoke<T>(
       })
       return structuredClone(mockSites) as T
     }
+    case 'rsa_generate':
+      return [
+        '-----BEGIN PRIVATE KEY-----\nMOCK\n-----END PRIVATE KEY-----',
+        '-----BEGIN PUBLIC KEY-----\nMOCK\n-----END PUBLIC KEY-----'
+      ] as T
+    case 'rsa_encrypt':
+      return btoa('mockrsa-' + String(args.text).slice(0, 8)) as T
+    case 'rsa_decrypt':
+      return 'mock-rsa-plain' as T
+    case 'rsa_sign':
+      return btoa('mockrsa-sign-' + String(args.text).slice(0, 8)) as T
+    case 'rsa_verify':
+      return true as T
     case 'certs_list':
       return [
         { domain: 'shop.test', file: '/certs/shop.test.pem', endDate: 'Aug 24 12:00:00 2028 GMT', expired: false, expiringSoon: false },
