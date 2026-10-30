@@ -108,11 +108,15 @@ async function doBase64() {
 function fmtSize(n: number): string {
   return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'
 }
+
+// 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+const props = defineProps<{ sub?: string }>()
+const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
-    <div class="card" style="grid-column: 1 / -1">
+    <div v-if="pick('regex')" class="card" style="grid-column: 1 / -1">
       <h3>{{ t('tools.catFile') }}</h3>
       <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
         <button class="btn sm primary" @click="chooseFile">{{ t('tools.selectFile') }}</button>
@@ -120,7 +124,7 @@ function fmtSize(n: number): string {
       </div>
     </div>
 
-    <div class="card">
+    <div v-if="pick('fileHash')" class="card">
       <h3>{{ t('tools.fileHash') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
         <select class="input" v-model="hashAlgo" style="flex: 1">
@@ -141,7 +145,7 @@ function fmtSize(n: number): string {
       </div>
     </div>
 
-    <div class="card" style="grid-column: 1 / -1">
+    <div v-if="pick('batchCheck')" class="card" style="grid-column: 1 / -1">
       <h3>{{ t('tools.batchCheck') }}</h3>
       <textarea
         class="input mono"
@@ -169,7 +173,7 @@ function fmtSize(n: number): string {
       </div>
     </div>
 
-    <div class="card">
+    <div v-if="pick('fileB64')" class="card">
       <h3>{{ t('tools.fileB64') }}</h3>
       <label class="muted" style="display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 10px">
         <input type="checkbox" v-model="dataUri" /> {{ t('tools.dataUri') }}

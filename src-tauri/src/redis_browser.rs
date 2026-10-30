@@ -50,7 +50,10 @@ pub fn redis_scan(port: u16, db: u8, pattern: String) -> Result<Vec<RedisKeyInfo
     let bin = redis_cli()?;
     let pattern = if pattern.trim().is_empty() { "*" } else { pattern.trim() };
     let out = Command::new(bin)
-        .args(["--raw", "-p", &port.to_string(), "-n", &db.to_string(), "KEYS", pattern])
+        .args([
+            "--raw", "-p", &port.to_string(), "-n", &db.to_string(),
+            "--scan", "--pattern", pattern,
+        ])
         .output()
         .map_err(|e| format!("redis-cli 执行失败: {e}"))?;
     if !out.status.success() {
@@ -63,8 +66,15 @@ pub fn redis_scan(port: u16, db: u8, pattern: String) -> Result<Vec<RedisKeyInfo
         .collect();
     let mut result = vec![];
     for key in keys {
+        if key.trim().is_empty() {
+            continue;
+        }
         let key_type = run_redis_local(&["-p", &port.to_string(), "-n", &db.to_string(), "TYPE", &key])
             .unwrap_or_else(|| "unknown".into());
+        // 键在 KEYS/SCAN 与 TYPE 之间过期时 TYPE 返回 none——不展示
+        if key_type.trim() == "none" {
+            continue;
+        }
         let ttl: i64 = run_redis_local(&[
             "-p", &port.to_string(), "-n", &db.to_string(), "TTL", &key,
         ])

@@ -66,12 +66,16 @@ function unescString() {
     toasts.error(String(e))
   }
 }
+
+// 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+const props = defineProps<{ sub?: string }>()
+const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
     <!-- Base64 -->
-    <div class="card">
+    <div v-if="pick('base64')" class="card">
       <h3>{{ t('tools.base64') }}</h3>
       <textarea class="input" rows="3" v-model="b64In" :placeholder="t('tools.input')" />
       <div class="btn-group" style="margin: 10px 0">
@@ -83,7 +87,7 @@ function unescString() {
     </div>
 
     <!-- Hex -->
-    <div class="card">
+    <div v-if="pick('hex')" class="card">
       <h3>{{ t('tools.hex') }}</h3>
       <p class="muted" style="font-size: 11.5px; margin-bottom: 6px">{{ t('tools.hexHint') }}</p>
       <textarea class="input mono" rows="3" v-model="hexIn" :placeholder="t('tools.input')" />
@@ -96,7 +100,7 @@ function unescString() {
     </div>
 
     <!-- URL -->
-    <div class="card">
+    <div v-if="pick('url')" class="card">
       <h3>{{ t('tools.url') }}</h3>
       <textarea class="input" rows="3" v-model="urlIn" :placeholder="t('tools.input')" />
       <div class="btn-group" style="margin: 10px 0">
@@ -108,7 +112,7 @@ function unescString() {
     </div>
 
     <!-- JSON 转义 -->
-    <div class="card">
+    <div v-if="pick('jsonEscape')" class="card">
       <h3>{{ t('tools.jsonEscape') }}</h3>
       <textarea class="input mono" rows="3" v-model="escIn" :placeholder="t('tools.input')" />
       <div class="btn-group" style="margin: 10px 0">

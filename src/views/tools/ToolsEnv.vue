@@ -59,11 +59,15 @@ async function setRegistry(tool: 'npm' | 'composer', url: string) {
 }
 
 onMounted(load)
+
+// 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+const props = defineProps<{ sub?: string }>()
+const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
-    <div class="card">
+    <div v-if="pick('npmRegistry')" class="card">
       <h3>npm 镜像源</h3>
       <div v-if="npmMissing" class="muted" style="font-size: 12px">{{ t('tools.deskOnly') }}（未找到 npm）</div>
       <template v-else>
@@ -81,13 +85,14 @@ onMounted(load)
             @click="setRegistry('npm', p.url)"
           >
             {{ p.label }}
+            <span v-if="npmCurrent === p.url" class="tag ok" style="font-size: 10px">✓ {{ t('tools.inUse') }}</span>
             <span class="mono muted" style="font-size: 10px; margin-left: 6px">{{ p.url }}</span>
           </button>
         </div>
       </template>
     </div>
 
-    <div class="card">
+    <div v-if="pick('composerRegistry')" class="card">
       <h3>Composer 镜像源</h3>
       <div v-if="composerMissing" class="muted" style="font-size: 12px">未找到 Composer</div>
       <template v-else>
@@ -105,6 +110,7 @@ onMounted(load)
             @click="setRegistry('composer', p.url)"
           >
             {{ p.label }}
+            <span v-if="composerCurrent === p.url" class="tag ok" style="font-size: 10px">✓ {{ t('tools.inUse') }}</span>
             <span class="mono muted" style="font-size: 10px; margin-left: 6px">{{ p.url }}</span>
           </button>
         </div>

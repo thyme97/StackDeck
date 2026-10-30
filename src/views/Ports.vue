@@ -80,6 +80,7 @@ const filtered = computed(() => {
       !q ||
       e.command.toLowerCase().includes(q) ||
       String(e.port).includes(q) ||
+      String(e.pid).includes(q) ||
       e.user.toLowerCase().includes(q) ||
       e.addr.toLowerCase().includes(q)
   )

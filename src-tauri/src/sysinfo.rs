@@ -52,15 +52,14 @@ pub fn parse_memory(stat_text: &str, memsize: u64) -> (Option<u64>, Option<u64>)
     };
 
     let total = if memsize > 0 { Some(memsize) } else { None };
+    // 对齐活动监控「已使用内存」：Total − (Free + Speculative + File-backed/cached)
+    // 旧公式 (active+wired+compressed) 漏掉 anonymous/inactive 等应用内存，明显偏低
     let used = {
-        let active = get_pages("Pages active");
-        let wired = get_pages("Pages wired down");
-        let compressed = get_pages("Pages compressed");
-        let occupied = (active + wired + compressed) * page_size;
-        match total {
-            Some(t) => Some(occupied.min(t)),
-            None => Some(occupied),
-        }
+        let free = get_pages("Pages free");
+        let speculative = get_pages("Pages speculative");
+        let file_backed = get_pages("File-backed pages");
+        let cached = (free + speculative + file_backed) * page_size;
+        total.map(|t| t.saturating_sub(cached))
     };
     (used, total)
 }
@@ -137,12 +136,17 @@ mod tests {
 
     #[test]
     fn test_parse_memory() {
-        let stat = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 123456.\nPages active: 100000.\nPages inactive: 50000.\nPages speculative: 2000.\nPages wired down: 80000.\nPages compressed: 30000.\n";
+        let stat = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 123456.\nPages active: 100000.\nPages inactive: 50000.\nPages speculative: 2000.\nPages wired down: 80000.\nPages compressed: 30000.\nFile-backed pages: 9000.\n";
         let total: u64 = 16 * 1024 * 1024 * 1024;
         let (used, tot) = parse_memory(stat, total);
         assert_eq!(tot, Some(total));
-        let expect = (100000 + 80000 + 30000) * 16384;
-        assert_eq!(used, Some(expect.min(total)));
+        // Used = Total − (Free + Speculative + File-backed)
+        let cached = (123456 + 2000 + 9000) * 16384;
+        assert_eq!(used, Some(total - cached));
+        // 全空闲 → used = 0
+        let all_free = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 1000000.\n";
+        let (used2, _) = parse_memory(all_free, 1_000_000 * 16384);
+        assert_eq!(used2, Some(0));
     }
 
     #[test]

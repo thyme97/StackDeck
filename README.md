@@ -87,11 +87,11 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 
 ## 截图
 
-| 总览 | 服务 |
-| --- | --- |
+| 总览                                           | 服务                                         |
+| -------------------------------------------- | ------------------------------------------ |
 | ![dashboard](docs/screenshots/dashboard.png) | ![services](docs/screenshots/services.png) |
-| **站点** | **项目** |
-| ![sites](docs/screenshots/sites.png) | ![projects](docs/screenshots/projects.png) |
+| **站点**                                       | **项目**                                     |
+| ![sites](docs/screenshots/sites.png)         | ![projects](docs/screenshots/projects.png) |
 
 ## 技术栈
 

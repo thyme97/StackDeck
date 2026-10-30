@@ -730,11 +730,17 @@ fn in_family(def: &ServiceDef, formula: &str) -> bool {
 
 /// 列出该服务家族的全部已知版本（brew 候选 + 本机已装的 base@x 形态）
 #[tauri::command(async)]
-pub fn list_versions(id: String) -> Result<Vec<VersionInfo>, String> {
-    let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+pub fn list_versions(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<VersionInfo>, String> {
+    let probed = state.versions.lock().unwrap().get(&id).cloned();
+    list_versions_inner(&id, probed)
+}
+
+pub fn list_versions_inner(id: &str, probed: Option<String>) -> Result<Vec<VersionInfo>, String> {
+    let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
     let installed = brew_installed_map();
     let services = brew_services_map();
     let base = def.brew.first().unwrap_or(&def.id).to_string();
+    // probed：PATH/opt 下真实存在的二进制版本——node/java 等非 brew 安装也能标记已安装
     let mut names: Vec<String> = def.brew.iter().map(|s| s.to_string()).collect();
     for name in installed.keys() {
         if name.starts_with(&format!("{base}@")) && !names.contains(name) {
@@ -745,7 +751,10 @@ pub fn list_versions(id: String) -> Result<Vec<VersionInfo>, String> {
     Ok(names
         .into_iter()
         .map(|n| {
-            let inst = installed.get(&n).cloned();
+            let inst = installed
+                .get(&n)
+                .cloned()
+                .or_else(|| if n == base { probed.clone() } else { None });
             VersionInfo {
                 running: services.get(&n).map(|s| s == "started").unwrap_or(false),
                 installed: inst.is_some(),

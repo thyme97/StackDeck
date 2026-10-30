@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useSettingsStore } from './stores/settings'
 import { useServicesStore, useToastStore } from './stores/services'
 import { useSitesStore } from './stores/sites'
 import { invoke, isTauri, listen } from './api/client'
+import { errText } from './utils'
 import { startPortWatch, stopPortWatch } from './composables/portWatch'
 import { t } from './i18n'
 import CommandPalette from './components/CommandPalette.vue'
@@ -147,15 +149,23 @@ function openPalette() {
   paletteOpen.value = true
 }
 
+// 窗口拖动：属性式拖动区在 WKWebView 下可能只生效一次，改用 JS 主动拖拽
+function onTitlebarMouseDown(e: MouseEvent) {
+  if (e.button !== 0) return
+  const el = e.target as HTMLElement
+  if (el.closest('button, a, input, select')) return
+  if (isTauri) getCurrentWindow().startDragging().catch(() => {})
+}
+
 function openDataDir() {
-  invoke('open_data_dir').catch(() => {})
+  invoke('open_data_dir').catch((e) => toasts.error(errText(e)))
 }
 </script>
 
 <template>
   <div class="shell">
     <aside class="sidebar">
-      <div class="titlebar-space" data-tauri-drag-region></div>
+      <div class="titlebar-space" @mousedown="onTitlebarMouseDown"></div>
       <div class="logo">
         <img src="/favicon.svg" alt="StackDeck" />
         <span class="name">StackDeck</span>
@@ -174,7 +184,7 @@ function openDataDir() {
         <svg v-else-if="item.icon === 'site'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 9-8 9 8"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/></svg>
         <svg v-else-if="item.icon === 'folder'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
         <svg v-else-if="item.icon === 'port'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 4 5.7 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.7-4-9s1.5-6.4 4-9Z"/></svg>
-        <svg v-else-if="item.icon === 'globe'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+        <svg v-else-if="item.icon === 'globe'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
         <svg v-else-if="item.icon === 'clock'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
         <svg v-else-if="item.icon === 'checkup'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <svg v-else-if="item.icon === 'env'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="3"/></svg>

@@ -447,7 +447,7 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             if id.is_empty() {
                 return Err((-32602, "id 必填".into()));
             }
-            match crate::services::list_versions(id.to_string()) {
+            match crate::services::list_versions_inner(id, None) {
                 Ok(v) => Ok(text_content(json!({ "versions": v }))),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }

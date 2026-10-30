@@ -84,12 +84,16 @@ function rgbToHex() {
 onMounted(() => {
   tsToDate()
 })
+
+// 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+const props = defineProps<{ sub?: string }>()
+const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
     <!-- 时间戳 -->
-    <div class="card">
+    <div v-if="pick('timestamp')" class="card">
       <h3>{{ t('tools.timestamp') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
         <input class="input mono" v-model="tsIn" style="flex: 1; min-width: 180px" />
@@ -107,7 +111,7 @@ onMounted(() => {
     </div>
 
     <!-- 进制 -->
-    <div class="card">
+    <div v-if="pick('base')" class="card">
       <h3>{{ t('tools.base') }}</h3>
       <input class="input mono" v-model="baseValue" style="width: 100%; margin-bottom: 8px" />
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
@@ -124,7 +128,7 @@ onMounted(() => {
     </div>
 
     <!-- 颜色 -->
-    <div class="card">
+    <div v-if="pick('color')" class="card">
       <h3>{{ t('tools.color') }}</h3>
       <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px">
         <div

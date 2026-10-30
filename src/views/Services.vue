@@ -481,15 +481,17 @@ onMounted(() => {
 
   <div style="display: grid; grid-template-columns: 272px 1fr; gap: 22px; align-items: start">
     <div class="svc-list">
-      <input class="input" :placeholder="t('common.search')" v-model="searchQuery" style="margin-bottom: 8px" />
-      <button
-        class="btn sm"
-        style="width: 100%; margin-bottom: 6px"
-        :class="selectMode ? 'primary' : ''"
-        @click="toggleSelectMode"
-      >
-        {{ selectMode ? t('common.cancel') : t('svc.batchMode') }}
-      </button>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <input class="input" :placeholder="t('common.search')" v-model="searchQuery" style="flex: 1; min-width: 0" />
+        <button
+          class="btn sm"
+          style="flex: none"
+          :class="selectMode ? 'primary' : ''"
+          @click="toggleSelectMode"
+        >
+          {{ selectMode ? t('common.cancel') : t('svc.batchMode') }}
+        </button>
+      </div>
       <div
         v-if="selectMode && selectedIds.size"
         style="

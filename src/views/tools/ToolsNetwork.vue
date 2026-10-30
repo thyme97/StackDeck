@@ -41,11 +41,15 @@ async function runDns() {
     dnsBusy.value = false
   }
 }
+
+// 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+const props = defineProps<{ sub?: string }>()
+const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
-    <div class="card">
+    <div v-if="pick('ping')" class="card">
       <h3>{{ t('tools.ping') }}</h3>
       <div style="display: flex; gap: 8px">
         <input class="input mono" v-model="pingHost" :placeholder="t('tools.pingHost')" style="flex: 1" @keyup.enter="runPing" />
@@ -60,7 +64,7 @@ async function runDns() {
       </div>
     </div>
 
-    <div class="card">
+    <div v-if="pick('dns')" class="card">
       <h3>{{ t('tools.dns') }}</h3>
       <div style="display: flex; gap: 8px">
         <input class="input mono" v-model="dnsDomain" :placeholder="t('tools.domain')" style="flex: 1" @keyup.enter="runDns" />

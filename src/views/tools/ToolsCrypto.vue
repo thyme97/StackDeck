@@ -149,12 +149,16 @@ async function doRandomKey() {
 
 const algos = ['md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512']
 const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
+
+// 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+const props = defineProps<{ sub?: string }>()
+const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
     <!-- 哈希 -->
-    <div class="card">
+    <div v-if="pick('hash')" class="card">
       <h3>{{ t('tools.hash') }}</h3>
       <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center">
         <span class="muted" style="font-size: 12px">{{ t('tools.algo') }}</span>
@@ -171,7 +175,7 @@ const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
     </div>
 
     <!-- HMAC -->
-    <div class="card">
+    <div v-if="pick('hmac')" class="card">
       <h3>{{ t('tools.hmac') }}</h3>
       <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center">
         <span class="muted" style="font-size: 12px">{{ t('tools.algo') }}</span>
@@ -189,7 +193,7 @@ const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
     </div>
 
     <!-- AES -->
-    <div class="card">
+    <div v-if="pick('aes')" class="card">
       <h3>{{ t('tools.aes') }}</h3>
       <input class="input mono" v-model="aesKey" :placeholder="t('tools.aesKey')" style="width: 100%; margin-bottom: 8px" />
       <textarea class="input mono" rows="3" v-model="aesIn" :placeholder="t('tools.input') + ' / ' + t('tools.cipherPlaceholder')" />
@@ -202,7 +206,7 @@ const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
     </div>
 
     <!-- AES-CBC / ECB -->
-    <div class="card">
+    <div v-if="pick('aesModes')" class="card">
       <h3>{{ t('tools.aesModes') }}</h3>
       <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.aesModesHint') }}</div>
       <div style="display: flex; gap: 8px; margin-bottom: 8px">
@@ -225,7 +229,7 @@ const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
     </div>
 
     <!-- 密码生成 -->
-    <div class="card">
+    <div v-if="pick('password')" class="card">
       <h3>{{ t('tools.password') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px">
         <span class="muted" style="font-size: 12px">{{ t('tools.passwordLen') }}</span>
@@ -246,7 +250,7 @@ const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
     </div>
 
     <!-- 随机密钥 -->
-    <div class="card">
+    <div v-if="pick('randomKey')" class="card">
       <h3>{{ t('tools.randomKey') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
         <span class="muted" style="font-size: 12px">{{ t('tools.bytes') }}</span>

@@ -111,12 +111,16 @@ async function saveQr() {
   }
 }
 genQr()
+
+// 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+const props = defineProps<{ sub?: string }>()
+const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
     <!-- UUID -->
-    <div class="card">
+    <div v-if="pick('uuid')" class="card">
       <h3>{{ t('tools.uuid') }}</h3>
       <div class="btn-group" style="margin-bottom: 10px">
         <button class="btn sm primary" @click="genUuid(1)">{{ t('tools.uuidGen') }}</button>
@@ -129,7 +133,7 @@ genQr()
     </div>
 
     <!-- 雪花 ID -->
-    <div class="card">
+    <div v-if="pick('snowflake')" class="card">
       <h3>{{ t('tools.snowflake') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
         <span class="muted" style="font-size: 12px">worker</span>
@@ -149,7 +153,7 @@ genQr()
     </div>
 
     <!-- 假数据 -->
-    <div class="card">
+    <div v-if="pick('fake')" class="card">
       <h3>{{ t('tools.fake') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
         <select class="input" v-model="fakeKind" style="flex: 1">
@@ -168,7 +172,7 @@ genQr()
     </div>
 
     <!-- 二维码 -->
-    <div class="card">
+    <div v-if="pick('qrcode')" class="card">
       <h3>{{ t('tools.qrcode') }}</h3>
       <textarea class="input mono" rows="2" v-model="qrContent" :placeholder="t('tools.qrContent')" />
       <div class="btn-group" style="margin: 10px 0">
