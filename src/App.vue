@@ -12,6 +12,7 @@ import { t } from './i18n'
 import CommandPalette from './components/CommandPalette.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
 import ContextMenuHost from './components/ContextMenuHost.vue'
+import TaskBar from './components/TaskBar.vue'
 
 const settings = useSettingsStore()
 const services = useServicesStore()
@@ -213,6 +214,7 @@ function openDataDir() {
     <CommandPalette v-if="paletteOpen" @close="paletteOpen = false" />
     <ConfirmHost />
     <ContextMenuHost />
+    <TaskBar />
 
     <!-- 快捷键帮助 -->
     <div

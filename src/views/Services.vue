@@ -7,6 +7,7 @@ import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { confirmDialog } from '../composables/confirm'
+import { withTask } from '../composables/tasks'
 import { t } from '../i18n'
 import type { InstallProgress, PortEditInfo, ProbeResult, ResourceUsage, ServiceInfo, VersionInfo } from '../types'
 import Modal from '../components/Modal.vue'
@@ -97,15 +98,18 @@ function pickInvert() {
 const batchBusy = ref(false)
 async function batchAction(action: 'start' | 'stop') {
   batchBusy.value = true
+  const n = selectedIds.value.size
   try {
-    for (const id of selectedIds.value) {
-      try {
-        await services.act(id, action)
-      } catch {
-        /* 单个失败不阻塞 */
+    await withTask(t('task.batch', { n, action: action === 'start' ? t('svc.start') : t('svc.stop') }), async () => {
+      for (const id of selectedIds.value) {
+        try {
+          await services.act(id, action)
+        } catch {
+          /* 单个失败不阻塞 */
+        }
       }
-    }
-    toasts.success(`✓ ${selectedIds.value.size}`)
+    })
+    toasts.success(`✓ ${n}`)
     selectedIds.value = new Set()
     selectMode.value = false
   } finally {

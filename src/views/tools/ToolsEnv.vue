@@ -45,6 +45,24 @@ async function load() {
   }
 }
 
+// 一键组切换：国内全家桶（npm 淘宝 + Composer 阿里）/ 官方组
+const GROUP_CN = { npm: 'https://registry.npmmirror.com', composer: 'https://mirrors.aliyun.com/composer/' }
+const GROUP_OFFICIAL = { npm: 'https://registry.npmjs.org/', composer: 'https://packagist.org' }
+async function switchGroup(kind: 'cn' | 'official') {
+  const group = kind === 'cn' ? GROUP_CN : GROUP_OFFICIAL
+  busy.value = true
+  try {
+    await invoke('registry_set_cmd', { tool: 'npm', url: group.npm })
+    await invoke('registry_set_cmd', { tool: 'composer', url: group.composer })
+    toasts.success(`✓ ${t(kind === 'cn' ? 'tools.groupCn' : 'tools.groupOfficial')}`)
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    busy.value = false
+  }
+}
+
 async function setRegistry(tool: 'npm' | 'composer', url: string) {
   const current = tool === 'npm' ? npmCurrent.value : composerCurrent.value
   if (current === url) {
@@ -74,6 +92,10 @@ const pick = (k: string) => !props.sub || props.sub === k
   <div class="grid-2" style="align-items: start">
     <div v-if="pick('npmRegistry')" class="card">
       <h3>npm 镜像源</h3>
+      <div style="display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap">
+        <button class="btn sm primary" :disabled="busy" @click="switchGroup('cn')">{{ t('tools.groupCn') }}</button>
+        <button class="btn sm" :disabled="busy" @click="switchGroup('official')">{{ t('tools.groupOfficial') }}</button>
+      </div>
       <div v-if="npmMissing" class="muted" style="font-size: 12px">{{ t('tools.deskOnly') }}（未找到 npm）</div>
       <template v-else>
         <div class="mono muted" style="font-size: 11.5px; margin-bottom: 8px; word-break: break-all">

@@ -29,7 +29,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
       { key: 'base64', label: () => t('tools.base64'), desc: () => D('base64') },
       { key: 'hex', label: () => t('tools.hex'), desc: () => D('hex') },
       { key: 'url', label: () => t('tools.url'), desc: () => D('url') },
-      { key: 'jsonEscape', label: () => t('tools.jsonEscape'), desc: () => D('jsonEscape') }
+      { key: 'jsonEscape', label: () => t('tools.jsonEscape'), desc: () => D('jsonEscape') },
+      { key: 'json', label: () => t('tools.jsonFmt'), desc: () => D('json') }
     ]
   },
   {

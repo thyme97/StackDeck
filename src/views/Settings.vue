@@ -6,6 +6,7 @@ import { useSettingsStore } from '../stores/settings'
 import { invoke } from '../api/client'
 import { errText } from '../utils'
 import { t } from '../i18n'
+import { withTask } from '../composables/tasks'
 import Toggle from '../components/Toggle.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
 
@@ -63,7 +64,7 @@ const importing = ref(false)
 async function doExport() {
   exporting.value = true
   try {
-    exportJson.value = await invoke<string>('export_data')
+    exportJson.value = await withTask(t('data.export'), () => invoke<string>('export_data'))
     try {
       await navigator.clipboard.writeText(exportJson.value)
       toasts.success(t('data.exported'))
@@ -84,7 +85,7 @@ async function doImport() {
   if (!(await confirmDialog(t('data.importConfirm')))) return
   importing.value = true
   try {
-    const r = await invoke<string>('import_data', { payload })
+    const r = await withTask(t('data.import'), () => invoke<string>('import_data', { payload }))
     toasts.success(`${t('data.imported')}: ${r}`)
     importText.value = ''
     await settings.init() // 重新加载设置到内存

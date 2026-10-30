@@ -76,6 +76,45 @@ function unescString() {
   }
 }
 
+// JSON 格式化 / 压缩 / 校验
+const jsonIn = ref('')
+const jsonOut = ref('')
+const jsonOk = ref<boolean | null>(null)
+function jsonFormat() {
+  try {
+    const v = JSON.parse(jsonIn.value)
+    jsonOut.value = JSON.stringify(v, null, 2)
+    jsonOk.value = true
+  } catch (e) {
+    jsonOk.value = false
+    jsonOut.value = ''
+    toasts.error(String(e).slice(0, 120))
+  }
+}
+function jsonMinify() {
+  try {
+    const v = JSON.parse(jsonIn.value)
+    jsonOut.value = JSON.stringify(v)
+    jsonOk.value = true
+  } catch (e) {
+    jsonOk.value = false
+    jsonOut.value = ''
+    toasts.error(String(e).slice(0, 120))
+  }
+}
+function jsonValidate() {
+  try {
+    const v = JSON.parse(jsonIn.value)
+    jsonOk.value = true
+    toasts.success(`✓ ${Array.isArray(v) ? 'array[' + v.length + ']' : typeof v}`)
+    jsonOut.value = ''
+  } catch (e) {
+    jsonOk.value = false
+    jsonOut.value = ''
+    toasts.error(String(e).slice(0, 160))
+  }
+}
+
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
@@ -130,6 +169,22 @@ const pick = (k: string) => !props.sub || props.sub === k
         <button v-if="escOut" class="btn sm" @click="copy(escOut)">{{ t('common.copy') }}</button>
       </div>
       <pre v-if="escOut" class="log-box" style="max-height: 120px">{{ escOut }}</pre>
+    </div>
+
+    <!-- JSON 格式化 -->
+    <div v-if="pick('json')" class="card">
+      <h3>{{ t('tools.jsonFmt') }}</h3>
+      <textarea class="input mono" rows="5" v-model="jsonIn" :placeholder="'{ &quot;hello&quot;: &quot;world&quot; }'" />
+      <div class="btn-group" style="margin: 10px 0; flex-wrap: wrap">
+        <button class="btn sm primary" @click="jsonFormat">{{ t('tools.jsonPretty') }}</button>
+        <button class="btn sm" @click="jsonMinify">{{ t('tools.jsonMinify') }}</button>
+        <button class="btn sm" @click="jsonValidate">{{ t('tools.jsonValidate') }}</button>
+        <button v-if="jsonOut" class="btn sm" @click="copy(jsonOut)">{{ t('common.copy') }}</button>
+      </div>
+      <div v-if="jsonOk !== null" style="margin-bottom: 8px">
+        <span class="tag" :class="jsonOk ? 'ok' : 'err'">{{ jsonOk ? '✓' : '✕' }} JSON</span>
+      </div>
+      <pre v-if="jsonOut" class="log-box" style="max-height: 260px">{{ jsonOut }}</pre>
     </div>
   </div>
 </template>

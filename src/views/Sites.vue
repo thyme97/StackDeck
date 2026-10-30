@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { confirmDialog } from '../composables/confirm'
+import { withTask } from '../composables/tasks'
 import { errText } from '../utils'
 import { computed, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
@@ -65,9 +66,11 @@ async function loadHostDomains() {
 async function syncHostsNow() {
   syncingHosts.value = true
   try {
-    await invoke('sync_sites_hosts_cmd')
-    toasts.success(t('sites.synced'))
-    await loadHostDomains()
+    await withTask(t('sites.syncHostsNow'), async () => {
+      await invoke('sync_sites_hosts_cmd')
+      toasts.success(t('sites.synced'))
+      await loadHostDomains()
+    })
   } catch (e) {
     toasts.error(errText(e))
   } finally {
