@@ -5,6 +5,7 @@ import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
 import { errText } from '../../utils'
+import { pickFile } from '../../api/dialog'
 import { t } from '../../i18n'
 import QRCode from 'qrcode'
 
@@ -81,6 +82,40 @@ const fakeKinds = [
 const qrContent = ref('https://example.com')
 const qrDataUrl = ref('')
 const qrBusy = ref(false)
+// 二维码识别：选择/拖入图片 → 文本
+const qrImagePath = ref('')
+const qrDecoded = ref<string[]>([])
+const qrDecoding = ref(false)
+async function decodeQrImage() {
+  if (!qrImagePath.value) return
+  qrDecoding.value = true
+  try {
+    qrDecoded.value = await invoke<string[]>('qr_decode_file', { path: qrImagePath.value })
+  } catch (e) {
+    toasts.error(errText(e))
+    qrDecoded.value = []
+  } finally {
+    qrDecoding.value = false
+  }
+}
+async function pickQrImage() {
+  const p2 = await pickFile()
+  if (p2) {
+    qrImagePath.value = p2
+    await decodeQrImage()
+  }
+}
+function onQrImageDrop(e: DragEvent) {
+  const f = e.dataTransfer?.files?.[0]
+  if (!f) return
+  e.preventDefault()
+  const path = (f as unknown as { path?: string }).path
+  if (path) {
+    qrImagePath.value = path
+    void decodeQrImage()
+  }
+}
+
 async function genQr() {
   if (!qrContent.value.trim()) return
   qrBusy.value = true
@@ -184,6 +219,22 @@ const pick = (k: string) => !props.sub || props.sub === k
       </div>
       <div v-if="qrDataUrl" style="display: flex; justify-content: center; padding: 8px 0">
         <img :src="qrDataUrl" alt="QR" style="width: 180px; height: 180px; border-radius: 10px; background: #fff" />
+      </div>
+
+      <!-- 识别：选择/拖入图片 -->
+      <div class="dropzone" style="margin-top: 12px; padding: 12px; border-radius: 10px" @dragover.prevent @drop="onQrImageDrop">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+          <button class="btn sm" :disabled="qrDecoding" @click="pickQrImage">
+            {{ t('tools.qrPickImage') }}
+          </button>
+          <span class="mono muted" style="font-size: 11.5px; word-break: break-all">{{ qrImagePath || t('tools.qrDropHint') }}</span>
+        </div>
+        <div v-if="qrDecoded.length" style="margin-top: 8px">
+          <div v-for="(txt, i) in qrDecoded" :key="i" class="log-box mono" style="padding: 8px 10px; margin-bottom: 6px; word-break: break-all; display: flex; align-items: center; gap: 8px">
+            <span style="flex: 1">{{ txt }}</span>
+            <button class="btn sm" @click="copy(txt)">{{ t('common.copy') }}</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

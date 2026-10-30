@@ -7,6 +7,7 @@ mod crontab;
 mod data;
 mod db;
 mod diagnostics;
+mod qr_tool;
 mod redis_browser;
 mod rsa_tool;
 mod envs;
@@ -250,6 +251,7 @@ pub fn run() {
             rsa_tool::rsa_decrypt,
             rsa_tool::rsa_sign,
             rsa_tool::rsa_verify,
+            qr_tool::qr_decode_file,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

@@ -100,15 +100,24 @@ async function batchAction(action: 'start' | 'stop') {
   batchBusy.value = true
   const n = selectedIds.value.size
   try {
-    await withTask(t('task.batch', { n, action: action === 'start' ? t('svc.start') : t('svc.stop') }), async () => {
-      for (const id of selectedIds.value) {
-        try {
-          await services.act(id, action)
-        } catch {
-          /* 单个失败不阻塞 */
+    let cancelled = false
+    await withTask(
+      t('task.batch', { n, action: action === 'start' ? t('svc.start') : t('svc.stop') }),
+      async (isCancelled) => {
+        for (const id of selectedIds.value) {
+          if (isCancelled()) {
+            cancelled = true
+            break
+          }
+          try {
+            await services.act(id, action)
+          } catch {
+            /* 单个失败不阻塞 */
+          }
         }
       }
-    })
+    )
+    if (cancelled) toasts.push(t('task.cancelled'), 'warn')
     toasts.success(`✓ ${n}`)
     selectedIds.value = new Set()
     selectMode.value = false

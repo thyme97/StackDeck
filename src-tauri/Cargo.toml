@@ -1,6 +1,6 @@
 [package]
 name = "stackdeck"
-version = "0.21.0"
+version = "0.22.0"
 description = "StackDeck — 本地开发环境管理台"
 edition = "2021"
 
@@ -26,6 +26,8 @@ aes-gcm = "0.10"
 base64 = "0.22"
 rand = "0.8"
 rsa = { version = "0.9", features = ["sha2"] }
+rqrr = "0.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [profile.release]
 strip = true
