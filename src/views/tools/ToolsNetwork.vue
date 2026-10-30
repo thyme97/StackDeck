@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 网络：Ping / DNS
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { invoke } from '../../api/client'
+import { errText } from '../../utils'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
 import type { DnsResult, PingResult } from '../../types'
@@ -39,6 +40,42 @@ async function runDns() {
     toasts.error(String(e))
   } finally {
     dnsBusy.value = false
+  }
+}
+
+// 系统代理
+onMounted(loadProxy)
+interface ProxyEndpoint { enabled: boolean; host: string; port: number }
+interface ProxyStatus { http: ProxyEndpoint; https: ProxyEndpoint; socks: ProxyEndpoint; bypass: string[] }
+const proxySt = ref<ProxyStatus | null>(null)
+const proxyServices = ref<string[]>([])
+const proxyService = ref('')
+const proxyHost = ref('127.0.0.1')
+const proxyPort = ref(7890)
+const proxyBusy = ref(false)
+async function loadProxy() {
+  try {
+    proxySt.value = await invoke<ProxyStatus>('proxy_status')
+    if (!proxyServices.value.length) {
+      proxyServices.value = await invoke<string[]>('proxy_services')
+      if (proxyServices.value.length && !proxyService.value) proxyService.value = proxyServices.value[0]
+    }
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function proxyToggle(enable: boolean) {
+  if (enable && (!proxyHost.value.trim() || !proxyPort.value)) return toasts.error(t('tools.proxyEmptyHint'))
+  proxyBusy.value = true
+  try {
+    proxySt.value = enable
+      ? await invoke<ProxyStatus>('proxy_enable', { service: proxyService.value, host: proxyHost.value, port: proxyPort.value })
+      : await invoke<ProxyStatus>('proxy_disable', { service: proxyService.value })
+    toasts.success(enable ? t('tools.proxyOnDone') : t('tools.proxyOffDone'))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    proxyBusy.value = false
   }
 }
 
@@ -80,6 +117,26 @@ const pick = (k: string) => !props.sub || props.sub === k
           {{ t('common.copy') }}
         </button>
       </div>
+    </div>
+    <!-- 系统代理 -->
+    <div v-if="pick('proxy')" class="card">
+      <h3>{{ t('tools.proxy') }}</h3>
+      <div v-if="proxySt" class="mono muted" style="font-size: 11.5px; margin-bottom: 10px">
+        {{ t('tools.proxyStatus') }}: HTTP {{ proxySt.http.enabled ? `✓ ${proxySt.http.host}:${proxySt.http.port}` : '—' }} · HTTPS {{ proxySt.https.enabled ? '✓' : '—' }} · SOCKS {{ proxySt.socks.enabled ? '✓' : '—' }}
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px">
+        <span class="muted" style="font-size: 12px">{{ t('tools.proxyService') }}</span>
+        <select class="input" v-model="proxyService" style="width: 180px">
+          <option v-for="sv in proxyServices" :key="sv" :value="sv">{{ sv }}</option>
+        </select>
+        <input class="input mono" v-model="proxyHost" :placeholder="t('tools.proxyHost')" style="width: 150px" />
+        <input class="input mono" type="number" v-model.number="proxyPort" :placeholder="t('tools.proxyPort')" style="width: 100px" />
+      </div>
+      <div class="btn-group">
+        <button class="btn sm primary" :disabled="proxyBusy" @click="proxyToggle(true)">{{ t('tools.proxyOn') }}</button>
+        <button class="btn sm danger" :disabled="proxyBusy" @click="proxyToggle(false)">{{ t('tools.proxyOff') }}</button>
+      </div>
+      <p class="muted" style="font-size: 11.5px; margin-top: 8px">{{ t('tools.proxyHint') }}</p>
     </div>
   </div>
 </template>

@@ -74,7 +74,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     comp: markRaw(ToolsNetwork),
     subs: [
       { key: 'ping', label: () => t('tools.ping'), desc: () => D('ping') },
-      { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') }
+      { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') },
+      { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') }
     ]
   },
   {

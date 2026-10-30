@@ -15,6 +15,7 @@ mod files;
 mod hostprofile;
 mod hosts;
 pub mod mcp;
+mod netproxy;
 mod netutil;
 mod php_ext;
 mod ports;
@@ -252,6 +253,10 @@ pub fn run() {
             rsa_tool::rsa_sign,
             rsa_tool::rsa_verify,
             qr_tool::qr_decode_file,
+            netproxy::proxy_status,
+            netproxy::proxy_services,
+            netproxy::proxy_enable,
+            netproxy::proxy_disable,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

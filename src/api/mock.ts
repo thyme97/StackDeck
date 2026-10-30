@@ -826,6 +826,14 @@ export async function mockInvoke<T>(
       return btoa('mockrsa-sign-' + String(args.text).slice(0, 8)) as T
     case 'rsa_verify':
       return true as T
+    case 'proxy_status':
+      return { http: { enabled: false, host: '', port: 0 }, https: { enabled: false, host: '', port: 0 }, socks: { enabled: false, host: '', port: 0 }, bypass: ['127.0.0.1', '*.local'] } as T
+    case 'proxy_services':
+      return ['Ethernet', 'Wi-Fi'] as T
+    case 'proxy_enable':
+      return { http: { enabled: true, host: String(args.host), port: Number(args.port) }, https: { enabled: true, host: String(args.host), port: Number(args.port) }, socks: { enabled: false, host: '', port: 0 }, bypass: ['127.0.0.1'] } as T
+    case 'proxy_disable':
+      return { http: { enabled: false, host: '', port: 0 }, https: { enabled: false, host: '', port: 0 }, socks: { enabled: false, host: '', port: 0 }, bypass: ['127.0.0.1'] } as T
     case 'certs_list':
       return [
         { domain: 'shop.test', file: '/certs/shop.test.pem', endDate: 'Aug 24 12:00:00 2028 GMT', expired: false, expiringSoon: false },
