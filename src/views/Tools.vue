@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工具箱：两级导航（分类 → 子工具），单一功能全宽展示
+// 工具箱：左侧工具树（分类 → 子工具）+ 右侧全宽工作区
 import { markRaw, ref, watch } from 'vue'
 import { t } from '../i18n'
 import ToolsEncode from './tools/ToolsEncode.vue'
@@ -37,8 +37,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     subs: [
       { key: 'hash', label: () => t('tools.hash') },
       { key: 'hmac', label: () => t('tools.hmac') },
-      { key: 'aes', label: () => t('tools.aesGcmShort') },
-      { key: 'aesModes', label: () => t('tools.aesModesShort') },
+      { key: 'aes', label: () => t('tools.aes') },
+      { key: 'aesModes', label: () => t('tools.aesModes') },
       { key: 'password', label: () => t('tools.password') },
       { key: 'randomKey', label: () => t('tools.randomKey') }
     ]
@@ -96,6 +96,10 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
 ]
 
 const current = () => cats.find((c) => c.id === cat.value)!
+function select(c: Cat, key: string) {
+  cat.value = c
+  sub.value = key
+}
 watch(cat, () => {
   sub.value = current().subs[0]?.key ?? ''
 }, { immediate: true })
@@ -106,44 +110,121 @@ watch(cat, () => {
     <h1>{{ t('nav.tools') }}</h1>
   </div>
 
-  <div class="seg-tabs" style="flex-wrap: wrap">
-    <button
-      v-for="c in cats"
-      :key="c.id"
-      class="seg-tab"
-      :class="{ active: cat === c.id }"
-      @click="cat = c.id"
-    >
-      {{ c.label() }}
-    </button>
-  </div>
+  <div class="tools-layout">
+    <!-- 左侧工具树 -->
+    <aside class="tools-nav">
+      <div v-for="c in cats" :key="c.id" class="tools-cat">
+        <div class="tools-cat-name" :class="{ open: cat === c.id }" @click="select(c.id, c.subs[0]?.key ?? '')">
+          {{ c.label() }}
+        </div>
+        <template v-if="cat === c.id">
+          <div
+            v-for="st in c.subs"
+            :key="st.key"
+            class="tools-sub-item"
+            :class="{ active: sub === st.key }"
+            @click="select(c.id, st.key)"
+          >
+            {{ st.label() }}
+          </div>
+        </template>
+      </div>
+    </aside>
 
-  <!-- 二级子工具导航 -->
-  <div v-if="current().subs.length > 1" class="seg-tabs tools-subtabs" style="flex-wrap: wrap">
-    <button
-      v-for="st in current().subs"
-      :key="st.key"
-      class="seg-tab sub"
-      :class="{ active: sub === st.key }"
-      @click="sub = st.key"
-    >
-      {{ st.label() }}
-    </button>
+    <!-- 右侧工作区 -->
+    <div class="tools-main">
+      <component :is="current().comp" :sub="sub" />
+    </div>
   </div>
-
-  <component :is="current().comp" :sub="sub" />
 </template>
 
 <style scoped>
-.tools-subtabs {
-  margin-top: -6px;
+.tools-layout {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
-.seg-tab.sub {
-  font-size: 11.5px;
-  padding: 4px 12px;
-  opacity: 0.85;
+.tools-nav {
+  position: sticky;
+  top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel);
 }
-.seg-tab.sub.active {
-  opacity: 1;
+.tools-cat-name {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.tools-cat-name:hover {
+  background: var(--panel-2);
+}
+.tools-cat-name.open {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.tools-sub-item {
+  padding: 5px 10px 5px 22px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+  position: relative;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.tools-sub-item::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transform: translateY(-50%);
+}
+.tools-sub-item:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.tools-sub-item.active {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.tools-sub-item.active::before {
+  background: var(--accent);
+}
+@media (max-width: 900px) {
+  .tools-layout {
+    grid-template-columns: 1fr;
+  }
+  .tools-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .tools-cat {
+    display: contents;
+  }
+  .tools-cat-name {
+    font-size: 12px;
+    padding: 5px 10px;
+  }
+  .tools-sub-item {
+    padding: 5px 10px;
+  }
+  .tools-sub-item::before {
+    display: none;
+  }
 }
 </style>
