@@ -204,6 +204,10 @@ export interface AppSettings {
   serviceGroups: ServiceGroup[]
   /** 默认启动组 id */
   defaultGroupId: string | null
+  /** 应用启动时自动启动默认启动组 */
+  autoStartGroup: boolean
+  /** 界面缩放：small | standard | large */
+  uiScale: 'small' | 'standard' | 'large'
 }
 
 export interface EnvVar {

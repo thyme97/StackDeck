@@ -205,6 +205,19 @@ const tabs: { id: Tab; label: () => string }[] = [
         </button>
       </div>
 
+      <h3 style="margin-top: 20px">{{ t('settings.uiScale') }}</h3>
+      <div class="btn-group">
+        <button class="btn" :class="settings.settings.uiScale === 'small' ? 'primary' : ''" @click="save({ uiScale: 'small' })">
+          {{ t('settings.scaleSmall') }}
+        </button>
+        <button class="btn" :class="settings.settings.uiScale === 'standard' ? 'primary' : ''" @click="save({ uiScale: 'standard' })">
+          {{ t('settings.scaleStandard') }}
+        </button>
+        <button class="btn" :class="settings.settings.uiScale === 'large' ? 'primary' : ''" @click="save({ uiScale: 'large' })">
+          {{ t('settings.scaleLarge') }}
+        </button>
+      </div>
+
       <h3 style="margin-top: 20px">{{ t('settings.refreshInterval') }}</h3>
       <div class="btn-group">
         <button
@@ -217,7 +230,15 @@ const tabs: { id: Tab; label: () => string }[] = [
           {{ sec }} {{ t('settings.seconds') }}
         </button>
       </div>
-    </div>
+
+      <h3 style="margin-top: 20px">{{ t('settings.autoStartGroup') }}</h3>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <Toggle
+          :model-value="settings.settings.autoStartGroup"
+          @update:model-value="(v: boolean) => save({ autoStartGroup: v })"
+        />
+        <span class="muted" style="font-size: 12px">{{ t('settings.autoStartGroupHint') }}</span>
+      </div>    </div>
 
     <div class="card">
       <h3>{{ t('settings.about') }}</h3>

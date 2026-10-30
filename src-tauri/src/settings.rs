@@ -31,6 +31,16 @@ pub struct Settings {
     pub watched_ports: Vec<u16>,
     /// 常用入口书签（总览页一键打开）
     pub bookmarks: Vec<Bookmark>,
+    /// 应用启动时自动启动默认启动组（默认关闭）
+    #[serde(default)]
+    pub auto_start_group: bool,
+    /// 界面缩放：small | standard | large
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: String,
+}
+
+fn default_ui_scale() -> String {
+    "standard".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,6 +63,8 @@ impl Default for Settings {
             default_group_id: None,
             watched_ports: vec![],
             bookmarks: vec![],
+            auto_start_group: false,
+            ui_scale: "standard".into(),
         }
     }
 }
@@ -151,6 +163,15 @@ pub fn load_groups(data_dir: &std::path::Path) -> Vec<ServiceGroup> {
 }
 
 /// 从数据目录读语言设置（托盘等非前端场景使用）
+/// 读取「默认组自动启动」配置：auto_start_group && defaultGroupId
+pub fn load_auto_start(data_dir: &std::path::Path) -> (bool, Option<String>) {
+    std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| (s.auto_start_group, s.default_group_id))
+        .unwrap_or((false, None))
+}
+
 pub fn load_locale(data_dir: &std::path::Path) -> String {
     std::fs::read_to_string(data_dir.join("settings.json"))
         .ok()
@@ -210,11 +231,19 @@ mod tests {
                 services: vec!["redis".into(), "mysql".into()],
             }],
             default_group_id: Some("g1".into()),
+            auto_start_group: true,
+            ui_scale: "large".into(),
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.theme, "light");
         assert_eq!(back.refresh_sec, 10);
+        assert!(back.auto_start_group);
+        assert_eq!(back.ui_scale, "large");
+        // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
+        let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
+        assert!(!legacy.auto_start_group);
+        assert_eq!(legacy.ui_scale, "standard");
     }
 
     #[test]

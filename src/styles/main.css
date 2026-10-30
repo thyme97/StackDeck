@@ -60,6 +60,13 @@
   padding: 0;
 }
 
+:root[data-ui-scale='small'] #app {
+  zoom: 0.92;
+}
+:root[data-ui-scale='large'] #app {
+  zoom: 1.1;
+}
+
 html,
 body,
 #app {

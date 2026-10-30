@@ -36,6 +36,7 @@ export const useSettingsStore = defineStore('settings', {
         (t === 'system' &&
           window.matchMedia('(prefers-color-scheme: dark)').matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      document.documentElement.dataset.uiScale = this.settings.uiScale || 'standard'
     }
   }
 })

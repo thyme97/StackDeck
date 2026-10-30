@@ -133,6 +133,29 @@ pub fn run() {
                 }
             }
             setup_tray(app.handle())?;
+
+            // 「默认组自动启动」：应用启动 3 秒后按组成员顺序启动（可选开关，默认关）
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    let dir = projects::app_data_dir(&handle);
+                    let (enabled, gid) = settings::load_auto_start(&dir);
+                    if !enabled {
+                        return;
+                    }
+                    let Some(gid) = gid else { return };
+                    let Some(group) = settings::load_groups(&dir).into_iter().find(|g| g.id == gid)
+                    else {
+                        return;
+                    };
+                    for sid in group.services {
+                        let _ = services::service_action_inner(&sid, "start");
+                        std::thread::sleep(std::time::Duration::from_millis(400));
+                    }
+                    crate::settings::record_service_event(&dir, &group.name, "auto-start", "auto", true);
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
