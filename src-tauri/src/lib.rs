@@ -199,6 +199,7 @@ pub fn run() {
             sites::open_site_url,
             sites::sync_sites_hosts_cmd,
             sites::nginx_test,
+            sites::site_conf_test,
             crontab::get_crontab,
             crontab::save_crontab,
             crontab::describe_cron,

@@ -826,6 +826,8 @@ export async function mockInvoke<T>(
       return btoa('mockrsa-sign-' + String(args.text).slice(0, 8)) as T
     case 'rsa_verify':
       return true as T
+    case 'site_conf_test':
+      return (args.server === 'apache' ? '✓ Apache 配置语法正确' : '✓ Nginx 配置语法正确') as T
     case 'proxy_status':
       return { http: { enabled: false, host: '', port: 0 }, https: { enabled: false, host: '', port: 0 }, socks: { enabled: false, host: '', port: 0 }, bypass: ['127.0.0.1', '*.local'] } as T
     case 'proxy_services':

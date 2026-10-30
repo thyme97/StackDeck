@@ -258,7 +258,7 @@ export interface InstallProgress {
 export interface Site {
   id: string
   domain: string
-  server: 'nginx' | 'caddy'
+  server: string
   root: string
   port: number
   php: boolean

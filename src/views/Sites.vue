@@ -201,8 +201,9 @@ async function viewConf(s: Site) {
   }
 }
 
-async function runNginxTest() {
-  const out = await invoke<string>('nginx_test')
+async function runConfTest() {
+  const server = confSite.value?.server ?? 'nginx'
+  const out = await invoke<string>('site_conf_test', { server })
   out.startsWith('✓') ? toasts.success(out) : toasts.error(out)
 }
 
@@ -396,6 +397,7 @@ onMounted(() => {
         <select class="input" v-model="editing.server" style="flex: 1">
           <option value="nginx">Nginx</option>
           <option value="caddy">Caddy</option>
+          <option value="apache">Apache</option>
         </select>
         <span class="muted" style="width: 40px; flex: none; text-align: right">{{ t('sites.port') }}</span>
         <input class="input mono" type="number" v-model.number="editing.port" style="width: 90px" />
@@ -436,9 +438,9 @@ onMounted(() => {
     <div class="log-box" style="max-height: 48vh">{{ confText }}</div>
     <template #footer>
       <button
-        v-if="confSite?.server === 'nginx'"
+        v-if="confSite?.server === 'nginx' || confSite?.server === 'apache'"
         class="btn sm"
-        @click="runNginxTest"
+        @click="runConfTest"
       >
         {{ t('sites.confTest') }}
       </button>
