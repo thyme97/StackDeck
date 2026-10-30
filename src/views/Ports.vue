@@ -172,7 +172,7 @@ onBeforeUnmount(() => {
     <table class="table mono" v-if="filtered.length">
       <thead>
         <tr>
-          <th style="width: 90px">{{ t('ports.port') }}</th>
+          <th style="width: 132px">{{ t('ports.port') }}</th>
           <th>{{ t('ports.address') }}</th>
           <th>{{ t('ports.process') }}</th>
           <th style="width: 100px">{{ t('ports.pid') }}</th>
@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
           :style="isWatched(e.port) ? 'background: color-mix(in srgb, var(--accent) 5%, transparent)' : ''"
           @contextmenu="portMenu($event, e)"
         >
-          <td style="font-weight: 700">
+          <td style="font-weight: 700; white-space: nowrap">
             <button
               class="btn sm"
               style="padding: 0 5px; border: none; background: none; font-size: 13px"
