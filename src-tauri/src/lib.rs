@@ -6,6 +6,7 @@ mod aesmodes;
 mod crontab;
 mod data;
 mod db;
+mod db_reset;
 mod diagnostics;
 mod dnsmasq;
 mod qr_tool;
@@ -263,6 +264,7 @@ pub fn run() {
             dnsmasq::dns_wildcard_save,
             dnsmasq::dnsmasq_install,
             dnsmasq::dns_resolver_wire,
+            db_reset::db_reset_root_password,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

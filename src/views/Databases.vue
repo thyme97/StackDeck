@@ -10,6 +10,37 @@ import type { DbEntry } from '../types'
 
 const props = defineProps<{ serviceId: string; port: number }>()
 
+// ---- 危险区：重置 root 密码（MySQL/MariaDB）----
+const isMysqlFamily = ['mysql', 'mariadb'].includes(props.serviceId)
+const resetOpen = ref(false)
+const resetPwd = ref('')
+const resetPwd2 = ref('')
+const resetBusy = ref(false)
+async function resetRoot() {
+  if (resetPwd.value !== resetPwd2.value) {
+    toasts.error(t('db.resetMismatch'))
+    return
+  }
+  if (!(await confirmDialog(t('db.resetConfirm1', { service: props.serviceId })))) return
+  if (!(await confirmDialog(t('db.resetConfirm2')))) return
+  resetBusy.value = true
+  try {
+    const msg = await invoke<string>('db_reset_root_password', {
+      serviceId: props.serviceId,
+      newPassword: resetPwd.value
+    })
+    toasts.success(t('db.resetDone'))
+    resetPwd.value = ''
+    resetPwd2.value = ''
+    resetOpen.value = false
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    resetBusy.value = false
+  }
+}
+
 const toasts = useToastStore()
 const dbs = ref<DbEntry[]>([])
 const newName = ref('')
@@ -108,6 +139,25 @@ onMounted(load)
       {{ loading ? t('common.loading') : t('db.none') }}
     </div>
     <div v-if="dbs.length" class="muted" style="font-size: 11px">{{ dbs.length }} 个数据库</div>
+
+    <!-- 危险区 -->
+    <div v-if="isMysqlFamily" style="margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px">
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <span class="tag warn">⚠ {{ t('db.resetZone') }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm danger" @click="resetOpen = !resetOpen">{{ resetOpen ? '—' : t('db.resetBtn') }}</button>
+      </div>
+      <template v-if="resetOpen">
+        <p class="muted" style="font-size: 11.5px; margin: 8px 0">{{ t('db.resetHint') }}</p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+          <input class="input mono" type="password" v-model="resetPwd" :placeholder="t('db.resetNew')" style="width: 160px" />
+          <input class="input mono" type="password" v-model="resetPwd2" :placeholder="t('db.resetNew') + ' (2)'" style="width: 160px" />
+          <button class="btn sm danger" :disabled="resetBusy" @click="resetRoot">
+            <span v-if="resetBusy" class="spin"></span>{{ t('db.resetBtn') }}
+          </button>
+        </div>
+      </template>
+    </div>
   </div>
 </template>
 

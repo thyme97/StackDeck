@@ -68,7 +68,7 @@ pub fn parse_pg_dbs(out: &str) -> Vec<DbEntry> {
         .collect()
 }
 
-fn client_bin(candidates: &[&str]) -> Option<String> {
+pub(crate) fn client_bin(candidates: &[&str]) -> Option<String> {
     for c in candidates {
         if let Some(p) = crate::util::find_binary(c, false) {
             return Some(p.to_string_lossy().to_string());

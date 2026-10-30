@@ -865,6 +865,8 @@ export async function mockInvoke<T>(
     case 'hosts_profile_delete':
       mockProfiles = mockProfiles.filter((p2) => p2.name !== String(args.name))
       return true as T
+    case 'db_reset_root_password':
+      return `${String(args.serviceId)} root 密码已重置，服务已恢复运行` as T
     case 'db_list':
       return structuredClone(mockDbs) as T
     case 'db_create': {
