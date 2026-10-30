@@ -75,7 +75,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     subs: [
       { key: 'ping', label: () => t('tools.ping'), desc: () => D('ping') },
       { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') },
-      { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') }
+      { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') },
+      { key: 'dnsWild', label: () => t('tools.dnsWild'), desc: () => D('dnsWild') }
     ]
   },
   {

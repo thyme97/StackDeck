@@ -7,6 +7,7 @@ mod crontab;
 mod data;
 mod db;
 mod diagnostics;
+mod dnsmasq;
 mod qr_tool;
 mod redis_browser;
 mod rsa_tool;
@@ -258,6 +259,10 @@ pub fn run() {
             netproxy::proxy_services,
             netproxy::proxy_enable,
             netproxy::proxy_disable,
+            dnsmasq::dnsmasq_status,
+            dnsmasq::dns_wildcard_save,
+            dnsmasq::dnsmasq_install,
+            dnsmasq::dns_resolver_wire,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

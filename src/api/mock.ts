@@ -826,6 +826,14 @@ export async function mockInvoke<T>(
       return btoa('mockrsa-sign-' + String(args.text).slice(0, 8)) as T
     case 'rsa_verify':
       return true as T
+    case 'dnsmasq_status':
+      return { installed: true, running: true, domains: ['test', 'localhost'] } as T
+    case 'dns_wildcard_save':
+      return (args.domains as string[]) as T
+    case 'dnsmasq_install':
+      return '安装完成' as T
+    case 'dns_resolver_wire':
+      return `/etc/resolver/${String(args.tld)} 已写入` as T
     case 'site_conf_test':
       return (args.server === 'apache' ? '✓ Apache 配置语法正确' : '✓ Nginx 配置语法正确') as T
     case 'proxy_status':

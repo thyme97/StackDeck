@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue'
 import { invoke } from '../../api/client'
 import { errText } from '../../utils'
+import { withTask } from '../../composables/tasks'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
 import type { DnsResult, PingResult } from '../../types'
@@ -44,7 +45,7 @@ async function runDns() {
 }
 
 // 系统代理
-onMounted(loadProxy)
+onMounted(() => { loadProxy(); loadDns() })
 interface ProxyEndpoint { enabled: boolean; host: string; port: number }
 interface ProxyStatus { http: ProxyEndpoint; https: ProxyEndpoint; socks: ProxyEndpoint; bypass: string[] }
 const proxySt = ref<ProxyStatus | null>(null)
@@ -76,6 +77,56 @@ async function proxyToggle(enable: boolean) {
     toasts.error(errText(e))
   } finally {
     proxyBusy.value = false
+  }
+}
+
+// DNS 通配符
+interface DnsmasqStatus { installed: boolean; running: boolean; domains: string[] }
+const dnsSt = ref<DnsmasqStatus | null>(null)
+const dnsDomains = ref('')
+const dnsmasqBusy = ref(false)
+const dnsInstalling = ref(false)
+async function loadDns() {
+  try {
+    dnsSt.value = await invoke<DnsmasqStatus>('dnsmasq_status')
+    dnsDomains.value = (dnsSt.value.domains || []).map((d) => '.' + d).join('\n')
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function dnsInstall() {
+  dnsInstalling.value = true
+  try {
+    await invoke('dnsmasq_install')
+    toasts.success(t('tools.dnsInstall') + ' ✓')
+    await loadDns()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    dnsInstalling.value = false
+  }
+}
+async function dnsSave() {
+  const domains = dnsDomains.value.split('\n').map((x) => x.trim()).filter(Boolean)
+  dnsmasqBusy.value = true
+  try {
+    await withTask(t('tools.dnsSave'), async () => {
+      await invoke('dns_wildcard_save', { domains })
+      toasts.success(t('tools.dnsSaved'))
+      await loadDns()
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    dnsmasqBusy.value = false
+  }
+}
+async function dnsWire(tld: string) {
+  try {
+    const r = await invoke<string>('dns_resolver_wire', { tld })
+    toasts.success(t('tools.dnsWired', { tld: r }))
+  } catch (e) {
+    toasts.error(errText(e))
   }
 }
 
@@ -137,6 +188,39 @@ const pick = (k: string) => !props.sub || props.sub === k
         <button class="btn sm danger" :disabled="proxyBusy" @click="proxyToggle(false)">{{ t('tools.proxyOff') }}</button>
       </div>
       <p class="muted" style="font-size: 11.5px; margin-top: 8px">{{ t('tools.proxyHint') }}</p>
+    </div>
+
+    <!-- DNS 通配符 -->
+    <div v-if="pick('dnsWild')" class="card">
+      <h3>{{ t('tools.dnsWildTitle') }}</h3>
+      <template v-if="dnsSt && dnsSt.installed">
+        <div class="mono muted" style="font-size: 11.5px; margin-bottom: 8px">
+          {{ dnsSt.running ? t('tools.dnsRunning') : t('tools.dnsStopped') }} · {{ t('tools.dnsDomains') }}
+        </div>
+        <textarea class="input mono" rows="4" v-model="dnsDomains" placeholder=".test&#10;.localhost" style="margin-bottom: 8px" />
+        <div class="btn-group" style="margin-bottom: 8px; flex-wrap: wrap">
+          <button class="btn sm primary" :disabled="dnsBusy" @click="dnsSave">{{ t('tools.dnsSave') }}</button>
+          <button
+            v-for="tld in (dnsSt.domains || [])"
+            :key="tld"
+            class="btn sm"
+            :disabled="dnsBusy"
+            :title="t('tools.dnsWireHint')"
+            @click="dnsWire(tld)"
+          >
+            {{ t('tools.dnsWire') }} .{{ tld }}
+          </button>
+        </div>
+        <p class="muted" style="font-size: 11.5px">{{ t('tools.dnsWireHint') }}</p>
+      </template>
+      <div v-else class="empty" style="padding: 14px 0">
+        {{ t('tools.dnsWildNotInstalled') }}
+        <div style="margin-top: 10px">
+          <button class="btn sm primary" :disabled="dnsInstalling" @click="dnsInstall">
+            <span v-if="dnsInstalling" class="spin"></span>{{ t('tools.dnsInstall') }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

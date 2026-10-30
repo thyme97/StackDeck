@@ -17,7 +17,7 @@
 - [x] **数据库一键创建/删除**：mysql/mariadb/postgresql 列表/创建/删除（服务详情「数据库」tab，库名白名单校验，v0.10.0）
 - [x] **Apache 虚拟主机支持**：server 选项加 Apache，generate_apache_conf（VHost/Directory/PHP FCGI 代理/SSL），写入 extra/stackdeck/ + 主配置 Include 自动接线，reload（brew services/httpd -k graceful）、httpd -t 语法检查、停用/域名变更/换服务器清理（v0.24.0，FlyEnv）
 - [x] **Redis 键值浏览器**：SCAN/查看/TTL/DEL 客户端，服务详情 tab 集成（v0.9.0）
-- [ ] **DNS 通配符解析**：dnsmasq 管理 `*.test` 一键指向 127.0.0.1（FlyEnv/Laragon）。P2
+- [x] **DNS 通配符解析**：dnsmasq 管理——安装（brew）/状态/通配域名配置（去重归一化）+ conf-dir 自动接线 + 重启 + /etc/resolver 逐后缀接线（管理员授权），4 纯函数单测（v0.25.0，FlyEnv/Laragon）
 - [x] **Nginx 重写规则模板**：WordPress / Laravel / ThinkPHP / 前端 SPA history 模式，站点编辑弹窗选择（v0.8.0）
 - [x] **Composer / npm 镜像源切换**：工具箱「环境」卡，阿里/腾讯/官方一键切换并回显当前源（v0.8.0）
 - [x] **Hosts 多方案切换**：方案保存（读当前 /etc/hosts 落盘）/应用（走管理员授权 + 自动备份）/删除，Hosts 页方案卡（v0.12.0，FlyEnv）
