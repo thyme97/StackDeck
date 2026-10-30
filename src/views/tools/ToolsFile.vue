@@ -73,6 +73,20 @@ async function verifyAgainst(expected: string) {
   }
 }
 
+// 拖入文件：取 Tauri webview 注入的 File.path
+function onFileDrop(e: DragEvent) {
+  const f = e.dataTransfer?.files?.[0]
+  if (!f) return
+  e.preventDefault()
+  const path = (f as unknown as { path?: string }).path
+  if (path) {
+    filePath.value = path
+    hashResult.value = null
+    b64Result.value = null
+    toasts.success(t('tools.dropped') + ': ' + f.name)
+  }
+}
+
 async function chooseFile() {
   const p = await pickFile()
   if (!p) return
@@ -116,7 +130,7 @@ const pick = (k: string) => !props.sub || props.sub === k
 
 <template>
   <div class="grid-2" style="align-items: start">
-    <div v-if="pick('regex')" class="card" style="grid-column: 1 / -1">
+    <div v-if="pick('regex')" class="card dropzone" style="grid-column: 1 / -1" @dragover.prevent @drop="onFileDrop">
       <h3>{{ t('tools.catFile') }}</h3>
       <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
         <button class="btn sm primary" @click="chooseFile">{{ t('tools.selectFile') }}</button>
@@ -124,7 +138,7 @@ const pick = (k: string) => !props.sub || props.sub === k
       </div>
     </div>
 
-    <div v-if="pick('fileHash')" class="card">
+    <div v-if="pick('fileHash')" class="card dropzone" @dragover.prevent @drop="onFileDrop">
       <h3>{{ t('tools.fileHash') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
         <select class="input" v-model="hashAlgo" style="flex: 1">

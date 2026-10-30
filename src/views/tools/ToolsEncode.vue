@@ -20,8 +20,17 @@ function b64Encode() {
 }
 function b64Decode() {
   try {
-    const bin = atob(b64In.value.trim())
-    b64Out.value = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+    let raw = b64In.value.trim()
+    // data URI 自动识别：data:<mime>;base64,<data> → 剥前缀并标注类型
+    let mime = ''
+    const m = raw.match(/^data:([^;,]+);base64,\s*/i)
+    if (m) {
+      mime = m[1]
+      raw = raw.slice(m[0].length)
+    }
+    const bin = atob(raw)
+    const text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+    b64Out.value = mime ? `[${mime}] ${text}` : text
   } catch (e) {
     toasts.error(String(e))
   }

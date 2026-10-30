@@ -17,17 +17,19 @@ const sub = ref('')
 interface SubTool {
   key: string
   label: () => string
+  desc: () => string
 }
+const D = (k: string) => t('tools.desc.' + k)
 const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] = [
   {
     id: 'encode',
     label: () => t('tools.catEncode'),
     comp: markRaw(ToolsEncode),
     subs: [
-      { key: 'base64', label: () => t('tools.base64') },
-      { key: 'hex', label: () => t('tools.hex') },
-      { key: 'url', label: () => t('tools.url') },
-      { key: 'jsonEscape', label: () => t('tools.jsonEscape') }
+      { key: 'base64', label: () => t('tools.base64'), desc: () => D('base64') },
+      { key: 'hex', label: () => t('tools.hex'), desc: () => D('hex') },
+      { key: 'url', label: () => t('tools.url'), desc: () => D('url') },
+      { key: 'jsonEscape', label: () => t('tools.jsonEscape'), desc: () => D('jsonEscape') }
     ]
   },
   {
@@ -35,13 +37,13 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     label: () => t('tools.catCrypto'),
     comp: markRaw(ToolsCrypto),
     subs: [
-      { key: 'hash', label: () => t('tools.hash') },
-      { key: 'hmac', label: () => t('tools.hmac') },
-      { key: 'aes', label: () => t('tools.aes') },
-      { key: 'aesModes', label: () => t('tools.aesModes') },
-      { key: 'rsa', label: () => t('tools.rsa') },
-      { key: 'password', label: () => t('tools.password') },
-      { key: 'randomKey', label: () => t('tools.randomKey') }
+      { key: 'hash', label: () => t('tools.hash'), desc: () => D('hash') },
+      { key: 'hmac', label: () => t('tools.hmac'), desc: () => D('hmac') },
+      { key: 'aes', label: () => t('tools.aes'), desc: () => D('aes') },
+      { key: 'aesModes', label: () => t('tools.aesModes'), desc: () => D('aesModes') },
+      { key: 'rsa', label: () => t('tools.rsa'), desc: () => D('rsa') },
+      { key: 'password', label: () => t('tools.password'), desc: () => D('password') },
+      { key: 'randomKey', label: () => t('tools.randomKey'), desc: () => D('randomKey') }
     ]
   },
   {
@@ -49,10 +51,10 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     label: () => t('tools.catGenerate'),
     comp: markRaw(ToolsGenerate),
     subs: [
-      { key: 'uuid', label: () => t('tools.uuid') },
-      { key: 'snowflake', label: () => t('tools.snowflake') },
-      { key: 'fake', label: () => t('tools.fake') },
-      { key: 'qrcode', label: () => t('tools.qrcode') }
+      { key: 'uuid', label: () => t('tools.uuid'), desc: () => D('uuid') },
+      { key: 'snowflake', label: () => t('tools.snowflake'), desc: () => D('snowflake') },
+      { key: 'fake', label: () => t('tools.fake'), desc: () => D('fake') },
+      { key: 'qrcode', label: () => t('tools.qrcode'), desc: () => D('qrcode') }
     ]
   },
   {
@@ -60,9 +62,9 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     label: () => t('tools.catConvert'),
     comp: markRaw(ToolsConvert),
     subs: [
-      { key: 'timestamp', label: () => t('tools.timestamp') },
-      { key: 'base', label: () => t('tools.base') },
-      { key: 'color', label: () => t('tools.color') }
+      { key: 'timestamp', label: () => t('tools.timestamp'), desc: () => D('timestamp') },
+      { key: 'base', label: () => t('tools.base'), desc: () => D('base') },
+      { key: 'color', label: () => t('tools.color'), desc: () => D('color') }
     ]
   },
   {
@@ -70,8 +72,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     label: () => t('tools.catNetwork'),
     comp: markRaw(ToolsNetwork),
     subs: [
-      { key: 'ping', label: () => t('tools.ping') },
-      { key: 'dns', label: () => t('tools.dns') }
+      { key: 'ping', label: () => t('tools.ping'), desc: () => D('ping') },
+      { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') }
     ]
   },
   {
@@ -79,10 +81,10 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     label: () => t('tools.catFile'),
     comp: markRaw(ToolsFile),
     subs: [
-      { key: 'regex', label: () => t('tools.catFile') },
-      { key: 'fileHash', label: () => t('tools.fileHash') },
-      { key: 'batchCheck', label: () => t('tools.batchCheck') },
-      { key: 'fileB64', label: () => t('tools.fileB64') }
+      { key: 'regex', label: () => t('tools.catFile'), desc: () => D('regex') },
+      { key: 'fileHash', label: () => t('tools.fileHash'), desc: () => D('fileHash') },
+      { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
+      { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') }
     ]
   },
   {
@@ -90,14 +92,15 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     label: () => t('tools.catEnv'),
     comp: markRaw(ToolsEnv),
     subs: [
-      { key: 'npmRegistry', label: () => 'npm 镜像源' },
-      { key: 'composerRegistry', label: () => 'Composer 镜像源' }
+      { key: 'npmRegistry', label: () => 'npm 镜像源', desc: () => D('npmRegistry') },
+      { key: 'composerRegistry', label: () => 'Composer 镜像源', desc: () => D('composerRegistry') }
     ]
   }
 ]
 
 const current = () => cats.find((c) => c.id === cat.value)!
-const activeSubLabel = () => current().subs.find((x) => x.key === sub.value)?.label() ?? '' 
+const activeSubLabel = () => current().subs.find((x) => x.key === sub.value)?.label() ?? ''
+const activeSubDesc = () => current().subs.find((x) => x.key === sub.value)?.desc() ?? ''
 function select(c: Cat, key: string) {
   cat.value = c
   sub.value = key
@@ -141,6 +144,7 @@ watch(cat, () => {
         <span class="tools-crumb-sep">/</span>
         <b>{{ activeSubLabel() }}</b>
       </div>
+      <p class="tools-desc">{{ activeSubDesc() }}</p>
       <component :is="current().comp" :sub="sub" />
     </div>
   </div>
@@ -189,21 +193,6 @@ watch(cat, () => {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.tools-crumb {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--text-3);
-  margin-bottom: 10px;
-}
-.tools-crumb b {
-  color: var(--text);
-  font-weight: 600;
-}
-.tools-crumb-sep {
-  opacity: 0.5;
-}
 .tools-cat-name:hover {
   background: var(--panel-2);
 }
@@ -242,6 +231,27 @@ watch(cat, () => {
 }
 .tools-sub-item.active::before {
   background: var(--accent);
+}
+.tools-crumb {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 10px;
+}
+.tools-crumb b {
+  color: var(--text);
+  font-weight: 600;
+}
+.tools-crumb-sep {
+  opacity: 0.5;
+}
+.tools-desc {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: -4px 0 12px;
+  max-width: 640px;
 }
 @media (max-width: 900px) {
   .tools-layout {
