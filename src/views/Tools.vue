@@ -97,6 +97,7 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
 ]
 
 const current = () => cats.find((c) => c.id === cat.value)!
+const activeSubLabel = () => current().subs.find((x) => x.key === sub.value)?.label() ?? '' 
 function select(c: Cat, key: string) {
   cat.value = c
   sub.value = key
@@ -116,7 +117,8 @@ watch(cat, () => {
     <aside class="tools-nav">
       <div v-for="c in cats" :key="c.id" class="tools-cat">
         <div class="tools-cat-name" :class="{ open: cat === c.id }" @click="select(c.id, c.subs[0]?.key ?? '')">
-          {{ c.label() }}
+          <span>{{ c.label() }}</span>
+          <span class="tools-cat-count">{{ c.subs.length }}</span>
         </div>
         <template v-if="cat === c.id">
           <div
@@ -134,6 +136,11 @@ watch(cat, () => {
 
     <!-- 右侧工作区 -->
     <div class="tools-main">
+      <div class="tools-crumb">
+        <span>{{ current().label() }}</span>
+        <span class="tools-crumb-sep">/</span>
+        <b>{{ activeSubLabel() }}</b>
+      </div>
       <component :is="current().comp" :sub="sub" />
     </div>
   </div>
@@ -158,6 +165,10 @@ watch(cat, () => {
   background: var(--panel);
 }
 .tools-cat-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   padding: 7px 10px;
   border-radius: 8px;
   font-size: 12.5px;
@@ -165,6 +176,33 @@ watch(cat, () => {
   color: var(--text-2);
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-out);
+}
+.tools-cat-count {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-3);
+  background: var(--panel-2);
+  border-radius: 9px;
+  padding: 1px 7px;
+}
+.tools-cat-name.open .tools-cat-count {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.tools-crumb {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-3);
+  margin-bottom: 10px;
+}
+.tools-crumb b {
+  color: var(--text);
+  font-weight: 600;
+}
+.tools-crumb-sep {
+  opacity: 0.5;
 }
 .tools-cat-name:hover {
   background: var(--panel-2);

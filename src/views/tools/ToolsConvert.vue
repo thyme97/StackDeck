@@ -8,22 +8,32 @@ import { t } from '../../i18n'
 const toasts = useToastStore()
 const { copy } = useCopy()
 
-// 时间戳
+// 时间戳（自动判别：10 位=秒，13 位=毫秒；开关可强制指定）
 const tsIn = ref<string>(String(Math.floor(Date.now() / 1000)))
 const tsOut = ref('')
+const tsAuto = ref(true)
 const tsMs = ref(false)
+// 判定输入按毫秒还是秒解析：>1e11 一律视为毫秒
+function tsIsMs(n: number): boolean {
+  if (!tsAuto.value) return tsMs.value
+  return Math.abs(n) > 1e11
+}
 function tsToDate() {
   const n = Number(tsIn.value)
   if (!Number.isFinite(n)) return toasts.error('Invalid timestamp')
-  tsOut.value = new Date(tsMs.value ? n : n * 1000).toLocaleString()
+  tsOut.value = new Date(tsIsMs(n) ? n : n * 1000).toLocaleString()
 }
 function dateToTs() {
   const d = new Date(tsIn.value)
   if (Number.isNaN(d.getTime())) return toasts.error('Invalid date')
-  tsOut.value = tsMs.value ? String(d.getTime()) : String(Math.floor(d.getTime() / 1000))
+  const n = d.getTime()
+  // 输出跟随判定模式：自动时按输入长度习惯（13 位毫秒 / 10 位秒）
+  const useMs = tsAuto.value ? tsIn.value.replace(/\D/g, '').length >= 13 : tsMs.value
+  tsOut.value = useMs ? String(n) : String(Math.floor(n / 1000))
 }
 function tsNow() {
-  tsIn.value = tsMs.value ? String(Date.now()) : String(Math.floor(Date.now() / 1000))
+  const useMs = tsAuto.value ? tsIn.value.replace(/\D/g, '').length >= 13 : tsMs.value
+  tsIn.value = useMs ? String(Date.now()) : String(Math.floor(Date.now() / 1000))
 }
 
 // 进制转换（BigInt）
@@ -57,10 +67,40 @@ function parseIntSafe(s: string, base: number): string {
   return v.toString()
 }
 
-// 颜色
+// 颜色（HEX / RGB / HSL 三向）
 const colorHex = ref('#4f8cff')
 const colorRgb = ref('79, 140, 255')
+const colorHsl = ref('219, 100%, 65%')
 const colorPreview = ref('#4f8cff')
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255; g /= 255; b /= 255
+  const max = Math.max(r, g, b), min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, Math.round(l * 100)]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  let h = 0
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6
+  else if (max === g) h = ((b - r) / d + 2) / 6
+  else h = ((r - g) / d + 4) / 6
+  return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)]
+}
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  h = ((h % 360) + 360) % 360 / 360; s /= 100; l /= 100
+  if (s === 0) { const v = Math.round(l * 255); return [v, v, v] }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s
+  const p = 2 * l - q
+  const hue = (t: number) => {
+    if (t < 0) t += 1
+    if (t > 1) t -= 1
+    if (t < 1 / 6) return p + (q - p) * 6 * t
+    if (t < 1 / 2) return q
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6
+    return p
+  }
+  return [Math.round(hue(h + 1 / 3) * 255), Math.round(hue(h) * 255), Math.round(hue(h - 1 / 3) * 255)]
+}
 function updatePreview(hex: string) {
   if (/^#[0-9a-fA-F]{6}$/.test(hex)) colorPreview.value = hex
 }
@@ -68,15 +108,31 @@ function hexToRgb() {
   const h = colorHex.value.trim().replace(/^#/, '')
   if (!/^[0-9a-fA-F]{6}$/.test(h)) return toasts.error('Invalid HEX')
   const n = parseInt(h, 16)
-  colorRgb.value = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
+  colorRgb.value = `${r}, ${g}, ${b}`
+  const [hh, ss, ll] = rgbToHsl(r, g, b)
+  colorHsl.value = `${hh}, ${ss}%, ${ll}%`
   updatePreview('#' + h)
 }
 function rgbToHex() {
-  const parts = colorRgb.value.split(',').map((s) => parseInt(s.trim(), 10))
+  const parts = colorRgb.value.split(',').map((x) => parseInt(x.trim(), 10))
   if (parts.length !== 3 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
     return toasts.error('Invalid RGB')
   }
-  const hex = '#' + parts.map((n) => n.toString(16).padStart(2, '0')).join('')
+  const [r, g, b] = parts
+  const hex = '#' + [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')
+  const [hh, ss, ll] = rgbToHsl(r, g, b)
+  colorHsl.value = `${hh}, ${ss}%, ${ll}%`
+  colorHex.value = hex
+  updatePreview(hex)
+}
+function hslToHexStr() {
+  const parts = colorHsl.value.split(',').map((x) => parseFloat(x.trim()))
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return toasts.error('Invalid HSL')
+  const [r, g, b] = hslToRgb(parts[0], parts[1], parts[2])
+  if ([r, g, b].some((n) => n < 0 || n > 255)) return toasts.error('Invalid HSL')
+  colorRgb.value = `${r}, ${g}, ${b}`
+  const hex = '#' + [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')
   colorHex.value = hex
   updatePreview(hex)
 }
@@ -97,7 +153,10 @@ const pick = (k: string) => !props.sub || props.sub === k
       <h3>{{ t('tools.timestamp') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
         <input class="input mono" v-model="tsIn" style="flex: 1; min-width: 180px" />
-        <label style="font-size: 12px; display: flex; gap: 5px; align-items: center">
+        <label style="font-size: 12px; display: flex; gap: 5px; align-items: center" :title="t('tools.tsAutoHint')">
+          <input type="checkbox" v-model="tsAuto" /> {{ t('tools.tsAuto') }}
+        </label>
+        <label v-if="!tsAuto" style="font-size: 12px; display: flex; gap: 5px; align-items: center">
           <input type="checkbox" v-model="tsMs" /> {{ t('tools.tsMs') }}
         </label>
         <button class="btn sm" @click="tsNow">{{ t('tools.tsNow') }}</button>
@@ -136,12 +195,14 @@ const pick = (k: string) => !props.sub || props.sub === k
         ></div>
         <div style="flex: 1">
           <input class="input mono" v-model="colorHex" :placeholder="t('tools.colorHex')" style="width: 100%; margin-bottom: 6px" @keyup.enter="hexToRgb" />
-          <input class="input mono" v-model="colorRgb" :placeholder="t('tools.colorRgb')" style="width: 100%" @keyup.enter="rgbToHex" />
+          <input class="input mono" v-model="colorRgb" :placeholder="t('tools.colorRgb')" style="width: 100%; margin-bottom: 6px" @keyup.enter="rgbToHex" />
+          <input class="input mono" v-model="colorHsl" :placeholder="t('tools.colorHsl')" style="width: 100%" @keyup.enter="hslToHexStr" />
         </div>
       </div>
-      <div class="btn-group">
+      <div class="btn-group" style="flex-wrap: wrap">
         <button class="btn sm primary" @click="hexToRgb">{{ t('tools.colorToRgb') }}</button>
         <button class="btn sm" @click="rgbToHex">{{ t('tools.colorToHex') }}</button>
+        <button class="btn sm" @click="hslToHexStr">{{ t('tools.colorFromHsl') }}</button>
         <button class="btn sm" @click="copy(colorHex)">{{ t('common.copy') }}</button>
       </div>
     </div>
