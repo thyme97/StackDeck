@@ -46,6 +46,11 @@ async function load() {
 }
 
 async function setRegistry(tool: 'npm' | 'composer', url: string) {
+  const current = tool === 'npm' ? npmCurrent.value : composerCurrent.value
+  if (current === url) {
+    toasts.push(t('tools.alreadyCurrent'), 'info')
+    return
+  }
   busy.value = true
   try {
     await invoke('registry_set_cmd', { tool, url })
@@ -80,7 +85,7 @@ const pick = (k: string) => !props.sub || props.sub === k
             :key="p.url"
             class="btn sm"
             :class="npmCurrent === p.url ? 'primary' : ''"
-            :disabled="busy || npmCurrent === p.url"
+            :disabled="busy"
             style="justify-content: flex-start; text-align: left"
             @click="setRegistry('npm', p.url)"
           >
@@ -105,7 +110,7 @@ const pick = (k: string) => !props.sub || props.sub === k
             :key="p.url"
             class="btn sm"
             :class="composerCurrent === p.url ? 'primary' : ''"
-            :disabled="busy || composerCurrent === p.url"
+            :disabled="busy"
             style="justify-content: flex-start; text-align: left"
             @click="setRegistry('composer', p.url)"
           >
