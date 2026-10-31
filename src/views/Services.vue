@@ -277,9 +277,18 @@ const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
 // 服务右键菜单
 function svcMenu(e: MouseEvent, s: ServiceInfo) {
   const items: ContextMenuItem[] = []
-  // 排序（组内上移/下移）
+  // 排序（组内上移/下移 + 恢复默认）
   items.push({ label: '↑ ' + t('svc.moveUp'), action: () => moveService(s, -1) })
   items.push({ label: '↓ ' + t('svc.moveDown'), action: () => moveService(s, 1) })
+  if (settings.settings.serviceOrder?.length) {
+    items.push({
+      label: t('svc.resetOrder'),
+      action: async () => {
+        await settings.save({ serviceOrder: [] })
+        toasts.success(t('svc.orderReset'))
+      }
+    })
+  }
   if (s.kind === 'service' && s.installed) {
     items.push({ label: t('svc.start'), action: () => act(s, 'start') })
     items.push({ label: t('svc.stop'), action: () => act(s, 'stop') })

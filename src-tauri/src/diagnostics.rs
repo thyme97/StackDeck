@@ -275,6 +275,32 @@ fn check_server_missing(sites: &[Site], catalog: &[CatalogGroup], out: &mut Vec<
 }
 
 /// 运行全部检查器
+/// 检查 10：自定义覆盖路径不存在（用户登记的配置/日志/数据目录）
+fn check_override_paths(
+    overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    out: &mut Vec<DiagnosticIssue>,
+) {
+    let home = dirs::home_dir()
+        .map(|h| h.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    for (svc, fields) in overrides {
+        for (key, value) in fields {
+            let value = crate::util::expand_home(value.trim()).replace('~', &home);
+            if value.is_empty() || std::path::Path::new(&value).exists() {
+                continue;
+            }
+            out.push(issue(
+                &format!("override-missing-{svc}-{key}"),
+                "warn",
+                format!("{svc} 自定义 {key} 路径不存在"),
+                format!("覆盖登记的路径 {value} 尚未创建——检查脚本/配置是否写对，或在服务「自定义」tab 修正"),
+                None,
+                None,
+            ));
+        }
+    }
+}
+
 pub fn run_checks(
     catalog: &[CatalogGroup],
     sites: &[Site],
@@ -282,6 +308,7 @@ pub fn run_checks(
     env: &EnvInfo,
     hosts_raw: &str,
     disk_free_bytes: Option<u64>,
+    overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
 ) -> DiagnosticReport {
     let mut issues: Vec<DiagnosticIssue> = vec![];
     check_service_errors(catalog, &mut issues);
@@ -293,6 +320,7 @@ pub fn run_checks(
     check_disk(disk_free_bytes, &mut issues);
     check_host_duplicates(hosts_raw, &mut issues);
     check_server_missing(sites, catalog, &mut issues);
+    check_override_paths(overrides, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -307,6 +335,7 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
     let env = get_env_info();
     let hosts_raw = std::fs::read_to_string("/etc/hosts").unwrap_or_default();
     let disk_free = disk_free_bytes("/");
+    let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
     Ok(run_checks(
         &catalog,
         &sites,
@@ -314,6 +343,7 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
         &env,
         &hosts_raw,
         disk_free,
+        &overrides,
     ))
 }
 
@@ -444,6 +474,26 @@ mod tests {
     }
 
     #[test]
+    fn test_check_override_paths() {
+        let mut overrides = std::collections::HashMap::new();
+        let mut fields = std::collections::HashMap::new();
+        fields.insert("dataDir".to_string(), "/tmp/stackdeck-diag-test-exists".to_string());
+        overrides.insert("minio".to_string(), fields);
+        std::fs::create_dir_all("/tmp/stackdeck-diag-test-exists").unwrap();
+        let mut out = vec![];
+        check_override_paths(&overrides, &mut out);
+        assert!(out.is_empty()); // 存在 → 无问题
+        let mut fields2 = std::collections::HashMap::new();
+        fields2.insert("logFile".to_string(), "~/stackdeck-diag-test-missing.log".to_string());
+        overrides.insert("redis".to_string(), fields2);
+        check_override_paths(&overrides, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].severity, "warn");
+        assert!(out[0].id.contains("redis"));
+        let _ = std::fs::remove_dir_all("/tmp/stackdeck-diag-test-exists");
+    }
+
+    #[test]
     fn test_score_math() {
         // 0 问题 → 100
         let report = run_checks(
@@ -456,6 +506,7 @@ mod tests {
             &EnvInfo::default(),
             "",
             None,
+            &std::collections::HashMap::new(),
         );
         assert_eq!(report.score, 100);
     }
