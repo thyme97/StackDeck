@@ -34,6 +34,7 @@ mod brew_maintain;
 mod http_tool;
 mod jwt_tool;
 mod diff_tool;
+mod db_browser;
 mod sysinfo;
 mod tools;
 mod util;
@@ -348,6 +349,9 @@ pub fn run() {
             http_tool::http_request,
             jwt_tool::jwt_decode,
             diff_tool::text_diff,
+            db_browser::db_tables,
+            db_browser::db_table_count,
+            db_browser::db_table_rows,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

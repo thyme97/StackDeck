@@ -103,6 +103,67 @@ async function del(name: string) {
 }
 
 onMounted(load)
+
+// ---- 表浏览（MySQL/MariaDB 只读）----
+interface TableRows {
+  columns: string[]
+  rows: string[][]
+}
+const isMysql = ['mysql', 'mariadb'].includes(props.serviceId)
+const browseDb = ref('')
+const browseTables = ref<string[]>([])
+const activeTable = ref('')
+const rowsData = ref<TableRows>({ columns: [], rows: [] })
+const rowCount = ref(0)
+const page = ref(0)
+const pageSize = 50
+const browseLoading = ref(false)
+
+async function openBrowse(name: string) {
+  browseDb.value = name
+  activeTable.value = ''
+  browseLoading.value = true
+  try {
+    browseTables.value = await invoke<string[]>('db_tables', {
+      serviceId: props.serviceId, port: props.port, name
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+    browseTables.value = []
+  } finally {
+    browseLoading.value = false
+  }
+}
+
+async function selectTable(name: string) {
+  activeTable.value = name
+  page.value = 0
+  await loadRows()
+}
+
+async function loadRows() {
+  if (!browseDb.value || !activeTable.value) return
+  browseLoading.value = true
+  try {
+    const [rows, n] = await Promise.all([
+      invoke<TableRows>('db_table_rows', {
+        serviceId: props.serviceId, port: props.port, name: browseDb.value,
+        table: activeTable.value, limit: pageSize, offset: page.value * pageSize
+      }),
+      invoke<number>('db_table_count', {
+        serviceId: props.serviceId, port: props.port, name: browseDb.value, table: activeTable.value
+      })
+    ])
+    rowsData.value = rows
+    rowCount.value = n
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    browseLoading.value = false
+  }
+}
+
+const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
 </script>
 
 <template>
@@ -125,11 +186,65 @@ onMounted(load)
     </div>
     <div class="muted" style="font-size: 11.5px">{{ t('db.nameRule') }}</div>
 
-    <div v-if="dbs.length" class="db-list">
+    <!-- 表浏览视图 -->
+    <template v-if="browseDb">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <button class="btn sm" @click="browseDb = ''">← {{ t('db.backToList') }}</button>
+        <span class="mono" style="font-size: 12.5px; font-weight: 600">{{ browseDb }}</span>
+        <span class="muted" style="font-size: 11.5px">{{ t('db.readonlyHint') }}</span>
+      </div>
+      <div v-if="browseTables.length" style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button
+          v-for="tb in browseTables" :key="tb"
+          class="btn sm"
+          :class="{ primary: tb === activeTable }"
+          @click="selectTable(tb)"
+        >{{ tb }}</button>
+      </div>
+      <div v-else-if="!browseLoading" class="empty" style="padding: 14px 0">{{ t('db.noTables') }}</div>
+
+      <template v-if="activeTable">
+        <div class="muted" style="font-size: 11.5px">
+          {{ activeTable }} · {{ rowCount.toLocaleString() }} {{ t('db.rowsUnit') }}
+          <span v-if="browseLoading"><span class="spin"></span></span>
+        </div>
+        <div v-if="rowsData.columns.length" style="overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px">
+          <table class="table">
+            <thead>
+              <tr>
+                <th v-for="c in rowsData.columns" :key="c">{{ c }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(r, i) in rowsData.rows" :key="i">
+                <td v-for="(cell, j) in r" :key="j" class="mono" style="font-size: 11.5px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="cell">
+                  {{ cell === 'NULL' ? '' : cell }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else-if="!browseLoading" class="empty" style="padding: 12px 0">{{ t('db.tableEmpty') }}</div>
+        <div v-if="rowCount > pageSize" style="display: flex; gap: 8px; align-items: center">
+          <button class="btn sm" :disabled="page === 0 || browseLoading" @click="page--; loadRows()">←</button>
+          <span class="muted" style="font-size: 12px">{{ page + 1 }} / {{ totalPages() }}</span>
+          <button class="btn sm" :disabled="page + 1 >= totalPages() || browseLoading" @click="page++; loadRows()">→</button>
+        </div>
+      </template>
+    </template>
+
+    <!-- 库列表（浏览模式下隐藏） -->
+    <div v-else-if="dbs.length" class="db-list">
       <div v-for="d in dbs" :key="d.name" class="db-row">
-        <span class="mono db-name">{{ d.name }}</span>
+        <span
+          class="mono db-name"
+          :style="isMysql ? 'cursor: pointer; text-decoration: underline dotted rgba(128,128,128,0.4); text-underline-offset: 3px' : ''"
+          :title="isMysql ? t('db.browseHint') : ''"
+          @click="isMysql && openBrowse(d.name)"
+        >{{ d.name }}</span>
         <span v-if="d.system" class="tag" style="font-size: 9.5px">{{ t('db.system') }}</span>
         <span class="spacer" style="flex: 1"></span>
+        <button v-if="isMysql" class="btn sm" @click="openBrowse(d.name)">{{ t('db.browse') }}</button>
         <button v-if="!d.system" class="btn sm danger" :disabled="busy" @click="del(d.name)">
           {{ t('common.delete') }}
         </button>

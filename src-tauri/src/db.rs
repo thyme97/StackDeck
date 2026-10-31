@@ -100,7 +100,7 @@ fn mysql_args(port: u16, extra: &[&str]) -> Vec<String> {
     args
 }
 
-fn run(prog: &str, args: &[String]) -> Result<String, String> {
+pub(crate) fn run(prog: &str, args: &[String]) -> Result<String, String> {
     let out = Command::new(prog)
         .args(args)
         .output()

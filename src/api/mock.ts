@@ -674,6 +674,20 @@ export async function mockInvoke<T>(
         ],
         { added: 2, removed: 1, same: 2 }
       ] as T
+    // 数据库表浏览（mock：固定示例库）
+    case 'db_tables':
+      return ['users', 'orders', 'migrations'] as T
+    case 'db_table_count':
+      return 3 as T
+    case 'db_table_rows':
+      return {
+        columns: ['id', 'name', 'email', 'created_at'],
+        rows: [
+          ['1', 'Alice', 'alice@example.com', '2026-10-01 09:00:00'],
+          ['2', 'Bob', 'bob@example.com', '2026-10-02 14:30:00'],
+          ['3', 'NULL', 'nobody@example.com', '2026-10-03 18:12:45']
+        ]
+      } as T
     case 'get_sysinfo':
       return {
         ...sysinfo,
