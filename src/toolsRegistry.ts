@@ -82,7 +82,8 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
       { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') },
       { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') },
-      { key: 'diff', label: () => t('tools.diff'), desc: () => D('diff') }
+      { key: 'diff', label: () => t('tools.diff'), desc: () => D('diff') },
+      { key: 'share', label: () => t('tools.share'), desc: () => D('share') }
     ]
   },
   {

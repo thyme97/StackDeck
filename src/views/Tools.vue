@@ -17,6 +17,7 @@ import ToolsBrew from './tools/ToolsBrew.vue'
 import ToolsHttp from './tools/ToolsHttp.vue'
 import ToolsDiff from './tools/ToolsDiff.vue'
 import ToolsJsonYaml from './tools/ToolsJsonYaml.vue'
+import ToolsShare from './tools/ToolsShare.vue'
 
 type Cat = string
 const cat = ref<Cat>('encode')
@@ -131,6 +132,7 @@ watch(query, (q) => {
       <p class="tools-desc">{{ activeSubDesc() }}</p>
       <ToolsSqlite v-if="cat === 'file' && sub === 'sqlite'" />
       <ToolsDiff v-else-if="cat === 'file' && sub === 'diff'" />
+      <ToolsShare v-else-if="cat === 'file' && sub === 'share'" />
       <ToolsJsonYaml v-else-if="cat === 'convert' && sub === 'jsonYaml'" />
       <ToolsHttp v-else-if="cat === 'network' && sub === 'http'" />
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />

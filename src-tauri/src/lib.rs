@@ -37,6 +37,7 @@ mod config_watch;
 mod diff_tool;
 mod db_browser;
 mod yamltoml_tool;
+mod httpshare;
 mod sysinfo;
 mod tools;
 mod util;
@@ -364,6 +365,10 @@ pub fn run() {
             envs::composer_globals_cmd,
             diagnostics::save_checkup_report,
             config_watch::watch_targets,
+            httpshare::http_share_start,
+            httpshare::http_share_stop,
+            httpshare::http_share_status,
+            httpshare::lan_urls,
             db_browser::db_tables,
             db_browser::db_table_count,
             db_browser::db_table_rows,

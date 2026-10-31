@@ -362,6 +362,7 @@ const sysinfo: SysInfo = {
   diskUsedPct: 16.1
 }
 
+let mockShareRunning = false
 let mockSettingsState: Record<string, unknown> = {
   theme: 'dark',
   locale: 'zh',
@@ -678,6 +679,19 @@ export async function mockInvoke<T>(
         ],
         { added: 2, removed: 1, same: 2 }
       ] as T
+    // 目录分享（mock 状态机）
+    case 'http_share_start':
+      mockShareRunning = true
+      return 'http://127.0.0.1:8765/' as T
+    case 'http_share_stop':
+      mockShareRunning = false
+      return true as T
+    case 'http_share_status':
+      return (mockShareRunning
+        ? { running: true, port: 8765, dir: '/Users/demo/demo-dist' }
+        : { running: false }) as T
+    case 'lan_urls':
+      return ['http://127.0.0.1:8765/', 'http://192.168.1.8:8765/'] as T
     // Composer 全局包（mock）
     case 'composer_globals_cmd':
       return [
