@@ -552,6 +552,29 @@ mod tests {
         let (y, m, d, h, mi, s) = ymd_hms(1_767_225_600);
         assert_eq!((y, m, d, h, mi, s), (2026, 1, 1, 0, 0, 0));
     }
+
+    #[test]
+    fn test_list_reports_in() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-reports-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("auto-checkup-20261030.md"), "a").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(dir.join("auto-checkup-20261031.md"), "bb").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(dir.join("checkup-20261031-120000.md"), "ccc").unwrap();
+        std::fs::write(dir.join("unrelated.txt"), "x").unwrap(); // 非报告忽略
+        let list = list_reports_in(&dir);
+        assert_eq!(list.len(), 3);
+        // 最新在前
+        assert!(list[0].name.starts_with("checkup-20261031-12"));
+        assert!(!list[0].auto);
+        assert!(list[1].name.starts_with("auto-checkup-20261031"));
+        assert!(list[1].auto);
+        assert_eq!(list[2].size, 1);
+        // 空目录
+        assert!(list_reports_in(&std::env::temp_dir().join("stackdeck-reports-none")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// 保存体检报告 Markdown（落盘 app_data/reports/checkup-<时间戳>.md，返回路径）
@@ -658,4 +681,54 @@ pub fn auto_checkup_daily() -> Result<String, String> {
     std::fs::write(&path, &md).map_err(|e| format!("写入失败: {e}"))?;
     prune_auto_checkups(&dir, 10);
     Ok(path.to_string_lossy().into_owned())
+}
+
+// ---------------------------------------------------------------------------
+// 体检报告历史（自动体检 UI 入口）
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportEntry {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    pub mtime_ms: u64,
+    pub auto: bool,
+}
+
+/// 列出 reports/ 下的体检报告（mtime 倒序，名称倒序破平）
+pub fn list_reports_in(dir: &std::path::Path) -> Vec<ReportEntry> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let mut out: Vec<ReportEntry> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            if !(name.starts_with("checkup-") || name.starts_with("auto-checkup-")) || !name.ends_with(".md") {
+                return None;
+            }
+            let md = e.metadata().ok()?;
+            let mtime_ms = md
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            Some(ReportEntry {
+                name: name.clone(),
+                path: e.path().to_string_lossy().into_owned(),
+                size: md.len(),
+                mtime_ms,
+                auto: name.starts_with("auto-checkup-"),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.mtime_ms.cmp(&a.mtime_ms).then(b.name.cmp(&a.name)));
+    out
+}
+
+/// 报告历史（诊断页展示）
+#[tauri::command(async)]
+pub fn list_checkup_reports() -> Vec<ReportEntry> {
+    list_reports_in(&crate::mcp_data_dir().join("reports"))
 }

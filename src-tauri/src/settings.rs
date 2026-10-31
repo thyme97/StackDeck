@@ -215,6 +215,48 @@ pub fn load_service_overrides(
         .unwrap_or_default()
 }
 
+// ---------------------------------------------------------------------------
+// 服务健康历史持久化（跨重启条带不断档）：health.json，id → 采样布尔表（最新在右）
+// ---------------------------------------------------------------------------
+
+/// 每服务采样上限（前端展示 40，落盘多留余量）
+pub const HEALTH_CAP: usize = 120;
+
+/// 采样表裁剪：每服务只留最近 cap 条（纯函数）
+pub fn trim_health(
+    mut map: std::collections::HashMap<String, Vec<bool>>,
+    cap: usize,
+) -> std::collections::HashMap<String, Vec<bool>> {
+    for v in map.values_mut() {
+        if v.len() > cap {
+            let keep = v.split_off(v.len() - cap);
+            *v = keep;
+        }
+    }
+    map
+}
+
+pub fn load_health_from(dir: &std::path::Path) -> std::collections::HashMap<String, Vec<bool>> {
+    std::fs::read_to_string(dir.join("health.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_health_to(
+    dir: &std::path::Path,
+    map: &std::collections::HashMap<String, Vec<bool>>,
+) -> Result<(), String> {
+    let trimmed = trim_health(map.clone(), HEALTH_CAP);
+    let json = serde_json::to_string(&trimmed).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("health.json"), json).map_err(|e| format!("写入失败: {e}"))
+}
+
+#[tauri::command]
+pub fn health_load() -> std::collections::HashMap<String, Vec<bool>> {
+    load_health_from(&crate::mcp_data_dir())
+}
+
 /// 端口合并纯函数：def 在前，override 追加去重（单测）
 pub fn merge_ports(def_ports: &[u16], extra: &[u16]) -> Vec<u16> {
     let mut out = def_ports.to_vec();
@@ -366,11 +408,7 @@ pub fn settings_import(src: String, app: AppHandle) -> Result<String, String> {
         let json = serde_json::to_string_pretty(&bundle.sites).map_err(|e| e.to_string())?;
         std::fs::write(&state.path, json).map_err(|e| format!("写入失败: {e}"))?;
     }
-    if let Some(dir) = app
-        .path()
-        .app_data_dir()
-        .ok()
-    {
+    if let Ok(dir) = app.path().app_data_dir() {
         record_service_event(&dir, "settings", "import", "config", true);
     }
     Ok(format!("已导入（站点 {} 个），重启托盘/界面即生效", bundle.sites.len()))
@@ -442,6 +480,30 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"theme":"light"}"#).unwrap();
         assert_eq!(s.locale, "zh");
         assert_eq!(s.refresh_sec, 5);
+    }
+
+    #[test]
+    fn test_health_persist_roundtrip_and_trim() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-health-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let mut map = std::collections::HashMap::new();
+        map.insert("redis".to_string(), vec![true, false, true]);
+        save_health_to(&dir, &map).unwrap();
+        let back = load_health_from(&dir);
+        assert_eq!(back.get("redis").unwrap(), &vec![true, false, true]);
+        // 空目录返回空表
+        assert!(load_health_from(&std::env::temp_dir().join("stackdeck-health-none")).is_empty());
+        // 裁剪：只留最近 cap 条
+        let big = std::collections::HashMap::from([(
+            "mysql".to_string(),
+            (0..150).map(|i| i % 2 == 0).collect::<Vec<bool>>(),
+        )]);
+        let trimmed = trim_health(big, HEALTH_CAP);
+        let v = trimmed.get("mysql").unwrap();
+        assert_eq!(v.len(), HEALTH_CAP);
+        assert!(!v[v.len() - 1]); // 第 149 条：149 % 2 != 0
+        assert!(v[0]); // 第 30 条：30 % 2 == 0
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

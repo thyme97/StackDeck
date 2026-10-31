@@ -1160,6 +1160,30 @@ export async function mockInvoke<T>(
       return `${args.dest}（mock 2048 字节）` as T
     case 'sqlite_backup':
       return `${args.dest}（mock 4096 字节）` as T
+    case 'list_checkup_reports':
+      return [
+        {
+          name: 'auto-checkup-20261031.md',
+          path: '/mock/reports/auto-checkup-20261031.md',
+          size: 451,
+          mtimeMs: 1767225600000,
+          auto: true
+        },
+        {
+          name: 'checkup-20261030-120000.md',
+          path: '/mock/reports/checkup-20261030-120000.md',
+          size: 1024,
+          mtimeMs: 1767139200000,
+          auto: false
+        }
+      ] as T
+    case 'health_load':
+      return {
+        mysql: [true, true, true],
+        redis: [true, false, true]
+      } as T
+    case 'health_save':
+      return undefined as T
     case 'db_query':
     case 'sqlite_query':
       return {

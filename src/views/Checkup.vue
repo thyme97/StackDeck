@@ -6,6 +6,9 @@ import { useServicesStore, useToastStore } from '../stores/services'
 import { errText } from '../utils'
 import { t } from '../i18n'
 import type { DiagnosticIssue, DiagnosticReport } from '../types'
+import EmptyState from '../components/EmptyState.vue'
+import Modal from '../components/Modal.vue'
+import FileViewer from '../components/FileViewer.vue'
 
 const services = useServicesStore()
 const toasts = useToastStore()
@@ -102,7 +105,33 @@ async function exportReport() {
   }
 }
 
-onMounted(run)
+// ===== 报告历史（自动体检 + 手动导出落盘 reports/）=====
+interface ReportEntry {
+  name: string
+  path: string
+  size: number
+  mtimeMs: number
+  auto: boolean
+}
+const reports = ref<ReportEntry[]>([])
+const viewingReport = ref('')
+function humanSize(n: number): string {
+  if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
+  if (n >= 1024) return (n / 1024).toFixed(1) + ' KB'
+  return n + ' B'
+}
+async function loadReports() {
+  try {
+    reports.value = await invoke<ReportEntry[]>('list_checkup_reports')
+  } catch {
+    reports.value = []
+  }
+}
+
+onMounted(() => {
+  run()
+  loadReports()
+})
 </script>
 
 <template>
@@ -195,4 +224,29 @@ onMounted(run)
   <div class="card" v-else-if="report" style="margin-top: 14px">
     <EmptyState kind="check" :title="t('checkup.allGood')" />
   </div>
+
+  <!-- 报告历史（自动体检 + 手动导出） -->
+  <div class="card" v-if="reports.length" style="margin-top: 14px">
+    <h3>{{ t('checkup.reports') }} ({{ reports.length }})</h3>
+    <div v-for="r in reports" :key="r.path" class="path-row">
+      <span class="tag" :class="r.auto ? 'info' : ''" style="font-size: 10px">{{ r.auto ? t('checkup.reportAuto') : t('checkup.reportManual') }}</span>
+      <span class="mono" style="font-size: 12px">{{ r.name }}</span>
+      <span class="muted" style="font-size: 11px">{{ humanSize(r.size) }} · {{ new Date(r.mtimeMs).toLocaleString() }}</span>
+      <span style="flex: 1"></span>
+      <button class="btn sm" @click="viewingReport = r.path">{{ t('checkup.reportView') }}</button>
+    </div>
+  </div>
+
+  <!-- 报告内容查看 -->
+  <Modal
+    v-if="viewingReport"
+    :title="t('checkup.reportView')"
+    :subtitle="viewingReport.split('/').pop()"
+    @close="viewingReport = ''"
+  >
+    <FileViewer :path="viewingReport" />
+    <template #footer>
+      <button class="btn" @click="viewingReport = ''">{{ t('common.close') }}</button>
+    </template>
+  </Modal>
 </template>

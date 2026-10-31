@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 import { invoke } from '../api/client'
 import type { ActionResult, CatalogGroup, ServiceInfo } from '../types'
 
+// 健康历史拉取计数（模块级：每 ~6 轮 poll 刷新一次条带）
+let healthFetchCount = 0
+
 export const useServicesStore = defineStore('services', {
   state: () => ({
     groups: [] as CatalogGroup[],
@@ -32,15 +35,28 @@ export const useServicesStore = defineStore('services', {
     }
   },
   actions: {
+    // 拉取后端落盘的健康采样（后端线程每 30s 采样一轮，窗口隐藏也不断档）
+    async loadHealthHistory() {
+      try {
+        const saved = await invoke<Record<string, boolean[]>>('health_load')
+        const h: Record<string, boolean[]> = {}
+        for (const [id, arr] of Object.entries(saved ?? {})) {
+          if (Array.isArray(arr) && arr.length) h[id] = arr.slice(-40)
+        }
+        this.health = h
+      } catch {
+        /* mock/失败静默 */
+      }
+    },
     async load() {
       this.loading = true
       try {
         this.groups = await invoke<CatalogGroup[]>('get_catalog')
         this.lastUpdated = Date.now()
-        for (const s of this.flat) {
-          const arr = this.health[s.id] ?? (this.health[s.id] = [])
-          arr.push(s.running)
-          if (arr.length > 40) arr.shift()
+        // 健康条带每 ~30s 刷新一次（后端采样节拍；poll 被 document.hidden 暂停时自然停更）
+        healthFetchCount += 1
+        if (healthFetchCount % 6 === 1) {
+          this.loadHealthHistory()
         }
       } finally {
         this.loading = false

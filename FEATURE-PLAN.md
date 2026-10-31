@@ -156,6 +156,7 @@
 | 站点新增「反向代理」模式（nginx proxy_pass / caddy reverse_proxy / apache ProxyPass，含 websocket 升级头，复用既有站点管理 conf 落盘 + hosts 同步） | 功能丰富性 | P2 | FlyEnv 站点工作流（对标 pretty URLs） | ✅ v0.55.0 |
 | 只读 SQL 查询执行器（MySQL/PostgreSQL/SQLite 统一，SELECT/SHOW/DESCRIBE/EXPLAIN 白名单 + INTO OUTFILE 封禁 + MCP stackdeck_db_query） | 功能丰富性 | P2 | DevToys/FlyEnv DB 管理进阶 | ✅ v0.56.0 |
 | 设置与站点导入导出（settings.json+sites.json 打包 JSON，重装/迁移一键搬家用） | 操作性 | P3 | 日常运维 / 重装迁移 | ✅ v0.56.0 |
-| 服务健康历史持久化（跨重启保留最近 N 轮采样，重启后条带不断档） | 界面美化 | P3 | 健康条带增强 | ☐ |
+| 服务健康历史持久化（跨重启保留最近 N 轮采样，重启后条带不断档） | 界面美化 | P3 | 健康条带增强 | ✅ v0.57.0 |
+| 诊断页自动体检报告列表（查看/定位最近 auto-checkup-*.md，自动体检 UI 入口） | 操作性 | P3 | 自动体检闭环 | ✅ v0.57.0 |
 | 服务健康历史条带（最近 N 轮探活着色展示于详情卡，脚本实例同样生效） | 界面美化 | P3 | 运维直觉 | ✅ v0.54.0 |
 | 诊断定时自动体检（每日 run_checks 落盘 reports/，滚动保留最近 10 份） | 操作性 | P3 | 透明度 / 团队分享 | ✅ v0.55.0 |

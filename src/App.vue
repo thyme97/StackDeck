@@ -55,6 +55,8 @@ function restartPolling() {
 
 onMounted(async () => {
   await settings.init()
+  // 先恢复上次会话的健康采样，再开始轮询（条带跨重启连续）
+  await services.loadHealthHistory()
   await poll()
   restartPolling()
   listen('services://changed', () => poll())

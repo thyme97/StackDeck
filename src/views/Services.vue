@@ -799,7 +799,7 @@ onMounted(() => {
               ></span>
             </span>
             <span class="muted" style="font-size: 10.5px">
-              {{ healthSamples(selected.id).length }} × {{ settings.settings.refreshSec }}s
+              {{ healthSamples(selected.id).length }} × 30s
             </span>
           </span>
         </div>

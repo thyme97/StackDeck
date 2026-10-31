@@ -194,6 +194,27 @@ pub fn run() {
                     }
                 });
             }
+            // 「服务健康历史采样」：每 30s 后端采样 running 落盘 health.json（窗口隐藏/最小化也不断档；
+            // 前端 poll 有 document.hidden 省电门槛，跨 Space 时会停摆，故采样不走前端）
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                    loop {
+                        if let Some(state) = handle.try_state::<services::AppState>() {
+                            let dir = projects::app_data_dir(&handle);
+                            let mut map = settings::load_health_from(&dir);
+                            for group in services::build_catalog(&state) {
+                                for svc in group.services {
+                                    map.entry(svc.id).or_default().push(svc.running);
+                                }
+                            }
+                            let _ = settings::save_health_to(&dir, &map);
+                        }
+                        std::thread::sleep(std::time::Duration::from_secs(30));
+                    }
+                });
+            }
             // 「服务自动恢复看护」：30s 巡检，brew 标记 started 但进程死亡 → 连续两轮确认后自动 restart。
             // 防抖：连续 2 次（≈60s）异常才动作，避免正常启动过程被误判；同一服务 5 分钟冷却防止反复拉起。
             {
@@ -286,6 +307,7 @@ pub fn run() {
             settings::save_settings,
             settings::settings_export,
             settings::settings_import,
+            settings::health_load,
             settings::open_data_dir,
             probe::probe_port,
             sites::get_sites,
@@ -385,6 +407,7 @@ pub fn run() {
             envs::npm_globals_cmd,
             envs::composer_globals_cmd,
             diagnostics::save_checkup_report,
+            diagnostics::list_checkup_reports,
             config_watch::watch_targets,
             httpshare::http_share_start,
             httpshare::http_share_stop,

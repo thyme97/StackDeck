@@ -518,6 +518,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
 
 #[tauri::command(async)]
 pub fn get_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogGroup>, String> {
+    eprintln!("[dbg] get_catalog called");
     const TTL: std::time::Duration = std::time::Duration::from_secs(2);
     {
         let cache = state.catalog_cache.lock().unwrap();
