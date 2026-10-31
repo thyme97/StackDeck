@@ -12,6 +12,7 @@ import ToolsSqlite from './tools/ToolsSqlite.vue'
 import ToolsEnv from './tools/ToolsEnv.vue'
 import ToolsDotenv from './tools/ToolsDotenv.vue'
 import ToolsBrew from './tools/ToolsBrew.vue'
+import ToolsHttp from './tools/ToolsHttp.vue'
 
 type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file' | 'env'
 const cat = ref<Cat>('encode')
@@ -47,7 +48,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
       { key: 'aesModes', label: () => t('tools.aesModes'), desc: () => D('aesModes') },
       { key: 'rsa', label: () => t('tools.rsa'), desc: () => D('rsa') },
       { key: 'password', label: () => t('tools.password'), desc: () => D('password') },
-      { key: 'randomKey', label: () => t('tools.randomKey'), desc: () => D('randomKey') }
+      { key: 'randomKey', label: () => t('tools.randomKey'), desc: () => D('randomKey') },
+      { key: 'jwt', label: () => t('tools.jwt'), desc: () => D('jwt') }
     ]
   },
   {
@@ -78,6 +80,7 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     subs: [
       { key: 'ping', label: () => t('tools.ping'), desc: () => D('ping') },
       { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') },
+      { key: 'http', label: () => t('tools.http'), desc: () => D('http') },
       { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') },
       { key: 'dnsWild', label: () => t('tools.dnsWild'), desc: () => D('dnsWild') }
     ]
@@ -155,6 +158,7 @@ watch(cat, () => {
       </div>
       <p class="tools-desc">{{ activeSubDesc() }}</p>
       <ToolsSqlite v-if="cat === 'file' && sub === 'sqlite'" />
+      <ToolsHttp v-else-if="cat === 'network' && sub === 'http'" />
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />
       <ToolsBrew v-else-if="cat === 'env' && sub === 'brewMaintain'" />
       <component :is="current().comp" v-else :sub="sub" />

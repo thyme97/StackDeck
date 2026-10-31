@@ -207,6 +207,27 @@ async function rsaVerifyNow() {
 const algos = ['md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512']
 const hmacAlgos = ['md5', 'sha1', 'sha256', 'sha512']
 
+// JWT 解码（只解码不验签）
+interface JwtInfo {
+  header: string
+  payload: string
+  signature: string
+  claimsTime: [string, string, boolean][]
+  expired: boolean
+}
+const jwtIn = ref('')
+const jwtInfo = ref<JwtInfo | null>(null)
+const jwtErr = ref('')
+async function doJwt() {
+  jwtErr.value = ''
+  jwtInfo.value = null
+  try {
+    jwtInfo.value = await invoke<JwtInfo>('jwt_decode', { token: jwtIn.value })
+  } catch (e) {
+    jwtErr.value = errText(e)
+  }
+}
+
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
@@ -354,6 +375,37 @@ const pick = (k: string) => !props.sub || props.sub === k
         <button v-if="keyOut" class="btn sm" @click="copy(keyOut)">{{ t('common.copy') }}</button>
       </div>
       <pre v-if="keyOut" class="log-box" style="max-height: 80px; margin-top: 10px">{{ keyOut }}</pre>
+    </div>
+
+    <!-- JWT 解码 -->
+    <div v-if="pick('jwt')" class="card" style="grid-column: 1 / -1">
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px">
+        <h3 style="margin: 0">{{ t('tools.jwt') }}</h3>
+        <span class="chip-missing" style="flex-shrink: 0">🔓 {{ t('tools.jwtNoVerify') }}</span>
+      </div>
+      <textarea
+        class="input mono"
+        rows="3"
+        v-model="jwtIn"
+        placeholder="eyJhbGciOi..."
+        style="margin-bottom: 10px"
+      />
+      <div class="btn-group" style="margin-bottom: 10px">
+        <button class="btn sm primary" :disabled="!jwtIn.trim()" @click="doJwt">{{ t('tools.jwtDecode') }}</button>
+        <button v-if="jwtInfo" class="btn sm" @click="copy(jwtInfo.payload)">{{ t('common.copy') }}</button>
+      </div>
+      <div v-if="jwtErr" class="tag err">{{ jwtErr }}</div>
+      <template v-if="jwtInfo">
+        <div v-if="jwtInfo.expired" class="tag err" style="margin-bottom: 8px">{{ t('tools.jwtExpired') }}</div>
+        <div v-for="(c, i) in jwtInfo.claimsTime" :key="i" class="muted" style="font-size: 11.5px; margin-bottom: 4px">
+          <span class="mono">{{ c[0] }}</span> → {{ c[1] }}
+          <span v-if="c[2]" style="color: var(--err)">（已过期）</span>
+        </div>
+        <div class="muted" style="font-size: 11px; margin: 8px 0 4px">Header</div>
+        <pre class="log-box" style="max-height: 120px">{{ jwtInfo.header }}</pre>
+        <div class="muted" style="font-size: 11px; margin: 8px 0 4px">Payload</div>
+        <pre class="log-box" style="max-height: 200px">{{ jwtInfo.payload }}</pre>
+      </template>
     </div>
   </div>
 </template>

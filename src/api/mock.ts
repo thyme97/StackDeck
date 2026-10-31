@@ -637,6 +637,31 @@ export async function mockInvoke<T>(
       ] as T
     case 'brew_cleanup_run':
       return '[mock]==> Cleaning up expired formula\ndone. Freed 42.6 MB' as T
+    // HTTP 请求测试器（mock 回显请求要素）
+    case 'http_request':
+      return {
+        status: 200,
+        latencyMs: 23,
+        headers: [
+          ['content-type', 'application/json; charset=utf-8'],
+          ['x-powered-by', 'StackDeck-mock'],
+          ['cache-control', 'no-store']
+        ],
+        body: '{"ok": true, "echo": {\n  "method": ' + JSON.stringify(args.method) + ',\n  "url": ' + JSON.stringify(args.url) + '\n}}',
+        truncated: false
+      } as T
+    // JWT 解码（mock：固定示例 token 的解码结果）
+    case 'jwt_decode':
+      return {
+        header: '{\n  "alg": "HS256",\n  "typ": "JWT"\n}',
+        payload: '{\n  "sub": "user-42",\n  "name": "Demo",\n  "iat": 1769904000,\n  "exp": 1772496000\n}',
+        signature: '5cTf9x2o0-demo-signature',
+        claimsTime: [
+          ['iat', '2026-02-01 00:00:00 UTC', false],
+          ['exp', '2026-03-03 00:00:00 UTC', false]
+        ],
+        expired: false
+      } as T
     case 'get_sysinfo':
       return {
         ...sysinfo,

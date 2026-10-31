@@ -117,3 +117,5 @@
 | 服务自动恢复看护（opt-in：started 但进程死亡自动重启 + 时间线/通知） | 操作性 | P2 | Laragon keep-alive 思路 | ✅ v0.29.0 |
 | .env 文件编辑器（KV 表格改值、密钥掩码、保留注释与顺序、自动备份） | 功能丰富性 | P2 | Laravel Herd / 日常工作流 | ✅ v0.30.0 |
 | Homebrew 维护（outdated 一键升级、cleanup 预估与执行） | 操作性 | P2 | FlyEnv 清理工具 / brew 生态 | ✅ v0.30.0 |
+| HTTP 请求测试器（方法/URL/头/体 → 状态/耗时/响应头/体，curl 子进程零依赖） | 功能丰富性 | P2 | DevToys / Postman-lite | ✅ v0.31.0 |
+| JWT 解码器（header/payload 可视化 + exp/iat 人性化，不验签提示） | 功能丰富性 | P2 | DevToys / 日常工作流 | ✅ v0.31.0 |
