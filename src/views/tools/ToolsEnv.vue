@@ -91,26 +91,35 @@ const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
 // sub 切到 npmGlobals 时懒加载（组件实例复用，onMounted 不会重跑）
 watch(() => props.sub, (sub) => {
-  if (sub === 'npmGlobals' && !globals.value.length && !globalsLoading.value) loadGlobals()
+  if (sub === 'npmGlobals' && !npmPkgs.value.length && !globalsLoading.value) loadGlobals()
 })
 
 
-// npm 全局包
-interface NpmGlobal {
+// 全局包（npm + Composer）
+interface PkgInfo {
   name: string
   version: string
 }
-const globals = ref<NpmGlobal[]>([])
-const globalsMissing = ref(false)
+const npmPkgs = ref<PkgInfo[]>([])
+const npmPkgsMissing = ref(false)
+const composerPkgs = ref<PkgInfo[]>([])
+const composerPkgMissing = ref(false)
 const globalsLoading = ref(false)
 async function loadGlobals() {
   globalsLoading.value = true
   try {
-    globals.value = await invoke<NpmGlobal[]>('npm_globals_cmd')
-    globalsMissing.value = false
+    npmPkgs.value = await invoke<PkgInfo[]>('npm_globals_cmd')
+    npmPkgsMissing.value = false
   } catch (e) {
-    globalsMissing.value = true
+    npmPkgsMissing.value = true
     if (!/未找到 npm/.test(errText(e))) toasts.error(errText(e))
+  }
+  try {
+    composerPkgs.value = await invoke<PkgInfo[]>('composer_globals_cmd')
+    composerPkgMissing.value = false
+  } catch (e) {
+    composerPkgMissing.value = true
+    if (!/未找到 Composer/.test(errText(e))) toasts.error(errText(e))
   } finally {
     globalsLoading.value = false
   }
@@ -175,17 +184,27 @@ async function loadGlobals() {
 
     <div v-if="pick('npmGlobals')" class="card" style="grid-column: 1 / -1">
       <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px">
-        <h3 style="margin: 0">{{ t('tools.npmGlobals') }}</h3>
+        <h3 style="margin: 0">{{ t('tools.globals') }}</h3>
         <span style="flex: 1"></span>
         <button class="btn sm" :disabled="globalsLoading" @click="loadGlobals">
           <span v-if="globalsLoading" class="spin"></span>
           {{ t('common.refresh') }}
         </button>
       </div>
-      <div v-if="globalsMissing" class="muted" style="font-size: 12px">未找到 npm（nvm 安装需登录 shell PATH 支持）</div>
-      <div v-else-if="!globals.length && !globalsLoading" class="empty" style="padding: 14px 0">{{ t('common.none') }}</div>
-      <div v-else class="log-box mono" style="max-height: 300px; font-size: 12px">
-        <div v-for="g in globals" :key="g.name" style="display: flex; gap: 10px; padding: 2px 0">
+      <div class="section-label">npm</div>
+      <div v-if="npmPkgsMissing" class="muted" style="font-size: 12px">未找到 npm（nvm 安装需登录 shell PATH 支持）</div>
+      <div v-else-if="!npmPkgs.length && !globalsLoading" class="empty" style="padding: 10px 0">{{ t('common.none') }}</div>
+      <div v-else class="log-box mono" style="max-height: 200px; font-size: 12px">
+        <div v-for="g in npmPkgs" :key="g.name" style="display: flex; gap: 10px; padding: 2px 0">
+          <span style="font-weight: 600">{{ g.name }}</span>
+          <span class="muted">{{ g.version }}</span>
+        </div>
+      </div>
+      <div class="section-label" style="margin-top: 12px">Composer</div>
+      <div v-if="composerPkgMissing" class="muted" style="font-size: 12px">未找到 Composer</div>
+      <div v-else-if="!composerPkgs.length && !globalsLoading" class="empty" style="padding: 10px 0">{{ t('common.none') }}</div>
+      <div v-else class="log-box mono" style="max-height: 200px; font-size: 12px">
+        <div v-for="g in composerPkgs" :key="g.name" style="display: flex; gap: 10px; padding: 2px 0">
           <span style="font-weight: 600">{{ g.name }}</span>
           <span class="muted">{{ g.version }}</span>
         </div>

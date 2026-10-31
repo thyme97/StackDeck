@@ -280,3 +280,49 @@ pub fn npm_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
     }
     Ok(parse_npm_globals(&String::from_utf8_lossy(&out.stdout)))
 }
+
+/// 解析 `composer global show` 输出（纯函数）：行首 "name version 描述"
+pub fn parse_composer_globals(text: &str) -> Vec<NpmGlobal> {
+    text.lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            let name = it.next()?;
+            let version = it.next()?;
+            // 过滤表头/说明行（name 必须含 /，如 laravel/installer）
+            if !name.contains('/') {
+                return None;
+            }
+            Some(NpmGlobal { name: name.to_string(), version: version.to_string() })
+        })
+        .collect()
+}
+
+#[tauri::command(async)]
+pub fn composer_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
+    let Some(bin) = crate::util::find_binary("composer", false) else {
+        return Err("未找到 Composer".into());
+    };
+    let out = std::process::Command::new(bin)
+        .args(["global", "show"])
+        .output()
+        .map_err(|e| format!("composer 执行失败: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok(parse_composer_globals(&String::from_utf8_lossy(&out.stdout)))
+}
+
+#[cfg(test)]
+mod globals_tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_composer_globals() {
+        let out = "Changed current directory to /Users/x/.composer\nlaravel/installer  v5.1.0  Laravel installer\npsy/psysh        v0.12.0 psysh\n";
+        let list = parse_composer_globals(out);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "laravel/installer");
+        assert_eq!(list[0].version, "v5.1.0");
+        assert!(parse_composer_globals("No composer.json").is_empty());
+    }
+}

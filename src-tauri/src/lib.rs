@@ -361,6 +361,7 @@ pub fn run() {
             files::quick_look,
             yamltoml_tool::convert_format,
             envs::npm_globals_cmd,
+            envs::composer_globals_cmd,
             diagnostics::save_checkup_report,
             config_watch::watch_targets,
             db_browser::db_tables,

@@ -15,6 +15,13 @@ import ServiceIcon from '../components/ServiceIcon.vue'
 
 // 最近服务事件（启停时间线）
 const recentEvents = ref<{ timestampMs: number; service: string; action: string; source: string; ok: boolean }[]>([])
+const eventFilter = ref<'all' | 'service' | 'config'>('all')
+const isConfigEvent = (e: { source: string }) => e.source === 'watch' || e.source === 'config'
+const filteredEvents = computed(() =>
+  eventFilter.value === 'all'
+    ? recentEvents.value
+    : recentEvents.value.filter((e) => (eventFilter.value === 'config' ? isConfigEvent(e) : !isConfigEvent(e)))
+)
 async function loadEvents() {
   try {
     recentEvents.value = await invoke('get_recent_events', { count: 8 })
@@ -374,8 +381,21 @@ async function toggle(id: string, running: boolean) {
   </div>
 
   <div class="card dash-side-b" v-if="recentEvents.length" style="margin-bottom: 14px">
-    <h3>{{ t('dash.recentEvents') }}</h3>
-    <div v-for="(e, i) in recentEvents" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
+    <h3>
+      {{ t('dash.recentEvents') }}
+      <span style="margin-left: auto; display: flex; gap: 4px">
+        <button
+          v-for="f in (['all', 'service', 'config'] as const)"
+          :key="f"
+          class="btn sm"
+          :class="{ primary: eventFilter === f }"
+          style="font-size: 10.5px; padding: 2px 8px"
+          @click="eventFilter = f"
+        >{{ t('dash.ev' + f) }}</button>
+      </span>
+    </h3>
+    <div v-if="!filteredEvents.length" class="muted" style="font-size: 11.5px; padding: 6px 0">{{ t('dash.evNone') }}</div>
+    <div v-for="(e, i) in filteredEvents" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
       <span class="dot" :class="e.action === 'start' ? 'ok' : ''" style="width: 7px; height: 7px"></span>
       <span class="mono" style="font-weight: 600">{{ e.service }}</span>
       <span class="muted">{{ e.action === 'start' ? t('svc.start') : e.action === 'stop' ? t('svc.stop') : e.action }}</span>

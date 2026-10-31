@@ -678,6 +678,12 @@ export async function mockInvoke<T>(
         ],
         { added: 2, removed: 1, same: 2 }
       ] as T
+    // Composer 全局包（mock）
+    case 'composer_globals_cmd':
+      return [
+        { name: 'laravel/installer', version: 'v5.1.0' },
+        { name: 'psy/psysh', version: 'v0.12.3' }
+      ] as T
     // 体检报告落盘（mock 返回模拟路径）
     case 'save_checkup_report':
       return '/Users/demo/Library/Application Support/com.stackdeck.app/reports/checkup-20261031-120000.md' as T
