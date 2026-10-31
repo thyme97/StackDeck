@@ -5,6 +5,15 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+/// 服务自定义覆盖：端口并集 + 额外配置/日志路径（脚本启动实例纳管）
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ServiceOverride {
+    pub ports: Vec<u16>,
+    pub configs: Vec<String>,
+    pub logs: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServiceGroup {
@@ -49,6 +58,9 @@ pub struct Settings {
     /// 目录分享：上次分享的目录（连续性）
     #[serde(default)]
     pub share_dir: String,
+    /// 服务自定义覆盖（id → 端口/配置/日志）
+    #[serde(default)]
+    pub service_overrides: std::collections::HashMap<String, ServiceOverride>,
 }
 
 fn default_true_watch() -> bool {
@@ -85,6 +97,7 @@ impl Default for Settings {
             watch_config_changes: true,
             service_order: vec![],
             share_dir: String::new(),
+            service_overrides: std::collections::HashMap::new(),
         }
     }
 }
@@ -200,6 +213,28 @@ pub fn load_locale(data_dir: &std::path::Path) -> String {
         .unwrap_or_else(|| "zh".into())
 }
 
+/// 从数据目录读服务覆盖表（build_catalog / MCP 共用）
+pub fn load_service_overrides(
+    data_dir: &std::path::Path,
+) -> std::collections::HashMap<String, ServiceOverride> {
+    std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| s.service_overrides)
+        .unwrap_or_default()
+}
+
+/// 端口合并纯函数：def 在前，override 追加去重（单测）
+pub fn merge_ports(def_ports: &[u16], extra: &[u16]) -> Vec<u16> {
+    let mut out = def_ports.to_vec();
+    for p in extra {
+        if *p != 0 && !out.contains(p) {
+            out.push(*p);
+        }
+    }
+    out
+}
+
 /// 服务排序纯函数：按 order 索引排，未列出的保尾随原相对顺序（单测）
 pub fn order_services<'a>(mut list: Vec<&'a str>, order: &[String]) -> Vec<&'a str> {
     list.sort_by_key(|id| {
@@ -266,6 +301,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_merge_ports() {
+        assert_eq!(merge_ports(&[6379], &[6380, 6379, 0]), vec![6379, 6380]);
+        assert_eq!(merge_ports(&[], &[11211]), vec![11211]);
+        assert_eq!(merge_ports(&[80], &[]), vec![80]);
+    }
+
+    #[test]
     fn test_order_services() {
         let list = vec!["nginx", "redis", "mysql", "php"];
         let order = vec!["mysql".to_string(), "redis".to_string()];
@@ -297,6 +339,7 @@ mod tests {
             watch_config_changes: true,
             service_order: vec!["redis".into(), "mysql".into()],
             share_dir: "/tmp/share".into(),
+            service_overrides: std::collections::HashMap::new(),
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();

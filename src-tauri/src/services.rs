@@ -308,6 +308,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
         }
     }
     let listen = scan_listening();
+    let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
 
     let mut versions = state.versions.lock().unwrap().clone();
 
@@ -341,10 +342,15 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             .split('@')
             .next()
             .unwrap_or(def.id);
+        let ov = overrides.get(def.id);
+        let ports_list = crate::settings::merge_ports(
+            def.ports,
+            ov.map(|o| o.ports.as_slice()).unwrap_or(&[]),
+        );
         let mut running = false;
         let mut listening_ports = vec![];
         let mut detected_pid: Option<u32> = None;
-        for p in def.ports {
+        for p in &ports_list {
             if let Some((name, pid)) = listen.get(p) {
                 let name_matches = name.to_lowercase().contains(&family.to_lowercase());
                 if name_matches || process_belongs_to(*pid, family) {
@@ -388,7 +394,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             }
         };
 
-        let info = ServiceInfo {
+        let mut info = ServiceInfo {
             id: def.id.to_string(),
             group: def.group.key().to_string(),
             kind: match def.kind {
@@ -401,10 +407,9 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             version,
             brew_state: brew_state.to_string(),
             running,
-            ports: def.ports.to_vec(),
+            ports: ports_list.clone(),
             listening_ports,
-            port_processes: def
-                .ports
+            port_processes: ports_list
                 .iter()
                 .filter_map(|p| {
                     listen
@@ -423,8 +428,27 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             web_url: catalog::web_url(def.id).map(|s| s.to_string()),
             error: None,
         };
+        // 用户自定义覆盖路径：追加（缺失也展示 exists=false——用户显式意图）
+        if let Some(ov) = ov {
+            for c in &ov.configs {
+                let expanded = crate::util::expand_home(c);
+                let (is_dir, exists) = (std::path::Path::new(&expanded).is_dir(), std::path::Path::new(&expanded).exists());
+                let entry = PathInfo { path: expanded, is_dir, exists };
+                if !info.configs.iter().any(|x| x.path == entry.path) {
+                    info.configs.push(entry);
+                }
+            }
+            for l in &ov.logs {
+                let expanded = crate::util::expand_home(l);
+                let (is_dir, exists) = (std::path::Path::new(&expanded).is_dir(), std::path::Path::new(&expanded).exists());
+                let entry = PathInfo { path: expanded, is_dir, exists };
+                if !info.logs.iter().any(|x| x.path == entry.path) {
+                    info.logs.push(entry);
+                }
+            }
+        }
+
         // 未安装的服务不可能在运行（端口/进程可能属于同族服务，双保险清零）
-        let mut info = info;
         if !installed {
             info.running = false;
             info.listening_ports.clear();

@@ -523,7 +523,23 @@ export async function mockInvoke<T>(
 ): Promise<T> {
   await sleep(120)
   switch (cmd) {
-    case 'get_catalog':
+    case 'get_catalog': {
+      // 应用用户自定义覆盖（端口并集 + 配置/日志追加），与后端 build_catalog 行为一致
+      const ovs = (mockSettingsState.serviceOverrides ?? {}) as Record<string, { ports?: number[]; configs?: string[]; logs?: string[] }>
+      const merged = structuredClone(groups).map((g: CatalogGroup) => ({
+        ...g,
+        services: g.services.map((svc) => {
+          const ov = ovs[svc.id]
+          if (!ov) return svc
+          const ports = [...svc.ports, ...(ov.ports ?? []).filter((p) => !svc.ports.includes(p))]
+          const configs = [...svc.configs, ...(ov.configs ?? []).filter((c) => !svc.configs.some((x) => x.path === c)).map((c) => ({ path: c, isDir: c.endsWith('/'), exists: false }))]
+          const logs = [...svc.logs, ...(ov.logs ?? []).filter((l) => !svc.logs.some((x) => x.path === l)).map((l) => ({ path: l, isDir: l.endsWith('/'), exists: false }))]
+          return { ...svc, ports, configs, logs }
+        })
+      }))
+      return merged as unknown as T
+    }
+    case 'get_catalog_orig':
       return structuredClone(groups) as T
     case 'refresh_versions':
       return undefined as T

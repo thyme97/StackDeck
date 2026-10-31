@@ -33,7 +33,7 @@ const router = useRouter()
 
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
-const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db'>('info')
+const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db' | 'custom'>('info')
 const logPath = ref('')
 const logContent = ref('')
 const logLoading = ref(false)
@@ -395,6 +395,7 @@ watch(selectedId, async (id) => {
   if (id && route.query.svc !== id) {
     router.replace({ query: { ...route.query, svc: id } })
   }
+  if (id && selected.value) loadCustom(selected.value)
   tab.value = 'info'
   // Redis 运行中时直接打开键值浏览器
   if (id === 'redis' && services.byId(id)?.running) {
@@ -446,6 +447,36 @@ async function refreshLog() {
   } finally {
     logLoading.value = false
   }
+}
+
+// ---- 自定义覆盖：端口/配置/日志（脚本启动实例纳管）----
+const customPorts = ref('')
+const customConfigs = ref('')
+const customLogs = ref('')
+function loadCustom(svc: ServiceInfo) {
+  const ov = settings.settings.serviceOverrides?.[svc.id]
+  customPorts.value = (ov?.ports ?? []).join(', ')
+  customConfigs.value = (ov?.configs ?? []).join('\n')
+  customLogs.value = (ov?.logs ?? []).join('\n')
+}
+async function saveCustom(svc: ServiceInfo) {
+  const ports = customPorts.value
+    .split(',')
+    .map((x) => Number(x.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0 && n < 65536)
+  const map = { ...(settings.settings.serviceOverrides ?? {}) }
+  const empty = !ports.length && !customConfigs.value.trim() && !customLogs.value.trim()
+  if (empty) delete map[svc.id]
+  else
+    map[svc.id] = {
+      ports,
+      configs: customConfigs.value.split('\n').map((x) => x.trim()).filter(Boolean),
+      logs: customLogs.value.split('\n').map((x) => x.trim()).filter(Boolean)
+    }
+  await settings.save({ serviceOverrides: map })
+  toasts.success(t('svc.customSaved'))
+  tab.value = 'info'
+  await services.load()
 }
 
 async function act(s: ServiceInfo, action: 'start' | 'stop' | 'restart') {
@@ -670,6 +701,9 @@ onMounted(() => {
         <button v-if="selected.kind === 'service' || selected.binaries.length" class="tab" :class="{ active: tab === 'versions' }" @click="tab = 'versions'">
           {{ t('svc.versions') }}
         </button>
+        <button class="tab" :class="{ active: tab === 'custom' }" @click="tab = 'custom'; loadCustom(selected)">
+          {{ t('svc.customTab') }}
+        </button>
         <button class="tab" :class="{ active: tab === 'configs' }" @click="tab = 'configs'">
           {{ t('svc.configs') }} ({{ selected.configs.length }})
         </button>
@@ -858,6 +892,24 @@ onMounted(() => {
       <!-- 数据库管理 -->
       <div v-else-if="tab === 'db'">
         <Databases :service-id="selected.id" :port="selected.ports[0] ?? 0" />
+      </div>
+
+      <!-- 自定义覆盖 -->
+      <div v-else-if="tab === 'custom'">
+        <p class="muted" style="font-size: 12px; margin-bottom: 10px">{{ t('svc.customHint') }}</p>
+        <div style="margin-bottom: 10px">
+          <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('svc.customPorts') }}</div>
+          <input v-model="customPorts" class="input mono" style="width: 280px; font-size: 12px" placeholder="6380, 16379" />
+        </div>
+        <div style="margin-bottom: 10px">
+          <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('svc.customConfigs') }}</div>
+          <textarea v-model="customConfigs" class="input mono" rows="4" style="font-size: 12px" placeholder="~/soft/redis/redis.conf" />
+        </div>
+        <div style="margin-bottom: 10px">
+          <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('svc.customLogs') }}</div>
+          <textarea v-model="customLogs" class="input mono" rows="3" style="font-size: 12px" placeholder="~/soft/redis/redis.log" />
+        </div>
+        <button class="btn sm primary" @click="saveCustom(selected)">{{ t('common.save') }}</button>
       </div>
     </div>
   </div>

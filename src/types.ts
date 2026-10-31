@@ -226,6 +226,14 @@ export interface AppSettings {
   serviceOrder?: string[]
   /** 目录分享：上次分享的目录 */
   shareDir?: string
+  /** 服务自定义覆盖（id → 端口/配置/日志） */
+  serviceOverrides?: Record<string, ServiceOverride>
+}
+
+export interface ServiceOverride {
+  ports: number[]
+  configs: string[]
+  logs: string[]
 }
 
 export interface EnvVar {
