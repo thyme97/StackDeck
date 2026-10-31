@@ -173,6 +173,35 @@ function moveService(s: { id: string }, dir: -1 | 1) {
   toasts.success(t('svc.reordered'))
 }
 
+// 列表拖拽排序（同组内移动，合并逻辑与右键上移/下移一致）
+const dragSvcId = ref('')
+const dragOverSvcId = ref('')
+function onSvcDragStart(s: { id: string }, e: DragEvent) {
+  dragSvcId.value = s.id
+  e.dataTransfer?.setData('text/plain', s.id)
+}
+function onSvcDragOver(s: { id: string }) {
+  dragOverSvcId.value = s.id
+}
+function onSvcDrop(s: { id: string }) {
+  const from = dragSvcId.value
+  dragOverSvcId.value = ''
+  dragSvcId.value = ''
+  if (!from || from === s.id) return
+  const cur = services.groups.find((g) => g.services.some((x) => x.id === from))
+  if (!cur || !cur.services.some((x) => x.id === s.id)) return
+  const ids = cur.services.map((x) => x.id)
+  const display = [...ids].sort((a, b) => orderIndexOf(a) - orderIndexOf(b))
+  const fi = display.indexOf(from)
+  const ti = display.indexOf(s.id)
+  if (fi < 0 || ti < 0) return
+  const [moved] = display.splice(fi, 1)
+  display.splice(ti, 0, moved)
+  const merged = [...display, ...serviceOrder.value.filter((id) => !display.includes(id)), ...ids.filter((id) => !display.includes(id) && !serviceOrder.value.includes(id))]
+  settings.save({ serviceOrder: merged })
+  toasts.success(t('svc.reordered'))
+}
+
 // 版本列表
 const versions = ref<VersionInfo[]>([])
 const versionsLoading = ref(false)
@@ -662,9 +691,14 @@ onMounted(() => {
           v-for="s in g.services"
           :key="s.id"
           class="svc-item"
-          :class="{ active: !selectMode && s.id === selectedId }"
+          :class="{ active: !selectMode && s.id === selectedId, dragging: dragSvcId === s.id, over: dragOverSvcId === s.id && dragSvcId !== s.id }"
+          draggable="true"
           @click="selectMode ? pickClick(s, $event) : (selectedId = s.id)"
           @contextmenu="svcMenu($event, s)"
+          @dragstart="onSvcDragStart(s, $event)"
+          @dragover.prevent="onSvcDragOver(s)"
+          @drop.prevent="onSvcDrop(s)"
+          @dragend="dragSvcId = ''; dragOverSvcId = ''"
         >
           <input
             v-if="selectMode"

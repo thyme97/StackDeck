@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 网络：Ping / DNS
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import { invoke } from '../../api/client'
 import { errText } from '../../utils'
 import { withTask } from '../../composables/tasks'
@@ -130,6 +130,51 @@ async function dnsWire(tld: string) {
   }
 }
 
+// ---- URL 解析器：拆解 + query 表格 + 参数转 JSON + 重建 ----
+const urlIn = ref('https://example.com:8443/api/users?id=42&role=admin&tag=a&tag=b#top')
+interface UrlPart { key: string; value: string }
+const urlParts = ref<UrlPart[]>([])
+const urlQuery = ref<[string, string][]>([])
+const urlErr = ref('')
+
+function parseUrl() {
+  urlErr.value = ''
+  const raw = urlIn.value.trim()
+  if (!raw) { urlParts.value = []; urlQuery.value = []; return }
+  try {
+    const u = new URL(raw)
+    urlParts.value = [
+      { key: t('tools.urlProtocol'), value: u.protocol.replace(/:$/, '') },
+      { key: t('tools.urlHost'), value: u.hostname },
+      { key: t('tools.urlPort'), value: u.port || (u.protocol === 'https:' ? '443' : u.protocol === 'http:' ? '80' : '—') },
+      { key: t('tools.urlPath'), value: u.pathname },
+      { key: t('tools.urlHash'), value: u.hash.replace(/^#/, '') || '—' }
+    ]
+    urlQuery.value = [...u.searchParams.entries()]
+  } catch (e) {
+    urlErr.value = String(e)
+    urlParts.value = []
+    urlQuery.value = []
+  }
+}
+const urlJson = computed(() =>
+  JSON.stringify(Object.fromEntries(urlQuery.value.map(([k, v]) => {
+    // 同名多值 → 数组
+    const dup = urlQuery.value.filter(([x]) => x === k)
+    return [k, dup.length > 1 ? urlQuery.value.filter(([x]) => x === k).map(([, y]) => y) : v]
+  })), null, 2)
+)
+const urlRebuilt = computed(() => {
+  if (!urlParts.value.length) return ''
+  const q = urlQuery.value
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&')
+  const p = urlParts.value
+  const port = p.find((x) => x.key === t('tools.urlPort'))?.value ?? ''
+  const hasPort = port && port !== '—' && !((p[0].value === 'https' && port === '443') || (p[0].value === 'http' && port === '80'))
+  return `${p[0].value}://${p[1].value}${hasPort ? ':' + port : ''}${p[3].value}${q ? '?' + q : ''}${p[4].value && p[4].value !== '—' ? '#' + p[4].value : ''}`
+})
+
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
@@ -221,6 +266,44 @@ const pick = (k: string) => !props.sub || props.sub === k
           </button>
         </div>
       </div>
+    </div>
+
+    <!-- URL 解析器 -->
+    <div v-if="pick('urlParse')" class="card">
+      <h3>{{ t('tools.urlParse') }}</h3>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+        <input class="input mono" v-model="urlIn" style="flex: 1; min-width: 240px" @keyup.enter="parseUrl" />
+        <button class="btn sm primary" @click="parseUrl">{{ t('tools.urlGo') }}</button>
+      </div>
+      <div v-if="urlErr" style="color: var(--err); font-size: 12px; margin-bottom: 8px">{{ urlErr }}</div>
+      <template v-if="urlParts.length">
+        <div class="kv" v-for="p in urlParts" :key="p.key" style="display: flex; gap: 10px; padding: 4px 0; font-size: 12.5px">
+          <span class="muted" style="width: 64px; flex: none">{{ p.key }}</span>
+          <span class="mono" style="word-break: break-all">{{ p.value }}</span>
+        </div>
+        <div v-if="urlQuery.length" style="margin-top: 10px">
+          <div class="muted" style="font-size: 11.5px; margin-bottom: 4px">Query ({{ urlQuery.length }})</div>
+          <div style="overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px">
+            <table class="table">
+              <thead><tr><th>key</th><th>value</th></tr></thead>
+              <tbody>
+                <tr v-for="[k, v] in urlQuery" :key="k + v">
+                  <td class="mono" style="font-size: 11.5px">{{ k }}</td>
+                  <td class="mono" style="font-size: 11.5px; word-break: break-all">{{ v }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div style="margin-top: 10px">
+          <div class="muted" style="font-size: 11.5px; margin-bottom: 4px">JSON</div>
+          <pre class="log-box mono" style="padding: 10px; max-height: 180px; margin: 0">{{ urlJson }}</pre>
+        </div>
+        <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center">
+          <span class="muted" style="font-size: 11.5px; flex: none">{{ t('tools.urlRebuild') }}</span>
+          <span class="mono" style="flex: 1; min-width: 0; font-size: 11.5px; word-break: break-all">{{ urlRebuilt }}</span>
+        </div>
+      </template>
     </div>
   </div>
 </template>

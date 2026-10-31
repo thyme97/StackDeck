@@ -988,3 +988,12 @@ textarea.input:focus {
   opacity: 0.85;
   flex: none;
 }
+
+/* 服务列表拖拽态（同站点卡片） */
+.svc-item.dragging {
+  opacity: 0.4;
+}
+.svc-item.over {
+  border-color: var(--accent);
+  border-style: dashed;
+}

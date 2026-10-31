@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 转换：时间戳 / 进制 / 颜色
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
 import { t } from '../../i18n'
@@ -141,6 +141,36 @@ onMounted(() => {
   tsToDate()
 })
 
+// ---- 命名风格转换器：拆词 → 六种形态一键生成 ----
+const caseIn = ref('user_account_name')
+function splitWords(input: string): string[] {
+  return input
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+}
+const caseWords = computed(() => splitWords(caseIn.value).map((w) => w.toLowerCase()))
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1)
+const caseRows = computed(() => {
+  const w = caseWords.value
+  if (!w.length) return []
+  return [
+    { key: 'camel', label: t('tools.caseCamel'), value: w.map((x, i) => (i ? cap(x) : x)).join('') },
+    { key: 'pascal', label: t('tools.casePascal'), value: w.map(cap).join('') },
+    { key: 'snake', label: t('tools.caseSnake'), value: w.join('_') },
+    { key: 'kebab', label: t('tools.caseKebab'), value: w.join('-') },
+    { key: 'constant', label: t('tools.caseConstant'), value: w.join('_').toUpperCase() },
+    { key: 'title', label: t('tools.caseTitle'), value: w.map(cap).join(' ') }
+  ]
+})
+const copiedKey = ref('')
+async function copyCase(key: string, value: string) {
+  await copy(value)
+  copiedKey.value = key
+  setTimeout(() => (copiedKey.value = ''), 1500)
+}
+
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
@@ -207,4 +237,23 @@ const pick = (k: string) => !props.sub || props.sub === k
       </div>
     </div>
   </div>
+    <!-- 命名风格 -->
+    <div v-if="pick('case')" class="card">
+      <h3>{{ t('tools.case') }}</h3>
+      <input
+        class="input mono"
+        v-model="caseIn"
+        :placeholder="t('tools.casePh')"
+        style="width: 100%; margin-bottom: 10px"
+      />
+      <div v-for="r in caseRows" :key="r.key" style="display: flex; align-items: center; gap: 8px; padding: 5px 0">
+        <span class="muted" style="width: 92px; flex: none; font-size: 11.5px">{{ r.label }}</span>
+        <span class="mono" style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ r.value }}</span>
+        <button class="btn sm" style="flex: none" @click="copyCase(r.key, r.value)">
+          {{ copiedKey === r.key ? '✓' : t('common.copy') }}
+        </button>
+      </div>
+    </div>
+
+    <!-- JSON ⇄ YAML/TOML -->
 </template>

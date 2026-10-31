@@ -59,6 +59,7 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'timestamp', label: () => t('tools.timestamp'), desc: () => D('timestamp') },
       { key: 'base', label: () => t('tools.base'), desc: () => D('base') },
       { key: 'color', label: () => t('tools.color'), desc: () => D('color') },
+      { key: 'case', label: () => t('tools.case'), desc: () => D('case') },
       { key: 'jsonYaml', label: () => t('tools.jsonYaml'), desc: () => D('jsonYaml') }
     ]
   },
@@ -70,7 +71,8 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') },
       { key: 'http', label: () => t('tools.http'), desc: () => D('http') },
       { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') },
-      { key: 'dnsWild', label: () => t('tools.dnsWild'), desc: () => D('dnsWild') }
+      { key: 'dnsWild', label: () => t('tools.dnsWild'), desc: () => D('dnsWild') },
+      { key: 'urlParse', label: () => t('tools.urlParse'), desc: () => D('urlParse') }
     ]
   },
   {
