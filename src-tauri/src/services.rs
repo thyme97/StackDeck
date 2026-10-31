@@ -253,6 +253,43 @@ fn expand_paths(patterns: &[&str], limit: usize, include_missing: bool) -> Vec<P
 // 状态汇总
 // ---------------------------------------------------------------------------
 
+/// 解析 minio 进程命令行 → (数据目录, 证书目录)（纯函数）。
+/// 两种形态都能解：brew（certs inline + 目录在末尾）与脚本
+/// （`server <data> --console-address :9001 --license <file>`）。
+pub fn parse_minio_cmd(cmd: &str) -> (Option<String>, Option<String>) {
+    let tokens: Vec<&str> = cmd.split_whitespace().collect();
+    let Some(server_pos) = tokens.iter().position(|t| *t == "server") else {
+        return (None, None);
+    };
+    // 需要跳过"独立 flag 值"的 flag
+    const VALUE_FLAGS: &[&str] = &["--address", "--console-address", "--certs-dir", "--license"];
+    let mut data: Option<String> = None;
+    let mut certs: Option<String> = None;
+    let mut pending: Option<&str> = None; // 等待取值的 flag
+    for t in &tokens[server_pos + 1..] {
+        if let Some(flag) = pending {
+            pending = None;
+            if flag == "--certs-dir" {
+                certs = Some(t.to_string());
+            }
+            continue;
+        }
+        if let Some(inline) = t.strip_prefix("--certs-dir=") {
+            certs = Some(inline.to_string());
+            continue;
+        }
+        if t.starts_with('-') {
+            if VALUE_FLAGS.contains(t) {
+                pending = Some(t);
+            }
+            continue;
+        }
+        // 非 flag：数据目录候选（最后一个生效）
+        data = Some(t.to_string());
+    }
+    (data, certs)
+}
+
 /// 核心目录构建（不依赖 Tauri，GUI 与 MCP Server 共用）
 pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
     let state = app_state;
@@ -306,12 +343,14 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             .unwrap_or(def.id);
         let mut running = false;
         let mut listening_ports = vec![];
+        let mut detected_pid: Option<u32> = None;
         for p in def.ports {
             if let Some((name, pid)) = listen.get(p) {
                 let name_matches = name.to_lowercase().contains(&family.to_lowercase());
                 if name_matches || process_belongs_to(*pid, family) {
                     listening_ports.push(*p);
                     running = true;
+                    detected_pid = Some(*pid);
                 }
             }
         }
@@ -323,6 +362,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                             if let Ok(pid) = pid.trim().parse::<u32>() {
                                 if process_belongs_to(pid, family) {
                                     running = true;
+                                    detected_pid = Some(pid);
                                     break 'procs;
                                 }
                             }
@@ -390,6 +430,33 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             info.listening_ports.clear();
             info.port_processes.clear();
         }
+
+        // minio 运行时探测：无论 brew 还是脚本启动，从进程命令行解析实际数据/证书目录
+        // （脚本常自定义 DATA_DIR/日志，预设路径都是"未创建"，真实目录在这里补齐）
+        if def.id == "minio" {
+            if let Some(pid) = detected_pid {
+                if let Ok(out) = run_capture("/bin/ps", &["-o", "command=", "-p", &pid.to_string()]) {
+                    let (data, certs) = parse_minio_cmd(String::from_utf8_lossy(&out.stdout).trim());
+                    let mut runtime: Vec<PathInfo> = vec![];
+                    if let Some(d) = data {
+                        if std::path::Path::new(&d).is_dir() {
+                            runtime.push(PathInfo { path: d, is_dir: true, exists: true });
+                        }
+                    }
+                    if let Some(c) = certs {
+                        if std::path::Path::new(&c).is_dir() {
+                            runtime.push(PathInfo { path: c, is_dir: true, exists: true });
+                        }
+                    }
+                    for p in runtime {
+                        if !info.configs.iter().any(|c| c.path == p.path) {
+                            info.configs.push(p);
+                        }
+                    }
+                }
+            }
+        }
+
 
         match groups.iter_mut().find(|g| g.key == def.group.key()) {
             Some(g) => g.services.push(info),
@@ -946,6 +1013,46 @@ mod tests {
         assert_eq!(format_uptime(3600 * 3 + 240), "3:04:00");
         assert_eq!(format_uptime(86400 + 3661), "1天 01:01:01");
         assert_eq!(format_uptime(9 * 86400), "9天 00:00:00");
+    }
+
+    // 真机 e2e（--ignored 显式运行）：minio 脚本启动时运行时探测应带出真实数据目录
+    #[test]
+    #[ignore]
+    fn test_minio_runtime_detection_real() {
+        let state = AppState::default();
+        let groups = build_catalog(&state);
+        let minio = groups
+            .iter()
+            .flat_map(|g| &g.services)
+            .find(|s| s.id == "minio")
+            .expect("minio 在目录中");
+        if minio.running {
+            let has_runtime = minio
+                .configs
+                .iter()
+                .any(|c| c.exists && c.is_dir && c.path.contains("MinIO/data"));
+            assert!(has_runtime, "运行中 minio 应带出真实数据目录: {:?}", minio.configs);
+        }
+    }
+
+    #[test]
+    fn test_parse_minio_cmd() {
+        // brew services 形态：certs inline、目录在末尾
+        let cmd = "/opt/homebrew/bin/minio server --certs-dir=/opt/homebrew/etc/minio/certs --address=:9000 --console-address=:9001 /opt/homebrew/var/minio";
+        let (data, certs) = parse_minio_cmd(cmd);
+        assert_eq!(data.as_deref(), Some("/opt/homebrew/var/minio"));
+        assert_eq!(certs.as_deref(), Some("/opt/homebrew/etc/minio/certs"));
+        // 脚本形态：目录紧跟 server，flag 带独立值
+        let cmd2 = "/opt/homebrew/bin/minio server /Volumes/DiskA/Data/ObjectStorage/MinIO/data --console-address :9001 --license /Users/thyme/soft/minio/minio.license";
+        let (data2, certs2) = parse_minio_cmd(cmd2);
+        assert_eq!(data2.as_deref(), Some("/Volumes/DiskA/Data/ObjectStorage/MinIO/data"));
+        assert_eq!(certs2, None);
+        // 独立 --certs-dir 值不被误认为数据目录
+        let (data3, certs3) = parse_minio_cmd("minio server --certs-dir /etc/certs /data/x");
+        assert_eq!(data3.as_deref(), Some("/data/x"));
+        assert_eq!(certs3.as_deref(), Some("/etc/certs"));
+        // 非 server 命令
+        assert_eq!(parse_minio_cmd("minio --version"), (None, None));
     }
 
     #[test]
