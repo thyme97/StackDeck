@@ -10,6 +10,8 @@ import ToolsNetwork from './tools/ToolsNetwork.vue'
 import ToolsFile from './tools/ToolsFile.vue'
 import ToolsSqlite from './tools/ToolsSqlite.vue'
 import ToolsEnv from './tools/ToolsEnv.vue'
+import ToolsDotenv from './tools/ToolsDotenv.vue'
+import ToolsBrew from './tools/ToolsBrew.vue'
 
 type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file' | 'env'
 const cat = ref<Cat>('encode')
@@ -98,7 +100,9 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     comp: markRaw(ToolsEnv),
     subs: [
       { key: 'npmRegistry', label: () => 'npm 镜像源', desc: () => D('npmRegistry') },
-      { key: 'composerRegistry', label: () => 'Composer 镜像源', desc: () => D('composerRegistry') }
+      { key: 'composerRegistry', label: () => 'Composer 镜像源', desc: () => D('composerRegistry') },
+      { key: 'dotenv', label: () => t('tools.dotenv'), desc: () => D('dotenv') },
+      { key: 'brewMaintain', label: () => t('tools.brewMaintain'), desc: () => D('brewMaintain') }
     ]
   }
 ]
@@ -151,6 +155,8 @@ watch(cat, () => {
       </div>
       <p class="tools-desc">{{ activeSubDesc() }}</p>
       <ToolsSqlite v-if="cat === 'file' && sub === 'sqlite'" />
+      <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />
+      <ToolsBrew v-else-if="cat === 'env' && sub === 'brewMaintain'" />
       <component :is="current().comp" v-else :sub="sub" />
     </div>
   </div>

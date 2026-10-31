@@ -29,6 +29,8 @@ mod svcport;
 mod sites;
 mod sqlite_tool;
 mod tray;
+mod env_tool;
+mod brew_maintain;
 mod sysinfo;
 mod tools;
 mod util;
@@ -334,6 +336,12 @@ pub fn run() {
             sqlite_tool::sqlite_table_count,
             sqlite_tool::sqlite_preview_rows,
             sqlite_tool::sqlite_table_schema,
+            env_tool::env_parse_text,
+            env_tool::env_file_save,
+            brew_maintain::brew_outdated,
+            brew_maintain::brew_upgrade,
+            brew_maintain::brew_cleanup_dry,
+            brew_maintain::brew_cleanup_run,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

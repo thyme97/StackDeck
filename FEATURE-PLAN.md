@@ -115,3 +115,5 @@
 | --- | --- | --- | --- | --- |
 | SQLite 数据库查看器（表格/行预览/表结构，只读守护） | 功能丰富性 | P2 | FlyEnv/Laragon DB 管理；macOS 自带 sqlite3 零依赖 | ✅ v0.29.0 |
 | 服务自动恢复看护（opt-in：started 但进程死亡自动重启 + 时间线/通知） | 操作性 | P2 | Laragon keep-alive 思路 | ✅ v0.29.0 |
+| .env 文件编辑器（KV 表格改值、密钥掩码、保留注释与顺序、自动备份） | 功能丰富性 | P2 | Laravel Herd / 日常工作流 | ✅ v0.30.0 |
+| Homebrew 维护（outdated 一键升级、cleanup 预估与执行） | 操作性 | P2 | FlyEnv 清理工具 / brew 生态 | ✅ v0.30.0 |

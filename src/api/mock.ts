@@ -474,6 +474,19 @@ const mockProjects: ProjectWithState[] = [
   }
 ]
 
+const sampleEnv = `# .env (mock)
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USERNAME=root
+DB_PASSWORD=s3cret! # dev only
+
+# app
+APP_NAME=StackDeck
+APP_KEY=base64:AbCdEf123456
+GITHUB_TOKEN=ghp_demo1234567890
+URL=https://example.com
+`
+
 const sampleConf = `# nginx.conf (mock)
 worker_processes  1;
 
@@ -557,7 +570,9 @@ export async function mockInvoke<T>(
       return {
         path: args.path as string,
         isDir: false,
-        content: String(args.path).endsWith('.conf') ? sampleConf : sampleConf,
+        content: String(args.path).endsWith('.env')
+          ? sampleEnv
+          : sampleConf,
         entries: null,
         truncated: false
       } as unknown as T
@@ -585,6 +600,43 @@ export async function mockInvoke<T>(
         ['email', 'TEXT', false, false],
         ['created_at', 'DATETIME', false, false]
       ] as T
+    // .env 编辑器（mock 内存解析，注释/空行原样保留）
+    case 'env_parse_text': {
+      const content = String(args.content ?? '')
+      return content.split('\n').filter((l) => l.trim() !== '').map((line) => {
+        const t0 = line.trim()
+        if (t0.startsWith('#')) return { kind: 'comment', key: '', value: t0, comment: null, secret: false }
+        const eq = t0.indexOf('=')
+        if (eq < 0) return { kind: 'comment', key: '', value: t0, comment: null, secret: false }
+        const key = t0.slice(0, eq).trim()
+        const hash = t0.indexOf(' #', eq)
+        const value = hash > 0 ? t0.slice(eq + 1, hash).trim() : t0.slice(eq + 1).trim()
+        const comment = hash > 0 ? t0.slice(hash).trim() : null
+        const secret = /PASSWORD|SECRET|TOKEN|API_KEY|APP_KEY/i.test(key)
+        return { kind: 'entry', key, value, comment, secret }
+      }) as T
+    }
+    case 'env_file_save':
+      return '[mock] 已保存（自动备份 .stackdeck-bak）' as T
+    // Homebrew 维护（mock）
+    case 'brew_outdated':
+      return [
+        { name: 'redis', installed: '7.2.4', current: '7.4.1' },
+        { name: 'sqlite', installed: '3.45.0', current: '3.46.0' }
+      ] as T
+    case 'brew_upgrade':
+      return '[mock]==> Upgrading 2 formulae\n==> Upgrading redis 7.2.4 -> 7.4.1\n==> Upgrading sqlite 3.45.0 -> 3.46.0\n[mock] 升级完成' as T
+    case 'brew_cleanup_dry':
+      return [
+        [
+          '/opt/homebrew/Cellar/redis/7.2.4 (10.2 MB)',
+          '/opt/homebrew/Cellar/sqlite/3.45.0 (8.4 MB)',
+          '/opt/homebrew/Cellar/node/22.1.0 (24.0 MB)'
+        ],
+        42.6
+      ] as T
+    case 'brew_cleanup_run':
+      return '[mock]==> Cleaning up expired formula\ndone. Freed 42.6 MB' as T
     case 'get_sysinfo':
       return {
         ...sysinfo,
