@@ -64,7 +64,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let data_dir = projects::app_data_dir(app);
     let locale = settings::load_locale(&data_dir);
     let enabled = tray::read_enabled_pub(&data_dir);
-    let menu = tray::build_tray_menu(app, &[], &locale, &enabled)?;
+    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[])?;
 
     TrayIconBuilder::with_id("main-tray")
         .icon(app.default_window_icon().expect("missing app icon").clone())

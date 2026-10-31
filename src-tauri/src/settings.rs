@@ -196,6 +196,23 @@ pub fn load_locale(data_dir: &std::path::Path) -> String {
         .unwrap_or_else(|| "zh".into())
 }
 
+/// 服务排序纯函数：按 order 索引排，未列出的保尾随原相对顺序（单测）
+pub fn order_services<'a>(mut list: Vec<&'a str>, order: &[String]) -> Vec<&'a str> {
+    list.sort_by_key(|id| {
+        order.iter().position(|o| o == id).unwrap_or(usize::MAX)
+    });
+    list
+}
+
+/// 从数据目录读服务顺序（托盘菜单跟随）
+pub fn load_service_order(data_dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| s.service_order)
+        .unwrap_or_default()
+}
+
 /// 从数据目录读看护名单（watchdog 线程每轮从盘上读，改设置即时生效）
 pub fn load_auto_restart(data_dir: &std::path::Path) -> Vec<String> {
     std::fs::read_to_string(data_dir.join("settings.json"))
@@ -243,6 +260,16 @@ pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_order_services() {
+        let list = vec!["nginx", "redis", "mysql", "php"];
+        let order = vec!["mysql".to_string(), "redis".to_string()];
+        let sorted = order_services(list, &order);
+        // order 内的按索引在前，未列出的保原相对顺序在后
+        assert_eq!(sorted, vec!["mysql", "redis", "nginx", "php"]);
+        assert_eq!(order_services(vec!["a", "b"], &[]), vec!["a", "b"]);
+    }
 
     #[test]
     fn test_settings_roundtrip() {

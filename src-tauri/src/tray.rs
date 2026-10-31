@@ -5,15 +5,20 @@ use std::path::Path;
 
 use tauri::menu::{MenuBuilder, MenuItem, SubmenuBuilder};
 
-/// 托盘展示的服务：与 catalog 自动同步，并遵循设置里的服务可见性（None = 全部）
-fn tray_services(enabled: &Option<Vec<String>>) -> Vec<&'static crate::catalog::ServiceDef> {
-    crate::catalog::SERVICES
+/// 托盘展示的服务：与 catalog 自动同步，遵循可见性（None = 全部）与自定义排序
+fn tray_services(enabled: &Option<Vec<String>>, order: &[String]) -> Vec<&'static crate::catalog::ServiceDef> {
+    let ids: Vec<&str> = crate::catalog::SERVICES
         .iter()
         .filter(|s| s.kind == crate::catalog::Kind::Service)
         .filter(|s| match enabled {
             None => true,
             Some(list) => list.iter().any(|e| e == s.id),
         })
+        .map(|s| s.id)
+        .collect();
+    crate::settings::order_services(ids, order)
+        .into_iter()
+        .filter_map(|id| crate::catalog::find(id))
         .collect()
 }
 
@@ -69,11 +74,12 @@ pub fn build_tray_menu(
     running: &[String],
     locale: &str,
     enabled: &Option<Vec<String>>,
+    order: &[String],
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", label(locale, "open"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", label(locale, "quit"), true, None::<&str>)?;
     let mut builder = MenuBuilder::new(app).item(&open).separator();
-    for def in tray_services(enabled) {
+    for def in tray_services(enabled, order) {
         let id = def.id;
         let marker = if running.iter().any(|r| r == id) { "●" } else { "○" };
         let mut sub = SubmenuBuilder::new(app, format!("{marker} {}", def.id));
@@ -102,7 +108,8 @@ pub fn update_tray_menu(app: tauri::AppHandle, running: Vec<String>) -> Result<(
     let data_dir = crate::projects::app_data_dir(&app);
     let locale = read_locale(&data_dir);
     let enabled = read_enabled(&data_dir);
-    let menu = build_tray_menu(&app, &running, &locale, &enabled).map_err(|e| e.to_string())?;
+    let order = crate::settings::load_service_order(&data_dir);
+    let menu = build_tray_menu(&app, &running, &locale, &enabled, &order).map_err(|e| e.to_string())?;
     tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
     Ok(())
 }

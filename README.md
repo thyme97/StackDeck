@@ -15,7 +15,7 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 ### 服务管理（对标 FlyEnv 核心能力）
 - **服务目录**：Nginx / Apache / Caddy / MySQL / MariaDB / PostgreSQL / MongoDB / Redis / Memcached / RabbitMQ / Elasticsearch / Kafka / MinIO / Consul / etcd / Mailpit / Meilisearch / Typesense / PHP，以及 Node / Python / Go / Java / Composer 运行时
 - **三重状态检测**：`brew services` + 端口监听（lsof）+ 进程名（pgrep）+ 可执行路径归属校验（防同族服务误报，如 mysql/mariadb 共享 mysqld），未安装服务不会误显示为运行中
-- **服务可见性与启动组**：设置里勾选只显示常用服务（服务页/总览/托盘/⌘K 全部跟随）；**启动组**对齐 FlyEnv——总览页每组一张卡：组级开关、成员行逐个开关直接启停、随时添加成员、默认启动组标记、删除
+- **服务可见性 / 自定义排序 / 启动组**：勾选只显示常用服务（服务页/总览/托盘/⌘K 全部跟随）、右键上移下移自定义卡片顺序（**托盘菜单同序**）；**启动组**对齐 FlyEnv——总览页每组一张卡：组级开关、成员行逐个开关直接启停、随时添加成员、默认启动组标记、删除
 - **多版本共存与切换**：版本列表展示家族内全部 formula（含本机已装版本），一键安装指定版本、`brew unlink/link` 切换默认 CLI 版本（PHP 8.2/8.3 并行等）
 - **健康探活**：服务端口 TCP/HTTP 探测，显示延迟与 HTTP 状态码
 - **一键启停/重启**：基于 `brew services`，无需手动命令行
@@ -67,6 +67,8 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **Redis 键值浏览器**：服务详情内直接 SCAN/查看/TTL/删除键（redis-cli 子进程，零依赖）
 - **PHP 扩展管理**：服务详情内查看/启用/停用扩展（写入托管 ini，不碰用户 php.ini），重启提醒
 - **内置 MCP Server**：`StackDeck.app/Contents/MacOS/stackdeck --mcp` 即是标准 MCP 服务端（手写 stdio JSON-RPC，零依赖），暴露 **21 个工具**（服务列表/启停/版本家族、启动组批量启停、项目 dev server 启停/扫描、端口/探活、结束进程、站点、系统信息、crontab 读写、hosts 读取、shell 环境、Ping/DNS 网络诊断、文件读取）——把设置页的配置 JSON 复制进 ZCode / Claude Desktop，AI 即可直接管理本地服务
+- **配置文件变更监听 + 体检报告导出**：外部改动入时间线（可开关/清单可视化）；体检报告一键导出 Markdown
+- **工具箱搜索 + ⌘K 全工具直达 + URL 深链**：`#/tools?cat=file&sub=sqlite` 直达任意工具
 - **浏览器开发模式**：前端自带 mock 数据层，`npm run dev` 即可在浏览器里调试全部 UI
 
 ### 工具
