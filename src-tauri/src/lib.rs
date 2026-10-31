@@ -33,6 +33,7 @@ mod env_tool;
 mod brew_maintain;
 mod http_tool;
 mod jwt_tool;
+mod diff_tool;
 mod sysinfo;
 mod tools;
 mod util;
@@ -346,6 +347,7 @@ pub fn run() {
             brew_maintain::brew_cleanup_run,
             http_tool::http_request,
             jwt_tool::jwt_decode,
+            diff_tool::text_diff,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

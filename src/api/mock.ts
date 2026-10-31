@@ -662,6 +662,18 @@ export async function mockInvoke<T>(
         ],
         expired: false
       } as T
+    // 文本 Diff（mock：固定示例，验证渲染与统计）
+    case 'text_diff':
+      return [
+        [
+          { tag: 'same', text: 'server {' },
+          { tag: 'del', text: '  listen 80;' },
+          { tag: 'add', text: '  listen 8080;' },
+          { tag: 'same', text: '  server_name localhost;' },
+          { tag: 'add', text: '  gzip on;' }
+        ],
+        { added: 2, removed: 1, same: 2 }
+      ] as T
     case 'get_sysinfo':
       return {
         ...sysinfo,
@@ -734,7 +746,7 @@ export async function mockInvoke<T>(
     case 'open_site_url':
       return undefined as T
     case 'service_resources':
-      return { pids: [4566], cpu: 1.2, memMb: 156.4 } as T
+      return { pids: [4566], cpu: 1.2, memMb: 156.4, uptimeSec: 93784, uptimeText: '1天 02:03:04' } as T
     case 'open_url':
       return undefined as T
     case 'sync_sites_hosts_cmd':

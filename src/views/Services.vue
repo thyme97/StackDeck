@@ -705,6 +705,7 @@ onMounted(() => {
             <template v-if="resLoading"><span class="spin"></span></template>
             <template v-else-if="resources && resources.pids.length">
               CPU {{ resources.cpu.toFixed(1) }}% · {{ resources.memMb.toFixed(1) }} MB
+              <span v-if="resources.uptimeText" style="margin-left: 6px">⏱ {{ resources.uptimeText }}</span>
               <span class="muted" style="font-size: 10.5px; margin-left: 6px">PID {{ resources.pids.join(', ') }}</span>
             </template>
             <span v-else class="muted">{{ t('svc.resourcesEmpty') }}</span>

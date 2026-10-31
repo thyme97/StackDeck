@@ -454,6 +454,29 @@ pub struct ResourceUsage {
     pub pids: Vec<u32>,
     pub cpu: f32,
     pub mem_mb: f32,
+    /// 服务已运行秒数（取最老进程 etimes；无进程 None）
+    #[serde(default)]
+    pub uptime_sec: Option<u64>,
+    /// 人性化文本（如 "2天 03:04:05"），与 uptime_sec 同源
+    #[serde(default)]
+    pub uptime_text: Option<String>,
+}
+
+/// 秒数人性化（纯函数）：2天 3:04:05 / 5:06 / 42 秒
+pub fn format_uptime(sec: u64) -> String {
+    let d = sec / 86400;
+    let h = (sec % 86400) / 3600;
+    let m = (sec % 3600) / 60;
+    let s = sec % 60;
+    if d > 0 {
+        format!("{d}天 {h:02}:{m:02}:{s:02}")
+    } else if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else if m > 0 {
+        format!("{m}:{s:02}")
+    } else {
+        format!("{s} 秒")
+    }
 }
 
 /// 运行中服务的资源占用：按进程名 pgrep 全部 PID 后用 ps 聚合
@@ -479,6 +502,8 @@ pub fn service_resources(id: String) -> Result<ResourceUsage, String> {
             pids,
             cpu: 0.0,
             mem_mb: 0.0,
+            uptime_sec: None,
+            uptime_text: None,
         });
     }
     let pid_list = pids
@@ -498,10 +523,23 @@ pub fn service_resources(id: String) -> Result<ResourceUsage, String> {
         let _mem = it.next();
         rss_kb += it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
     }
+    // 运行时长：etimes（秒）取最老进程（max）——nginx 等多进程时代表服务整体 uptime
+    let uptime_sec = Command::new("/bin/ps")
+        .args(["-o", "etimes=", "-p", &pid_list])
+        .output()
+        .ok()
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|l| l.trim().parse::<u64>().ok())
+                .max()
+        });
     Ok(ResourceUsage {
         pids,
         cpu,
         mem_mb: rss_kb / 1024.0,
+        uptime_text: uptime_sec.map(format_uptime),
+        uptime_sec,
     })
 }
 
@@ -899,6 +937,15 @@ mod tests {
     fn test_parse_lsof_empty() {
         assert!(parse_lsof_listen("").is_empty());
         assert!(parse_lsof_listen("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n").is_empty());
+    }
+
+    #[test]
+    fn test_format_uptime() {
+        assert_eq!(format_uptime(42), "42 秒");
+        assert_eq!(format_uptime(65), "1:05");
+        assert_eq!(format_uptime(3600 * 3 + 240), "3:04:00");
+        assert_eq!(format_uptime(86400 + 3661), "1天 01:01:01");
+        assert_eq!(format_uptime(9 * 86400), "9天 00:00:00");
     }
 
     #[test]

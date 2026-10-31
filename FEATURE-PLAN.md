@@ -119,3 +119,6 @@
 | Homebrew 维护（outdated 一键升级、cleanup 预估与执行） | 操作性 | P2 | FlyEnv 清理工具 / brew 生态 | ✅ v0.30.0 |
 | HTTP 请求测试器（方法/URL/头/体 → 状态/耗时/响应头/体，curl 子进程零依赖） | 功能丰富性 | P2 | DevToys / Postman-lite | ✅ v0.31.0 |
 | JWT 解码器（header/payload 可视化 + exp/iat 人性化，不验签提示） | 功能丰富性 | P2 | DevToys / 日常工作流 | ✅ v0.31.0 |
+| 服务运行时长（信息 tab 显示 uptime，ps etimes 取最老进程） | 操作性 | P2 | FlyEnv / 运维直觉 | ✅ v0.32.0 |
+| 工具箱搜索过滤（32 工具跨分类快速定位） | 操作性 | P2 | 工具数量增长的自管理 | ✅ v0.32.0 |
+| 文本 Diff（行级 LCS，统一视图着色 + 增删统计） | 功能丰富性 | P2 | DevToys / 日常工作流 | ✅ v0.32.0 |

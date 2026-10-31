@@ -35,6 +35,10 @@ export interface ResourceUsage {
   pids: number[]
   cpu: number
   memMb: number
+  /** 服务已运行秒数（取最老进程） */
+  uptimeSec?: number | null
+  /** 人性化文本（后端格式化，如 "2天 03:04:05"） */
+  uptimeText?: string | null
 }
 
 export interface VersionInfo {

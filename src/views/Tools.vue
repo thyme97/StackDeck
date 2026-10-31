@@ -13,6 +13,7 @@ import ToolsEnv from './tools/ToolsEnv.vue'
 import ToolsDotenv from './tools/ToolsDotenv.vue'
 import ToolsBrew from './tools/ToolsBrew.vue'
 import ToolsHttp from './tools/ToolsHttp.vue'
+import ToolsDiff from './tools/ToolsDiff.vue'
 
 type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file' | 'env'
 const cat = ref<Cat>('encode')
@@ -94,7 +95,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
       { key: 'fileHash', label: () => t('tools.fileHash'), desc: () => D('fileHash') },
       { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
       { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') },
-      { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') }
+      { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') },
+      { key: 'diff', label: () => t('tools.diff'), desc: () => D('diff') }
     ]
   },
   {
@@ -120,6 +122,26 @@ function select(c: Cat, key: string) {
 watch(cat, () => {
   sub.value = current().subs[0]?.key ?? ''
 }, { immediate: true })
+
+// 搜索过滤：跨分类匹配工具名/描述，命中分类自动展开
+const query = ref('')
+const hit = (st: SubTool) => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return true
+  return st.label().toLowerCase().includes(q) || st.desc().toLowerCase().includes(q)
+}
+const visibleCats = () => {
+  if (!query.value.trim()) return cats
+  return cats.filter((c) => c.subs.some(hit))
+}
+const visibleSubs = (c: (typeof cats)[number]) => (query.value.trim() ? c.subs.filter(hit) : c.subs)
+watch(query, (q) => {
+  // 搜索时自动跳到第一个命中项，避免留在被过滤掉的分类上
+  if (q.trim() && !visibleCats().some((c) => c.id === cat.value)) {
+    const first = visibleCats()[0]
+    if (first) select(first.id, first.subs.find(hit)?.key ?? first.subs[0]?.key ?? '')
+  }
+})
 </script>
 
 <template>
@@ -130,14 +152,23 @@ watch(cat, () => {
   <div class="tools-layout">
     <!-- 左侧工具树 -->
     <aside class="tools-nav">
-      <div v-for="c in cats" :key="c.id" class="tools-cat">
-        <div class="tools-cat-name" :class="{ open: cat === c.id }" @click="select(c.id, c.subs[0]?.key ?? '')">
+      <input
+        v-model="query"
+        class="input"
+        style="width: 100%; font-size: 12px; padding: 6px 10px; margin-bottom: 8px"
+        :placeholder="t('tools.search') + '…'"
+      />
+      <div v-if="!visibleCats().length" class="muted" style="font-size: 11.5px; padding: 6px 4px">
+        {{ t('tools.searchNone') }}
+      </div>
+      <div v-for="c in visibleCats()" :key="c.id" class="tools-cat">
+        <div class="tools-cat-name" :class="{ open: cat === c.id }" @click="select(c.id, visibleSubs(c)[0]?.key ?? '')">
           <span>{{ c.label() }}</span>
-          <span class="tools-cat-count">{{ c.subs.length }}</span>
+          <span class="tools-cat-count">{{ visibleSubs(c).length }}</span>
         </div>
         <template v-if="cat === c.id">
           <div
-            v-for="st in c.subs"
+            v-for="st in visibleSubs(c)"
             :key="st.key"
             class="tools-sub-item"
             :class="{ active: sub === st.key }"
@@ -158,6 +189,7 @@ watch(cat, () => {
       </div>
       <p class="tools-desc">{{ activeSubDesc() }}</p>
       <ToolsSqlite v-if="cat === 'file' && sub === 'sqlite'" />
+      <ToolsDiff v-else-if="cat === 'file' && sub === 'diff'" />
       <ToolsHttp v-else-if="cat === 'network' && sub === 'http'" />
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />
       <ToolsBrew v-else-if="cat === 'env' && sub === 'brewMaintain'" />
