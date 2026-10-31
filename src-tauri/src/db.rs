@@ -138,7 +138,7 @@ fn mysql_run(port: u16, sql: &str) -> Result<String, String> {
     }
 }
 
-fn pg_run(port: u16, args: &[&str]) -> Result<String, String> {
+pub(crate) fn pg_run(port: u16, args: &[&str]) -> Result<String, String> {
     let Some(bin) = client_bin(&["psql"]) else {
         return Err("未找到 psql 客户端".into());
     };

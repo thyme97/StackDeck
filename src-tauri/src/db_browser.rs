@@ -8,6 +8,14 @@
 use crate::db::{client_bin, run};
 use crate::sqlite_tool::valid_identifier;
 
+fn family_ok(service_id: &str) -> Result<&'static str, String> {
+    match crate::db::db_family(service_id) {
+        Some("mysql") => Ok("mysql"),
+        Some("postgres") => Ok("postgres"),
+        _ => Err("该服务不支持表浏览".into()),
+    }
+}
+
 pub const ROW_LIMIT: u32 = 200;
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -96,24 +104,32 @@ fn guard_table(table: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 表列表（mysql/mariadb；postgres 暂不支持）
+/// 表列表（mysql/mariadb + postgresql）
 pub fn tables(service_id: &str, port: u16, db: &str) -> Result<Vec<String>, String> {
-    check_family(service_id)?;
     guard_table_or_db(db)?;
-    let out = mysql_db_run(port, db, "SHOW TABLES")?;
-    Ok(out.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+    match family_ok(service_id)? {
+        "mysql" => {
+            let out = mysql_db_run(port, db, "SHOW TABLES")?;
+            Ok(out.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+        }
+        _ => pg_tables(port, db),
+    }
 }
 
 /// 行数
 pub fn table_count(service_id: &str, port: u16, db: &str, table: &str) -> Result<u64, String> {
-    check_family(service_id)?;
     guard_table_or_db(db)?;
     guard_table(table)?;
-    let out = mysql_db_run(port, db, &format!("SELECT COUNT(*) FROM [{table}]"))?;
-    out.lines()
-        .next()
-        .and_then(|l| l.trim().parse().ok())
-        .ok_or_else(|| "行数解析失败".to_string())
+    match family_ok(service_id)? {
+        "mysql" => {
+            let out = mysql_db_run(port, db, &format!("SELECT COUNT(*) FROM [{table}]"))?;
+            out.lines()
+                .next()
+                .and_then(|l| l.trim().parse().ok())
+                .ok_or_else(|| "行数解析失败".to_string())
+        }
+        _ => pg_table_count(port, db, table),
+    }
 }
 
 /// 行预览（LIMIT+OFFSET）
@@ -125,19 +141,15 @@ pub fn table_rows(
     limit: u32,
     offset: u32,
 ) -> Result<TableRows, String> {
-    check_family(service_id)?;
     guard_table_or_db(db)?;
     guard_table(table)?;
-    let limit = limit.clamp(1, ROW_LIMIT);
-    let out = mysql_db_run(port, db, &format!("SELECT * FROM [{table}] LIMIT {limit} OFFSET {offset}"))?;
-    Ok(parse_tsv_table(&out))
-}
-
-fn check_family(service_id: &str) -> Result<(), String> {
-    if crate::db::db_family(service_id) == Some("mysql") {
-        Ok(())
-    } else {
-        Err("暂仅支持 MySQL/MariaDB 表浏览（PostgreSQL 后续支持）".into())
+    match family_ok(service_id)? {
+        "mysql" => {
+            let limit = limit.clamp(1, ROW_LIMIT);
+            let out = mysql_db_run(port, db, &format!("SELECT * FROM [{table}] LIMIT {limit} OFFSET {offset}"))?;
+            Ok(parse_tsv_table(&out))
+        }
+        _ => pg_table_rows(port, db, table, limit, offset),
     }
 }
 
@@ -146,6 +158,93 @@ fn guard_table_or_db(name: &str) -> Result<(), String> {
         return Err(format!("非法库名: {name}"));
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// PostgreSQL 分支：psql --csv（psql 12+），迷你 RFC4180 解析
+// ---------------------------------------------------------------------------
+
+/// 迷你 CSV 行解析（纯函数）：双引号包裹 + "" 转义；不跨行（psql 每行一条记录，
+/// 字段内换行经 --csv 会带引号跨行——逐字符状态机支持跨行字段）
+pub fn parse_csv_line_stream(text: &str) -> Vec<Vec<String>> {
+    let mut rows: Vec<Vec<String>> = vec![vec![]];
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if in_quotes {
+            if c == '"' {
+                if chars.peek() == Some(&'"') {
+                    cur.push('"');
+                    chars.next();
+                } else {
+                    in_quotes = false;
+                }
+            } else {
+                cur.push(c);
+            }
+        } else {
+            match c {
+                '"' => in_quotes = true,
+                ',' => {
+                    rows.last_mut().unwrap().push(cur.clone());
+                    cur.clear();
+                }
+                '\r' => {}
+                '\n' => {
+                    rows.last_mut().unwrap().push(cur.clone());
+                    cur.clear();
+                    rows.push(vec![]);
+                }
+                _ => cur.push(c),
+            }
+        }
+    }
+    // 尾行（无换行结尾）
+    if !cur.is_empty() || rows.last().is_some_and(|r| !r.is_empty()) {
+        rows.last_mut().unwrap().push(cur);
+    }
+    // 丢弃全空尾行（空 vec 或 [""]）
+    while rows
+        .last()
+        .is_some_and(|r| r.is_empty() || (r.len() == 1 && r[0].is_empty()))
+    {
+        rows.pop();
+    }
+    rows
+}
+
+fn pg_csv(port: u16, db: &str, sql: &str) -> Result<TableRows, String> {
+    let out = crate::db::pg_run(port, &["--csv", "-d", db, "-c", sql])?;
+    let mut rows = parse_csv_line_stream(&out);
+    if rows.is_empty() {
+        return Ok(TableRows { columns: vec![], rows: vec![] });
+    }
+    let columns = rows.remove(0);
+    Ok(TableRows { columns, rows })
+}
+
+fn pg_tables(port: u16, db: &str) -> Result<Vec<String>, String> {
+    let t = pg_csv(
+        port,
+        db,
+        "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename",
+    )?;
+    Ok(t.rows.iter().filter_map(|r| r.first().cloned()).collect())
+}
+
+fn pg_table_count(port: u16, db: &str, table: &str) -> Result<u64, String> {
+    let t = pg_csv(port, db, &format!("SELECT COUNT(*) FROM \"{table}\""))?;
+    t.rows
+        .first()
+        .and_then(|r| r.first())
+        .and_then(|v| v.trim().parse().ok())
+        .ok_or_else(|| "行数解析失败".to_string())
+}
+
+fn pg_table_rows(port: u16, db: &str, table: &str, limit: u32, offset: u32) -> Result<TableRows, String> {
+    let limit = limit.clamp(1, ROW_LIMIT);
+    pg_csv(port, db, &format!("SELECT * FROM \"{table}\" LIMIT {limit} OFFSET {offset}"))
 }
 
 #[cfg(test)]
@@ -182,13 +281,35 @@ mod tests {
 
     #[test]
     fn test_family_and_identifier_guards() {
-        assert!(check_family("mysql").is_ok());
-        assert!(check_family("mariadb").is_ok());
-        assert!(check_family("postgresql").is_err());
+        assert!(family_ok("mysql").is_ok());
+        assert!(family_ok("mariadb").is_ok());
+        assert!(family_ok("postgresql").is_ok());
+        assert!(family_ok("redis").is_err());
         assert!(guard_table("users; DROP TABLE x").is_err());
         assert!(guard_table("users").is_ok());
         assert!(guard_table_or_db("app_db").is_ok());
         assert!(guard_table_or_db("a b").is_err());
+    }
+
+    #[test]
+    fn test_parse_csv_line_stream() {
+        // 普通行
+        let rows = parse_csv_line_stream("a,b,c\n1,2,3\n");
+        assert_eq!(rows, vec![vec!["a", "b", "c"], vec!["1", "2", "3"]]);
+        // 引号包裹 + 逗号 + "" 转义
+        let rows = parse_csv_line_stream("name,note\n\"Smith, J.\",\"say \"\"hi\"\"\"\n");
+        assert_eq!(rows[1], vec!["Smith, J.", "say \"hi\""]);
+        // 引号内跨行字段
+        let rows = parse_csv_line_stream("a,b\n\"line1\nline2\",z\n");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1][0], "line1\nline2");
+        // 尾行无换行 + 全空行丢弃
+        let rows = parse_csv_line_stream("x,y\n1,2");
+        assert_eq!(rows.len(), 2);
+        let rows = parse_csv_line_stream("a,b\n\n");
+        assert_eq!(rows.len(), 1);
+        // 空输入
+        assert!(parse_csv_line_stream("").is_empty());
     }
 }
 

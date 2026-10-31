@@ -110,6 +110,7 @@ interface TableRows {
   rows: string[][]
 }
 const isMysql = ['mysql', 'mariadb'].includes(props.serviceId)
+const canBrowse = ['mysql', 'mariadb', 'postgresql'].includes(props.serviceId)
 const browseDb = ref('')
 const browseTables = ref<string[]>([])
 const activeTable = ref('')
@@ -238,13 +239,13 @@ const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
       <div v-for="d in dbs" :key="d.name" class="db-row">
         <span
           class="mono db-name"
-          :style="isMysql ? 'cursor: pointer; text-decoration: underline dotted rgba(128,128,128,0.4); text-underline-offset: 3px' : ''"
-          :title="isMysql ? t('db.browseHint') : ''"
-          @click="isMysql && openBrowse(d.name)"
+          :style="canBrowse ? 'cursor: pointer; text-decoration: underline dotted rgba(128,128,128,0.4); text-underline-offset: 3px' : ''"
+          :title="canBrowse ? t('db.browseHint') : ''"
+          @click="canBrowse && openBrowse(d.name)"
         >{{ d.name }}</span>
         <span v-if="d.system" class="tag" style="font-size: 9.5px">{{ t('db.system') }}</span>
         <span class="spacer" style="flex: 1"></span>
-        <button v-if="isMysql" class="btn sm" @click="openBrowse(d.name)">{{ t('db.browse') }}</button>
+        <button v-if="canBrowse" class="btn sm" @click="openBrowse(d.name)">{{ t('db.browse') }}</button>
         <button v-if="!d.system" class="btn sm danger" :disabled="busy" @click="del(d.name)">
           {{ t('common.delete') }}
         </button>
