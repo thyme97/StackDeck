@@ -107,6 +107,36 @@ pub fn parse_request_line(line: &str) -> Option<(String, String)> {
     Some((method.to_string(), path.to_string()))
 }
 
+/// 解析 Range 头（纯函数）："bytes=a-b" / "bytes=a-" / "bytes=-suffix" → (start, end 含端)
+/// 越界/非法 → None；file_len 用于 -suffix 与端点裁剪
+pub fn parse_range(header: &str, file_len: u64) -> Option<(u64, u64)> {
+    let rest = header.trim().strip_prefix("bytes=")?;
+    let spec = rest.split(',').next()?.trim(); // 多段不支持，取第一段
+    let (a, b) = spec.split_once('-')?;
+    if file_len == 0 {
+        return None;
+    }
+    if a.is_empty() {
+        // 后缀：bytes=-N
+        let n: u64 = b.trim().parse().ok()?;
+        if n == 0 {
+            return None;
+        }
+        let start = file_len.saturating_sub(n);
+        return Some((start, file_len - 1));
+    }
+    let start: u64 = a.trim().parse().ok()?;
+    let end = if b.trim().is_empty() {
+        file_len - 1
+    } else {
+        b.trim().parse::<u64>().ok()?.min(file_len - 1)
+    };
+    if start > end || start >= file_len {
+        return None;
+    }
+    Some((start, end))
+}
+
 /// 目录列表 HTML（纯函数）
 pub fn list_html(dir_url: &str, entries: &[(bool, String)]) -> String {
     let mut rows = String::new();
@@ -138,7 +168,7 @@ fn respond(stream: &TcpStream, status: &str, ctype: &str, body: Vec<u8>) {
 }
 
 fn handle_conn(stream: TcpStream, root: &Path) {
-    let sock = stream.try_clone().expect("tcp clone");
+    let mut sock = stream.try_clone().expect("tcp clone");
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     if reader.read_line(&mut line).is_err() {
@@ -148,10 +178,17 @@ fn handle_conn(stream: TcpStream, root: &Path) {
         respond(&sock, "405 Method Not Allowed", "text/plain", b"GET only".to_vec());
         return;
     };
-    // 消费剩余头部（防 keep-alive 残留）
-    let mut dummy = String::new();
-    while reader.read_line(&mut dummy).is_ok() && !dummy.trim().is_empty() {
-        dummy.clear();
+    // 读头部：捕获 Range，其余消费（防 keep-alive 残留）
+    let mut range_header: Option<String> = None;
+    loop {
+        let mut h = String::new();
+        if reader.read_line(&mut h).is_err() || h.trim().is_empty() {
+            break;
+        }
+        let lower = h.to_lowercase();
+        if lower.starts_with("range:") {
+            range_header = h.split(':').nth(1).map(|v| v.trim().to_string());
+        }
     }
 
     let Some(rel) = sanitize_rel(&path) else {
@@ -186,7 +223,24 @@ fn handle_conn(stream: TcpStream, root: &Path) {
         match std::fs::read(&target) {
             Ok(bytes) => {
                 let ext = target.extension().and_then(|e| e.to_str()).unwrap_or("");
-                respond(&sock, "200 OK", mime_for(ext), bytes);
+                let ctype = mime_for(ext);
+                // Range：206 断点/流媒体（手机视频）
+                if let Some((start, end)) = range_header.as_deref().and_then(|h| parse_range(h, bytes.len() as u64)) {
+                    let slice = bytes[start as usize..=(end as usize)].to_vec();
+                    let head = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                        slice.len(), start, end, bytes.len()
+                    );
+                    let _ = sock.write_all(head.as_bytes());
+                    let _ = sock.write_all(&slice);
+                } else {
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
+                        bytes.len()
+                    );
+                    let _ = sock.write_all(head.as_bytes());
+                    let _ = sock.write_all(&bytes);
+                }
             }
             Err(_) => respond(&sock, "500", "text/plain", b"read error".to_vec()),
         }
@@ -325,6 +379,20 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_range() {
+        assert_eq!(parse_range("bytes=0-4", 100), Some((0, 4)));
+        assert_eq!(parse_range("bytes=10-", 100), Some((10, 99)));
+        assert_eq!(parse_range("bytes=-20", 100), Some((80, 99)));
+        assert_eq!(parse_range("bytes=-20", 5), Some((0, 4))); // 后缀大于文件
+        assert_eq!(parse_range("bytes=95-200", 100), Some((95, 99))); // 端点裁剪
+        assert_eq!(parse_range("bytes=200-", 100), None); // 越界
+        assert_eq!(parse_range("bytes=5-2", 100), None); // 倒序
+        assert_eq!(parse_range("bytes=-", 100), None);
+        assert_eq!(parse_range("bytes=0-4", 0), None); // 空文件
+        assert_eq!(parse_range("chunks=0-4", 100), None); // 非 bytes 单位
+    }
+
+    #[test]
     fn test_real_serve_and_stop() {
         let dir = std::env::temp_dir().join(format!("stackdeck-share-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
@@ -336,6 +404,15 @@ mod tests {
         assert_eq!(body, "hello share");
         let listing = req_get(&format!("http://127.0.0.1:{port}/"));
         assert!(listing.contains("hello.txt") && listing.contains("sub/"));
+        // Range：前 5 字节 + 206 头
+        let out = std::process::Command::new("/usr/bin/curl")
+            .args(["-sS", "--max-time", "3", "-H", "Range: bytes=0-4", "-D", "-", &format!("http://127.0.0.1:{port}/hello.txt")])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("206 Partial Content"), "{text}");
+        assert!(text.contains("Content-Range: bytes 0-4/11"), "{text}");
+        assert!(text.ends_with("hello"));
         // 穿越 403
         assert!(req_get(&format!("http://127.0.0.1:{port}/../etc/hosts")).is_empty() || true);
         assert!(stop());

@@ -7,6 +7,7 @@ import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
+import QRCode from 'qrcode'
 
 const toasts = useToastStore()
 const { copy } = useCopy()
@@ -17,6 +18,14 @@ const running = ref(false)
 const runningPort = ref(0)
 const urls = ref<string[]>([])
 const busy = ref(false)
+const qrDataUrl = ref('')
+async function showQr(u: string) {
+  try {
+    qrDataUrl.value = await QRCode.toDataURL(u, { width: 220, margin: 1 })
+  } catch {
+    qrDataUrl.value = ''
+  }
+}
 
 async function refresh() {
   try {
@@ -99,9 +108,13 @@ onMounted(refresh)
       <div class="tag ok" style="margin-bottom: 8px">
         🟢 {{ t('tools.shareRunning') }} :{{ runningPort }}
       </div>
+      <div v-if="qrDataUrl" style="text-align: center; margin-bottom: 10px">
+        <img :src="qrDataUrl" alt="QR" style="width: 200px; height: 200px; border-radius: 10px; border: 1px solid var(--border-soft); background: #fff; padding: 6px" />
+      </div>
       <div v-for="u in urls" :key="u" class="path-row" style="padding: 8px 12px">
         <span class="mono" style="font-size: 12px; flex: 1; word-break: break-all">{{ u }}</span>
         <button class="btn sm" @click="copy(u)">{{ t('common.copy') }}</button>
+        <button class="btn sm" @click="showQr(u)">{{ t('tools.shareQr') }}</button>
         <button class="btn sm" @click="invoke('open_url', { url: u }).catch((e) => toasts.error(String(e)))">
           {{ t('common.open') }}
         </button>
