@@ -582,6 +582,7 @@ export async function mockInvoke<T>(
     case 'open_text':
     case 'copy_text':
     case 'open_data_dir':
+    case 'quick_look':
       return undefined as T
     // SQLite 查看器（mock 内存示例库）
     case 'sqlite_list_tables':

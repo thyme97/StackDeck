@@ -768,6 +768,9 @@ onMounted(() => {
           <span v-if="c.exists === false" class="chip-missing">{{ t('svc.notCreated') }}</span>
           <template v-if="c.exists !== false">
             <button class="btn sm" @click="viewingFile = c.path">{{ t('common.view') }}</button>
+            <button class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: c.path }).catch((e) => toasts.error(String(e)))">
+              👁
+            </button>
             <button class="btn sm" @click="invoke('open_text', { path: c.path }).catch((e) => toasts.error(String(e)))">
               {{ t('common.edit') }}
             </button>
@@ -795,6 +798,9 @@ onMounted(() => {
             <button class="btn sm" :disabled="logLoading" @click="refreshLog">
               <span v-if="logLoading" class="spin"></span>
               {{ t('svc.refreshLog') }}
+            </button>
+            <button class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: logPath }).catch((e) => toasts.error(String(e)))">
+              👁
             </button>
             <button class="btn sm" @click="invoke('reveal_path', { path: logPath }).catch((e) => toasts.error(String(e)))">
               {{ t('svc.reveal') }}

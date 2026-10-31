@@ -78,8 +78,7 @@ pub fn read_path(path: String) -> Result<ReadResult, String> {
 
 /// 读取日志尾部（默认 300 行）
 #[tauri::command(async)]
-pub fn tail_file(path: String, lines: Option<u32>) -> Result<String, String> {
-    let n = lines.unwrap_or(300).max(1) as usize;
+pub fn tail_file(path: String, lines: Option<u32>) -> Result<String, String> {    let n = lines.unwrap_or(300).max(1) as usize;
     use std::io::Read;
     let f = std::fs::File::open(&path).map_err(|e| format!("打开失败: {e}"))?;
     let cap = 512 * 1024;
@@ -94,6 +93,23 @@ pub fn tail_file(path: String, lines: Option<u32>) -> Result<String, String> {
         .skip(start)
         .collect::<Vec<_>>()
         .join("\n"))
+}
+
+/// macOS Quick Look 预览（qlmanage -p，后台启动不阻塞）
+#[tauri::command(async)]
+pub fn quick_look(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.is_file() {
+        return Err(format!("文件不存在: {path}"));
+    }
+    std::process::Command::new("/usr/bin/qlmanage")
+        .arg("-p")
+        .arg(&path)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("预览启动失败: {e}"))?;
+    Ok(())
 }
 
 /// 在 Finder 中显示

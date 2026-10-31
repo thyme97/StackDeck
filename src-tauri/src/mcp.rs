@@ -227,6 +227,29 @@ fn tool_defs() -> Vec<Value> {
             }),
             &["id"],
         ),
+        tool(
+            "stackdeck_db_tables",
+            "列出某个 MySQL/MariaDB/PostgreSQL 数据库的全部表（只读）",
+            json!({
+                "serviceId": { "type": "string", "description": "服务 id：mysql / mariadb / postgresql" },
+                "port": { "type": "number", "description": "端口，如 3306 / 5432" },
+                "name": { "type": "string", "description": "数据库名" }
+            }),
+            &["serviceId", "port", "name"],
+        ),
+        tool(
+            "stackdeck_db_rows",
+            "只读预览表数据（LIMIT+OFFSET 分页，返回列名与行）",
+            json!({
+                "serviceId": { "type": "string", "description": "服务 id：mysql / mariadb / postgresql" },
+                "port": { "type": "number", "description": "端口" },
+                "name": { "type": "string", "description": "数据库名" },
+                "table": { "type": "string", "description": "表名" },
+                "limit": { "type": "number", "description": "行数上限（默认 20，最大 200）" },
+                "offset": { "type": "number", "description": "偏移（默认 0）" }
+            }),
+            &["serviceId", "port", "name", "table"],
+        ),
     ]
 }
 
@@ -442,6 +465,48 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e.to_string() }))),
             }
         }
+        "stackdeck_db_tables" => {
+            let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
+                return Err((-32602, "serviceId 必填".into()));
+            };
+            let port = args.get("port").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+            let Some(name) = args.get("name").and_then(|v| v.as_str()) else {
+                return Err((-32602, "name 必填".into()));
+            };
+            if port == 0 {
+                return Err((-32602, "port 必填".into()));
+            }
+            match crate::db_browser::tables(service_id, port, name) {
+                Ok(tables) => Ok(text_content(json!({
+                    "serviceId": service_id, "database": name, "tables": tables, "count": tables.len()
+                }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_db_rows" => {
+            let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
+                return Err((-32602, "serviceId 必填".into()));
+            };
+            let port = args.get("port").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+            let Some(name) = args.get("name").and_then(|v| v.as_str()) else {
+                return Err((-32602, "name 必填".into()));
+            };
+            let Some(table) = args.get("table").and_then(|v| v.as_str()) else {
+                return Err((-32602, "table 必填".into()));
+            };
+            if port == 0 {
+                return Err((-32602, "port 必填".into()));
+            }
+            let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as u32;
+            let offset = args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            match crate::db_browser::table_rows(service_id, port, name, table, limit, offset) {
+                Ok(t) => Ok(text_content(json!({
+                    "serviceId": service_id, "database": name, "table": table,
+                    "columns": t.columns, "rows": t.rows, "returned": t.rows.len()
+                }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
         "stackdeck_list_versions" => {
             let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
             if id.is_empty() {
@@ -477,13 +542,15 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 21);
+        assert_eq!(tools.len(), 23);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert!(names.contains(&"stackdeck_service_action"));
         assert!(names.contains(&"stackdeck_kill_port"));
+        assert!(names.contains(&"stackdeck_db_tables"));
+        assert!(names.contains(&"stackdeck_db_rows"));
     }
 
     #[test]

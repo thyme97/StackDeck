@@ -124,3 +124,5 @@
 | 文本 Diff（行级 LCS，统一视图着色 + 增删统计） | 功能丰富性 | P2 | DevToys / 日常工作流 | ✅ v0.32.0 |
 | 数据库表浏览（MySQL/MariaDB 只读：表列表/行预览/行数，TSV 转义还原） | 功能丰富性 | P2 | FlyEnv DB 管理补全 | ✅ v0.33.0 |
 | PostgreSQL 表浏览补全（psql --csv + 迷你 CSV 解析，与 MySQL 同 UI） | 功能丰富性 | P2 | v0.33.0 显式尾巴 | ✅ v0.34.0 |
+| MCP 扩展：stackdeck_db_tables / stackdeck_db_rows（AI 直读数据库表结构/数据） | 功能丰富性 | P2 | MCP 生态协同 | ✅ v0.35.0 |
+| Quick Look 快速预览（qlmanage，配置/日志行一键空格式预览） | 操作性 | P3 | macOS 原生体验 | ✅ v0.35.0 |

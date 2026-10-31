@@ -349,6 +349,7 @@ pub fn run() {
             http_tool::http_request,
             jwt_tool::jwt_decode,
             diff_tool::text_diff,
+            files::quick_look,
             db_browser::db_tables,
             db_browser::db_table_count,
             db_browser::db_table_rows,
