@@ -269,6 +269,21 @@ fn tool_defs() -> Vec<Value> {
             }),
             &["serviceId", "port", "name", "sql"],
         ),
+        tool(
+            "stackdeck_service_logs",
+            "读取服务日志尾部（自动选服务第一个已存在的日志路径，AI 排障用）",
+            json!({
+                "id": { "type": "string", "description": "服务 id，如 nginx / redis / mysql" },
+                "lines": { "type": "number", "description": "尾部行数（默认 50，最大 200）" }
+            }),
+            &["id"],
+        ),
+        tool(
+            "stackdeck_diagnostics",
+            "运行环境体检（健康分 + 问题清单 + 修复建议，AI 自检用）",
+            json!({}),
+            &[],
+        ),
     ]
 }
 
@@ -562,6 +577,35 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
         }
+        "stackdeck_service_logs" => {
+            let Some(id) = args.get("id").and_then(|v| v.as_str()) else {
+                return Err((-32602, "id 必填".into()));
+            };
+            let n = args.get("lines").and_then(|v| v.as_u64()).unwrap_or(50).clamp(1, 200) as u32;
+            let state = crate::services::AppState::default();
+            for g in crate::services::build_catalog(&state) {
+                for svc in g.services {
+                    if svc.id == id {
+                        let Some(log) = svc.logs.iter().find(|l| l.exists) else {
+                            return Ok(text_content(json!({ "ok": false, "error": format!("服务 {id} 没有已存在的日志文件（脚本启动实例可先在服务「自定义」登记日志路径）") })));
+                        };
+                        return match crate::files::tail_file(log.path.clone(), Some(n)) {
+                            Ok(text) => Ok(text_content(json!({
+                                "serviceId": id, "path": log.path, "lines": n, "content": text
+                            }))),
+                            Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+                        };
+                    }
+                }
+            }
+            Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
+        }
+        "stackdeck_diagnostics" => {
+            match crate::diagnostics::run_diagnostics() {
+                Ok(r) => Ok(text_content(serde_json::to_value(&r).unwrap_or_default())),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
         "stackdeck_list_versions" => {
             let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
             if id.is_empty() {
@@ -597,7 +641,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 25);
+        assert_eq!(tools.len(), 27);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

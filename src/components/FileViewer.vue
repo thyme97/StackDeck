@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 通用文件查看器：文件内容 / 目录列表，支持复制与在编辑器中打开
-import { ref, watch } from 'vue'
+// 日志类内容做错误行着色（ERROR/FATAL 红、WARN 黄），行数超限退回纯文本保证性能
+import { computed, ref, watch } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
@@ -13,6 +14,17 @@ const toast = useToastStore()
 const loading = ref(false)
 const result = ref<ReadResult | null>(null)
 const error = ref('')
+
+const ERR_RE = /\b(error|fatal|panic|failed|failure|exception|critical|emerg)\b/i
+const WARN_RE = /\b(warn|warning|deprecat\w*)\b/i
+
+const contentLines = computed(() => (result.value && !result.value.isDir ? (result.value.content ?? '').split('\n') : []))
+const highlightable = computed(() => contentLines.value.length > 0 && contentLines.value.length <= 5000)
+function lineClass(line: string): string {
+  if (ERR_RE.test(line)) return 'log-err'
+  if (WARN_RE.test(line)) return 'log-warn'
+  return ''
+}
 
 async function load(path: string) {
   loading.value = true
@@ -60,6 +72,9 @@ function reveal() {
           <span v-if="e.isDir">📁</span><span v-else>📄</span>
           {{ e.path.split('/').pop() }}{{ e.isDir ? '/' : '' }}
         </div>
+      </template>
+      <template v-else-if="highlightable">
+        <div v-for="(ln, i) in contentLines" :key="i" :class="lineClass(ln)">{{ ln }}</div>
       </template>
       <template v-else>{{ result.content }}</template>
       <div v-if="result.truncated" class="muted" style="margin-top: 8px">… (2MB max)</div>

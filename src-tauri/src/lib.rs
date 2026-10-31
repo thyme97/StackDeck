@@ -183,12 +183,17 @@ pub fn run() {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(20));
                     loop {
-                        match diagnostics::auto_checkup_daily() {
-                            Ok(p) if !p.is_empty() => {
-                                let dir = projects::app_data_dir(&handle);
-                                settings::record_service_event(&dir, "checkup", "auto-checkup", "auto", true);
+                        if let Ok(Some((path, score, errors))) = diagnostics::auto_checkup_daily() {
+                            let dir = projects::app_data_dir(&handle);
+                            settings::record_service_event(&dir, "checkup", "auto-checkup", "auto", true);
+                            // 告警：健康分低或存在 error 时通知前端（toast + 系统通知）并入时间线
+                            if diagnostics::should_alert(score, errors) {
+                                settings::record_service_event(&dir, "checkup", "auto-checkup 告警", "auto", true);
+                                let _ = handle.emit(
+                                    "checkup://alert",
+                                    serde_json::json!({ "score": score, "errors": errors, "path": path }),
+                                );
                             }
-                            _ => {}
                         }
                         std::thread::sleep(std::time::Duration::from_secs(30 * 60));
                     }

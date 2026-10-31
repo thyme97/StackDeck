@@ -554,6 +554,16 @@ mod tests {
     }
 
     #[test]
+    fn test_should_alert() {
+        assert!(!should_alert(100, 0));
+        assert!(!should_alert(95, 0));
+        assert!(should_alert(89, 0));
+        assert!(should_alert(60, 0));
+        assert!(should_alert(100, 1));
+        assert!(should_alert(80, 2));
+    }
+
+    #[test]
     fn test_list_reports_in() {
         let dir = std::env::temp_dir().join(format!("stackdeck-reports-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
@@ -662,8 +672,14 @@ pub fn prune_auto_checkups(dir: &std::path::Path, limit: usize) -> usize {
     removed
 }
 
-/// 每日自动体检：当天已有报告则跳过（返回空串）；否则跑全量检查落盘并滚动保留 10 份
-pub fn auto_checkup_daily() -> Result<String, String> {
+/// 自动体检告警判定（纯函数）：健康分 < 90 或存在 error 级问题
+pub fn should_alert(score: u32, error_count: usize) -> bool {
+    score < 90 || error_count > 0
+}
+
+/// 每日自动体检：当天已有报告则跳过（返回 None）；否则跑全量检查落盘，
+/// 返回 Some((报告路径, 健康分, error 数))，滚动保留最近 10 份
+pub fn auto_checkup_daily() -> Result<Option<(String, u32, usize)>, String> {
     let dir = crate::mcp_data_dir().join("reports");
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
     let ts = std::time::SystemTime::now()
@@ -674,13 +690,14 @@ pub fn auto_checkup_daily() -> Result<String, String> {
     let name = format!("auto-checkup-{y:04}{m:02}{d:02}.md");
     let path = dir.join(&name);
     if path.exists() {
-        return Ok(String::new());
+        return Ok(None);
     }
     let report = run_diagnostics()?;
     let md = auto_report_markdown(&report);
     std::fs::write(&path, &md).map_err(|e| format!("写入失败: {e}"))?;
     prune_auto_checkups(&dir, 10);
-    Ok(path.to_string_lossy().into_owned())
+    let errors = report.issues.iter().filter(|i| i.severity == "error").count();
+    Ok(Some((path.to_string_lossy().into_owned(), report.score, errors)))
 }
 
 // ---------------------------------------------------------------------------

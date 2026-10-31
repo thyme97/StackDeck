@@ -76,6 +76,19 @@ onMounted(async () => {
     }
     poll()
   })
+  // 自动体检告警：后端线程体检发现异常（分数低/有 error）时 emit
+  listen('checkup://alert', (payload) => {
+    const p = payload as { score?: number; errors?: number }
+    const text = t('checkup.autoAlert')
+      .replace('{score}', String(p?.score ?? '?'))
+      .replace('{errors}', String(p?.errors ?? 0))
+    toasts.push(text, 'warn')
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('StackDeck', { body: text })
+      }
+    } catch { /* 系统通知失败静默（toast 已兜底） */ }
+  })
   startPortWatch()
   if (!isTauri) {
     toasts.push(t('settings.browserMode'), 'info')

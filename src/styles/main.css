@@ -973,3 +973,11 @@ textarea.input:focus {
 .health-cell.up {
   background: var(--ok);
 }
+
+/* 文件/日志查看器错误行着色（ERROR 红 / WARN 黄） */
+.log-err {
+  color: var(--err);
+}
+.log-warn {
+  color: var(--warn);
+}
