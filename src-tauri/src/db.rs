@@ -77,7 +77,7 @@ pub(crate) fn client_bin(candidates: &[&str]) -> Option<String> {
     None
 }
 
-fn pg_user() -> String {
+pub(crate) fn pg_user() -> String {
     std::env::var("USER").unwrap_or_else(|_| {
         Command::new("whoami")
             .output()

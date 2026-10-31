@@ -7,7 +7,9 @@ export const useServicesStore = defineStore('services', {
     groups: [] as CatalogGroup[],
     loading: false,
     lastUpdated: 0,
-    busy: {} as Record<string, boolean>
+    busy: {} as Record<string, boolean>,
+    // 健康历史：每次目录轮询记录各服务 running 采样（最新在右，最多 40 次）
+    health: {} as Record<string, boolean[]>
   }),
   getters: {
     flat(): ServiceInfo[] {
@@ -35,6 +37,11 @@ export const useServicesStore = defineStore('services', {
       try {
         this.groups = await invoke<CatalogGroup[]>('get_catalog')
         this.lastUpdated = Date.now()
+        for (const s of this.flat) {
+          const arr = this.health[s.id] ?? (this.health[s.id] = [])
+          arr.push(s.running)
+          if (arr.length > 40) arr.shift()
+        }
       } finally {
         this.loading = false
       }

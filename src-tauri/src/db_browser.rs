@@ -297,6 +297,77 @@ fn pg_table_rows(port: u16, db: &str, table: &str, limit: u32, offset: u32) -> R
     pg_csv(port, db, &format!("SELECT * FROM \"{table}\" LIMIT {limit} OFFSET {offset}"))
 }
 
+// ---------------------------------------------------------------------------
+// 一键备份（P2，Laragon/FlyEnv DB 管理）：mysqldump / pg_dump stdout 直写文件
+// ---------------------------------------------------------------------------
+
+/// 备份执行器：stdout 直接落盘（不进内存），失败/空产物清理半成品（测试用 /bin/echo 验证）
+pub(crate) fn dump_to_file(bin: &str, args: &[String], dest: &str) -> Result<String, String> {
+    let file = std::fs::File::create(dest).map_err(|e| format!("无法创建备份文件: {e}"))?;
+    let out = std::process::Command::new(bin)
+        .args(args)
+        .stdout(std::process::Stdio::from(file))
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .map_err(|e| format!("无法启动 {bin}: {e}"))?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("备份失败: {}", err.trim()));
+    }
+    let size = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
+    if size == 0 {
+        let _ = std::fs::remove_file(dest);
+        return Err("备份文件为空".into());
+    }
+    Ok(format!("{dest}（{size} 字节）"))
+}
+
+fn mysql_backup(port: u16, db: &str, dest: &str) -> Result<String, String> {
+    let Some(bin) = client_bin(&["mysqldump", "mariadb-dump"]) else {
+        return Err("未找到 mysqldump 客户端".into());
+    };
+    let tcp: Vec<String> = vec![
+        "-h127.0.0.1".into(),
+        "-P".into(),
+        port.to_string(),
+        "-uroot".into(),
+        db.to_string(),
+    ];
+    dump_to_file(&bin, &tcp, dest).or_else(|e| {
+        // 连接类错误退 socket 模式（同浏览策略）
+        if e.contains("Can't connect") || e.contains("Connection refused") {
+            let sock: Vec<String> = vec!["-uroot".into(), db.to_string()];
+            dump_to_file(&bin, &sock, dest)
+        } else {
+            Err(e)
+        }
+    })
+}
+
+fn pg_backup(port: u16, db: &str, dest: &str) -> Result<String, String> {
+    let Some(bin) = client_bin(&["pg_dump"]) else {
+        return Err("未找到 pg_dump 客户端".into());
+    };
+    let args: Vec<String> = vec![
+        "-p".into(),
+        port.to_string(),
+        "-U".into(),
+        crate::db::pg_user(),
+        db.to_string(),
+    ];
+    dump_to_file(&bin, &args, dest)
+}
+
+/// 备份数据库到 dest（mysql/mariadb/postgresql）
+pub fn backup_database(service_id: &str, port: u16, name: &str, dest: &str) -> Result<String, String> {
+    guard_table_or_db(name)?;
+    match family_ok(service_id)? {
+        "mysql" => mysql_backup(port, name, dest),
+        _ => pg_backup(port, name, dest),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +410,32 @@ mod tests {
         assert!(guard_table("users").is_ok());
         assert!(guard_table_or_db("app_db").is_ok());
         assert!(guard_table_or_db("a b").is_err());
+    }
+
+    #[test]
+    fn test_dump_to_file_ok_and_fail() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-dump-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let ok_dest = dir.join("ok.sql");
+        let msg = dump_to_file("/bin/echo", &["hello-dump".to_string()], &ok_dest.to_string_lossy()).unwrap();
+        assert!(msg.contains("字节"));
+        assert!(std::fs::read_to_string(&ok_dest).unwrap().contains("hello-dump"));
+        // 非零退出 → Err 且无残留半成品
+        let bad_dest = dir.join("bad.sql");
+        assert!(dump_to_file("/usr/bin/false", &[], &bad_dest.to_string_lossy()).is_err());
+        assert!(!bad_dest.exists());
+        // 空产物（touch 出 0 字节）→ Err 且清理
+        let empty_dest = dir.join("empty.sql");
+        std::fs::File::create(&empty_dest).unwrap();
+        assert!(dump_to_file("/usr/bin/true", &[], &empty_dest.to_string_lossy()).is_err());
+        assert!(!empty_dest.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_backup_database_guards() {
+        assert!(backup_database("redis", 6379, "x", "/tmp/x").is_err());
+        assert!(backup_database("mysql", 3306, "a b", "/tmp/x").is_err());
     }
 
     #[test]
@@ -393,4 +490,18 @@ pub fn db_table_schema(
     table: String,
 ) -> Result<Vec<(String, String, bool, bool)>, String> {
     table_schema(&service_id, port, &name, &table)
+}
+
+/// 一键备份数据库到 dest（含事件时间线记录）
+#[tauri::command(async)]
+pub fn db_backup(service_id: String, port: u16, name: String, dest: String) -> Result<String, String> {
+    let r = backup_database(&service_id, port, &name, &dest);
+    crate::settings::record_service_event(
+        &crate::mcp_data_dir(),
+        &service_id,
+        "backup",
+        "manual",
+        r.is_ok(),
+    );
+    r
 }

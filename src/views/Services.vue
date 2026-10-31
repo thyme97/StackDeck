@@ -469,6 +469,11 @@ function isCustomPort(p: number): boolean {
   )
 }
 
+// 健康历史采样（store 在每次目录轮询时记录）
+function healthSamples(id: string): boolean[] {
+  return services.health[id] ?? []
+}
+
 // 自定义端口联动：探活命中的端口优先（脚本实例接管无缝）
 const preferredPort = computed(() => {
   const svc = selected.value
@@ -777,6 +782,25 @@ onMounted(() => {
               <span v-if="probing" class="spin"></span>
               {{ t('svc.probe') }}
             </button>
+          </span>
+        </div>
+
+        <!-- 健康历史：每轮轮询的 running 采样（最新在右） -->
+        <div class="kv" v-if="healthSamples(selected.id).length >= 2" style="grid-column: 1 / -1">
+          <span class="k">{{ t('svc.healthHistory') }}</span>
+          <span class="v" style="display: flex; align-items: center; gap: 8px">
+            <span class="health-strip">
+              <span
+                v-for="(ok, i) in healthSamples(selected.id)"
+                :key="i"
+                class="health-cell"
+                :class="ok ? 'up' : 'down'"
+                :title="ok ? '✓' : '✕'"
+              ></span>
+            </span>
+            <span class="muted" style="font-size: 10.5px">
+              {{ healthSamples(selected.id).length }} × {{ settings.settings.refreshSec }}s
+            </span>
           </span>
         </div>
 

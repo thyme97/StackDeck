@@ -3,7 +3,7 @@
 // 后端走系统自带 /usr/bin/sqlite3 的 mode=ro 只读模式 + 表名白名单，双重只读守护。
 import { ref } from 'vue'
 import { invoke } from '../../api/client'
-import { pickFile } from '../../api/dialog'
+import { pickFile, saveFileDialog } from '../../api/dialog'
 import { useToastStore } from '../../stores/services'
 import { errText, toCsv } from '../../utils'
 import { t } from '../../i18n'
@@ -49,6 +49,24 @@ async function openDb(path: string) {
 async function chooseDb() {
   const p = await pickFile()
   if (p) await openDb(p)
+}
+
+// 一键备份：.backup 在线一致性快照，成功后可直达 Finder
+async function backupDb() {
+  if (!dbPath.value) return
+  const base = (dbPath.value.split('/').pop() || 'db').replace(/\.(db|sqlite3?|db-wal|db-shm)$/i, '')
+  const ts = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
+  const dest = await saveFileDialog(`${base}-${ts}.db`, [{ name: 'SQLite', extensions: ['db', 'sqlite', 'sqlite3'] }])
+  if (!dest) return
+  try {
+    const msg = await invoke<string>('sqlite_backup', { path: dbPath.value, dest })
+    toasts.push(t('db.backupDone', { msg: msg || dest }), 'success', {
+      label: t('db.reveal'),
+      run: async () => { await invoke<void>("reveal_path", { path: dest }).catch(() => {}) }
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
 }
 
 async function openTyped() {
@@ -143,8 +161,9 @@ function cellText(v: unknown): string {
       />
       <button class="btn sm" :disabled="!pathInput.trim()" @click="openTyped">{{ t('common.open') }}</button>
     </div>
-    <div v-if="dbPath" class="mono muted" style="font-size: 12px; word-break: break-all; margin-bottom: 12px">
-      {{ dbPath }}
+    <div v-if="dbPath" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px">
+      <span class="mono muted" style="font-size: 12px; word-break: break-all">{{ dbPath }}</span>
+      <button class="btn sm" @click="backupDb">{{ t('db.backup') }}</button>
     </div>
 
     <template v-if="dbPath && tables.length">

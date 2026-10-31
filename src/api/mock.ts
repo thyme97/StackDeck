@@ -1132,6 +1132,10 @@ export async function mockInvoke<T>(
       mockDbs = mockDbs.filter((d) => d.name !== name)
       return { ok: true, message: `数据库 ${name} 已删除` } as T
     }
+    case 'db_backup':
+      return `${args.dest}（mock 2048 字节）` as T
+    case 'sqlite_backup':
+      return `${args.dest}（mock 4096 字节）` as T
     case 'redis_expire':
       return true as T
     case 'ping_host':

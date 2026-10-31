@@ -957,3 +957,19 @@ textarea.input:focus {
     transform: translateX(100%);
   }
 }
+
+/* 健康历史条带（服务详情）：每轮轮询的 running 采样 */
+.health-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.health-cell {
+  width: 5px;
+  height: 13px;
+  border-radius: 1.5px;
+  background: var(--border);
+}
+.health-cell.up {
+  background: var(--ok);
+}

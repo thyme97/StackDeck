@@ -193,6 +193,27 @@ mod tests {
         assert!(preview_rows(db.to_str().unwrap(), "users; DROP TABLE x", 10, 0).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn test_backup_db() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-sqlite-backup-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db = dir.join("src.db");
+        let dest = dir.join("dest.db");
+        let _ = std::fs::remove_file(&dest);
+        std::process::Command::new(sqlite_bin().unwrap())
+            .args(["-batch", db.to_str().unwrap(), "CREATE TABLE t(a); INSERT INTO t VALUES(1);"])
+            .output()
+            .unwrap();
+        let msg = backup_db(db.to_str().unwrap(), dest.to_str().unwrap()).unwrap();
+        assert!(msg.contains("字节"));
+        assert!(dest.is_file());
+        assert!(std::fs::metadata(&dest).unwrap().len() > 0);
+        // 防御：路径带单引号拒绝
+        assert!(backup_db(db.to_str().unwrap(), &dir.join("a'b.db").to_string_lossy()).is_err());
+        assert!(backup_db("/no/such/file.db", dest.to_str().unwrap()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[tauri::command(async)]
@@ -218,4 +239,46 @@ pub fn sqlite_preview_rows(
 #[tauri::command(async)]
 pub fn sqlite_table_schema(path: String, table: String) -> Result<Vec<(String, String, bool, bool)>, String> {
     table_schema(&path, &table)
+}
+
+/// 备份 SQLite 库（.backup 在线一致性快照，目标已存在则覆盖）
+pub fn backup_db(path: &str, dest: &str) -> Result<String, String> {
+    if path.contains('\'') || dest.contains('\'') {
+        return Err("路径包含单引号，无法安全转义".into());
+    }
+    if !Path::new(path).is_file() {
+        return Err(format!("文件不存在: {path}"));
+    }
+    let Some(bin) = sqlite_bin() else {
+        return Err("未找到 sqlite3".into());
+    };
+    let out = std::process::Command::new(&bin)
+        .args(["-batch", path, &format!(".backup '{dest}'")])
+        .output()
+        .map_err(|e| format!("无法启动 sqlite3: {e}"))?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(dest);
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("备份失败: {}", err.trim()));
+    }
+    let size = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
+    if size == 0 {
+        let _ = std::fs::remove_file(dest);
+        return Err("备份文件为空".into());
+    }
+    Ok(format!("{dest}（{size} 字节）"))
+}
+
+/// 一键备份 SQLite 库（含事件时间线记录）
+#[tauri::command(async)]
+pub fn sqlite_backup(path: String, dest: String) -> Result<String, String> {
+    let r = backup_db(&path, &dest);
+    crate::settings::record_service_event(
+        &crate::mcp_data_dir(),
+        "sqlite",
+        "backup",
+        "manual",
+        r.is_ok(),
+    );
+    r
 }

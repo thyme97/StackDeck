@@ -2,6 +2,7 @@
 // 数据库一键管理（对标 FlyEnv）：mysql/mariadb/postgresql 列表/创建/删除
 import { onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
+import { saveFileDialog } from '../api/dialog'
 import { useToastStore } from '../stores/services'
 import { errText, toCsv } from '../utils'
 import { t } from '../i18n'
@@ -95,6 +96,30 @@ async function del(name: string) {
     })
     toasts.success(r.message)
     await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    busy.value = false
+  }
+}
+
+// 一键备份：save 对话框选落盘路径 → mysqldump/pg_dump 导出，成功后可直达 Finder
+async function backup(name: string) {
+  const ts = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
+  const dest = await saveFileDialog(`${name}-${ts}.sql`, [{ name: 'SQL', extensions: ['sql'] }])
+  if (!dest) return
+  busy.value = true
+  try {
+    const msg = await invoke<string>('db_backup', {
+      serviceId: props.serviceId,
+      port: props.port,
+      name,
+      dest
+    })
+    toasts.push(t('db.backupDone', { msg: msg || dest }), 'success', {
+      label: t('db.reveal'),
+      run: async () => { await invoke<void>("reveal_path", { path: dest }).catch(() => {}) }
+    })
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -283,6 +308,9 @@ async function copyCsv(columns: string[], rows: string[][]) {
         <span v-if="d.system" class="tag" style="font-size: 9.5px">{{ t('db.system') }}</span>
         <span class="spacer" style="flex: 1"></span>
         <button v-if="canBrowse" class="btn sm" @click="openBrowse(d.name)">{{ t('db.browse') }}</button>
+        <button class="btn sm" :disabled="busy" @click="backup(d.name)" :title="t('db.backupTitle')">
+          {{ t('db.backup') }}
+        </button>
         <button v-if="!d.system" class="btn sm danger" :disabled="busy" @click="del(d.name)">
           {{ t('common.delete') }}
         </button>
