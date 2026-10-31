@@ -7,6 +7,7 @@ import { useServicesStore } from '../stores/services'
 import { useSitesStore } from '../stores/sites'
 import { useSettingsStore } from '../stores/settings'
 import { t } from '../i18n'
+import { TOOL_CATS } from '../toolsRegistry'
 
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
@@ -83,6 +84,19 @@ const items = computed<Item[]>(() => {
       keywords: `${s.domain} site open 站点`,
       run: () => invoke('open_site_url', { domain: s.domain, port: s.port, ssl: s.ssl })
     })
+  }
+  // 工具箱子项（36 工具直达，URL 深链 ?cat=&sub=）
+  for (const c of TOOL_CATS) {
+    for (const st of c.subs) {
+      list.push({
+        id: `tool:${c.id}:${st.key}`,
+        icon: 'wrench',
+        label: st.label(),
+        category: t('palette.catTools'),
+        keywords: `${st.label()} ${st.desc()} ${c.label()} tool ${c.id} ${st.key}`,
+        run: () => router.push({ path: '/tools', query: { cat: c.id, sub: st.key } })
+      })
+    }
   }
   // 全局操作
   list.push({

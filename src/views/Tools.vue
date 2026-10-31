@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 工具箱：左侧工具树（分类 → 子工具）+ 右侧全宽工作区
 import { markRaw, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
+import { TOOL_CATS, type ToolSub } from '../toolsRegistry'
 import ToolsEncode from './tools/ToolsEncode.vue'
 import ToolsCrypto from './tools/ToolsCrypto.vue'
 import ToolsGenerate from './tools/ToolsGenerate.vue'
@@ -16,119 +18,55 @@ import ToolsHttp from './tools/ToolsHttp.vue'
 import ToolsDiff from './tools/ToolsDiff.vue'
 import ToolsJsonYaml from './tools/ToolsJsonYaml.vue'
 
-type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file' | 'env'
+type Cat = string
 const cat = ref<Cat>('encode')
 const sub = ref('')
 
-interface SubTool {
-  key: string
-  label: () => string
-  desc: () => string
+const COMP: Record<string, unknown> = {
+  encode: markRaw(ToolsEncode),
+  crypto: markRaw(ToolsCrypto),
+  generate: markRaw(ToolsGenerate),
+  convert: markRaw(ToolsConvert),
+  network: markRaw(ToolsNetwork),
+  file: markRaw(ToolsFile),
+  env: markRaw(ToolsEnv)
 }
-const D = (k: string) => t('tools.desc.' + k)
-const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] = [
-  {
-    id: 'encode',
-    label: () => t('tools.catEncode'),
-    comp: markRaw(ToolsEncode),
-    subs: [
-      { key: 'base64', label: () => t('tools.base64'), desc: () => D('base64') },
-      { key: 'hex', label: () => t('tools.hex'), desc: () => D('hex') },
-      { key: 'url', label: () => t('tools.url'), desc: () => D('url') },
-      { key: 'jsonEscape', label: () => t('tools.jsonEscape'), desc: () => D('jsonEscape') },
-      { key: 'json', label: () => t('tools.jsonFmt'), desc: () => D('json') }
-    ]
-  },
-  {
-    id: 'crypto',
-    label: () => t('tools.catCrypto'),
-    comp: markRaw(ToolsCrypto),
-    subs: [
-      { key: 'hash', label: () => t('tools.hash'), desc: () => D('hash') },
-      { key: 'hmac', label: () => t('tools.hmac'), desc: () => D('hmac') },
-      { key: 'aes', label: () => t('tools.aes'), desc: () => D('aes') },
-      { key: 'aesModes', label: () => t('tools.aesModes'), desc: () => D('aesModes') },
-      { key: 'rsa', label: () => t('tools.rsa'), desc: () => D('rsa') },
-      { key: 'password', label: () => t('tools.password'), desc: () => D('password') },
-      { key: 'randomKey', label: () => t('tools.randomKey'), desc: () => D('randomKey') },
-      { key: 'jwt', label: () => t('tools.jwt'), desc: () => D('jwt') }
-    ]
-  },
-  {
-    id: 'generate',
-    label: () => t('tools.catGenerate'),
-    comp: markRaw(ToolsGenerate),
-    subs: [
-      { key: 'uuid', label: () => t('tools.uuid'), desc: () => D('uuid') },
-      { key: 'snowflake', label: () => t('tools.snowflake'), desc: () => D('snowflake') },
-      { key: 'fake', label: () => t('tools.fake'), desc: () => D('fake') },
-      { key: 'qrcode', label: () => t('tools.qrcode'), desc: () => D('qrcode') }
-    ]
-  },
-  {
-    id: 'convert',
-    label: () => t('tools.catConvert'),
-    comp: markRaw(ToolsConvert),
-    subs: [
-      { key: 'timestamp', label: () => t('tools.timestamp'), desc: () => D('timestamp') },
-      { key: 'base', label: () => t('tools.base'), desc: () => D('base') },
-      { key: 'color', label: () => t('tools.color'), desc: () => D('color') },
-      { key: 'jsonYaml', label: () => t('tools.jsonYaml'), desc: () => D('jsonYaml') }
-    ]
-  },
-  {
-    id: 'network',
-    label: () => t('tools.catNetwork'),
-    comp: markRaw(ToolsNetwork),
-    subs: [
-      { key: 'ping', label: () => t('tools.ping'), desc: () => D('ping') },
-      { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') },
-      { key: 'http', label: () => t('tools.http'), desc: () => D('http') },
-      { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') },
-      { key: 'dnsWild', label: () => t('tools.dnsWild'), desc: () => D('dnsWild') }
-    ]
-  },
-  {
-    id: 'file',
-    label: () => t('tools.catFile'),
-    comp: markRaw(ToolsFile),
-    subs: [
-      { key: 'regex', label: () => t('tools.catFile'), desc: () => D('regex') },
-      { key: 'fileHash', label: () => t('tools.fileHash'), desc: () => D('fileHash') },
-      { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
-      { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') },
-      { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') },
-      { key: 'diff', label: () => t('tools.diff'), desc: () => D('diff') }
-    ]
-  },
-  {
-    id: 'env',
-    label: () => t('tools.catEnv'),
-    comp: markRaw(ToolsEnv),
-    subs: [
-      { key: 'npmRegistry', label: () => 'npm 镜像源', desc: () => D('npmRegistry') },
-      { key: 'composerRegistry', label: () => 'Composer 镜像源', desc: () => D('composerRegistry') },
-      { key: 'dotenv', label: () => t('tools.dotenv'), desc: () => D('dotenv') },
-      { key: 'brewMaintain', label: () => t('tools.brewMaintain'), desc: () => D('brewMaintain') },
-      { key: 'npmGlobals', label: () => t('tools.npmGlobals'), desc: () => D('npmGlobals') }
-    ]
-  }
-]
+const cats = TOOL_CATS.map((c) => ({ ...c, comp: COMP[c.id] ?? ToolsEncode }))
 
+const route = useRoute()
+const router = useRouter()
 const current = () => cats.find((c) => c.id === cat.value)!
 const activeSubLabel = () => current().subs.find((x) => x.key === sub.value)?.label() ?? ''
 const activeSubDesc = () => current().subs.find((x) => x.key === sub.value)?.desc() ?? ''
 function select(c: Cat, key: string) {
   cat.value = c
   sub.value = key
+  // 深链回写（?cat=&sub=），供 ⌘K/浏览器直达
+  router.replace({ query: { cat: c, sub: key } }).catch(() => {})
 }
 watch(cat, () => {
-  sub.value = current().subs[0]?.key ?? ''
-}, { immediate: true })
+  if (!current().subs.some((x) => x.key === sub.value)) {
+    sub.value = current().subs[0]?.key ?? ''
+  }
+})
+// 初始化与外部跳转：query 优先，非法回落第一个分类
+function applyQuery() {
+  const qc = route.query.cat as string | undefined
+  const qs = route.query.sub as string | undefined
+  const c = cats.find((x) => x.id === qc)
+  if (c) {
+    cat.value = c.id
+    sub.value = c.subs.find((x) => x.key === qs)?.key ?? c.subs[0]?.key ?? ''
+  } else if (qc === undefined) {
+    cat.value = cats[0].id
+    sub.value = cats[0].subs[0]?.key ?? ''
+  }
+}
+watch(() => route.query, applyQuery, { immediate: true })
 
 // 搜索过滤：跨分类匹配工具名/描述，命中分类自动展开
 const query = ref('')
-const hit = (st: SubTool) => {
+const hit = (st: ToolSub) => {
   const q = query.value.trim().toLowerCase()
   if (!q) return true
   return st.label().toLowerCase().includes(q) || st.desc().toLowerCase().includes(q)
