@@ -234,3 +234,49 @@ mod tests {
         assert!(!info.path_dirs.is_empty());
     }
 }
+
+// ---------------------------------------------------------------------------
+// npm 全局包列表（P3，日常工作流）
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NpmGlobal {
+    pub name: String,
+    pub version: String,
+}
+
+/// 解析 `npm ls -g --depth=0 --json` 的 dependencies map（纯函数）
+pub fn parse_npm_globals(text: &str) -> Vec<NpmGlobal> {
+    let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
+    v.get("dependencies")
+        .and_then(|d| d.as_object())
+        .map(|m| {
+            m.iter()
+                .map(|(name, meta)| NpmGlobal {
+                    name: name.clone(),
+                    version: meta
+                        .get("version")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("?")
+                        .to_string(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[tauri::command(async)]
+pub fn npm_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
+    let Some(bin) = crate::util::find_binary("npm", false) else {
+        return Err("未找到 npm".into());
+    };
+    let out = std::process::Command::new(bin)
+        .args(["ls", "-g", "--depth=0", "--json"])
+        .output()
+        .map_err(|e| format!("npm 执行失败: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok(parse_npm_globals(&String::from_utf8_lossy(&out.stdout)))
+}

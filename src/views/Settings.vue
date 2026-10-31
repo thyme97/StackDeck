@@ -251,6 +251,15 @@ const tabs: { id: Tab; label: () => string }[] = [
           @update:model-value="(v: boolean) => save({ autoStartGroup: v })"
         />
         <span class="muted" style="font-size: 12px">{{ t('settings.autoStartGroupHint') }}</span>
+      </div>
+
+      <h3 style="margin-top: 20px">{{ t('settings.watchConfigs') }}</h3>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <Toggle
+          :model-value="settings.settings.watchConfigChanges !== false"
+          @update:model-value="(v: boolean) => save({ watchConfigChanges: v })"
+        />
+        <span class="muted" style="font-size: 12px">{{ t('settings.watchConfigsHint') }}</span>
       </div>    </div>
 
     <div class="card">

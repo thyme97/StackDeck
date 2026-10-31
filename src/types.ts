@@ -220,6 +220,8 @@ export interface AppSettings {
   uiScale: 'small' | 'standard' | 'large'
   /** 服务自动恢复看护名单（brew 标记 started 但进程死亡时自动重启；空 = 关闭） */
   autoRestart: string[]
+  /** 配置文件变更监听（外部改动入事件时间线；默认开） */
+  watchConfigChanges: boolean
 }
 
 export interface EnvVar {

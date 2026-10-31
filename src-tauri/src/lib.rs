@@ -33,6 +33,7 @@ mod env_tool;
 mod brew_maintain;
 mod http_tool;
 mod jwt_tool;
+mod config_watch;
 mod diff_tool;
 mod db_browser;
 mod yamltoml_tool;
@@ -166,6 +167,13 @@ pub fn run() {
                         std::thread::sleep(std::time::Duration::from_millis(400));
                     }
                     crate::settings::record_service_event(&dir, &group.name, "auto-start", "auto", true);
+                });
+            }
+            // 「配置文件变更监听」：notify 看护已知配置（含 /etc/hosts），外部改动入时间线
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    config_watch::watch_loop(handle);
                 });
             }
             // 「服务自动恢复看护」：30s 巡检，brew 标记 started 但进程死亡 → 连续两轮确认后自动 restart。
@@ -352,6 +360,7 @@ pub fn run() {
             diff_tool::text_diff,
             files::quick_look,
             yamltoml_tool::convert_format,
+            envs::npm_globals_cmd,
             db_browser::db_tables,
             db_browser::db_table_count,
             db_browser::db_table_rows,

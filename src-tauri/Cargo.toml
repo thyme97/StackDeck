@@ -1,6 +1,6 @@
 [package]
 name = "stackdeck"
-version = "0.38.0"
+version = "0.39.0"
 description = "StackDeck — 本地开发环境管理台"
 edition = "2021"
 
@@ -30,6 +30,7 @@ rqrr = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 toml = "0.8"
 serde_yaml = "0.9"
+notify = "6"
 
 [profile.release]
 strip = true

@@ -40,6 +40,13 @@ pub struct Settings {
     /// 服务自动恢复看护名单（watchdog：brew 标记 started 但进程死亡时自动重启；空 = 关闭）
     #[serde(default)]
     pub auto_restart: Vec<String>,
+    /// 配置文件变更监听（外部改动入事件时间线；默认开）
+    #[serde(default = "default_true_watch")]
+    pub watch_config_changes: bool,
+}
+
+fn default_true_watch() -> bool {
+    true
 }
 
 fn default_ui_scale() -> String {
@@ -69,6 +76,7 @@ impl Default for Settings {
             auto_start_group: false,
             ui_scale: "standard".into(),
             auto_restart: vec![],
+            watch_config_changes: true,
         }
     }
 }
@@ -251,6 +259,7 @@ mod tests {
             auto_start_group: true,
             ui_scale: "large".into(),
             auto_restart: vec!["redis".into()],
+            watch_config_changes: true,
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
@@ -259,6 +268,7 @@ mod tests {
         assert!(back.auto_start_group);
         assert_eq!(back.ui_scale, "large");
         assert_eq!(back.auto_restart, vec!["redis"]);
+        assert!(back.watch_config_changes);
         // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
         let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
         assert!(!legacy.auto_start_group);

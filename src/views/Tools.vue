@@ -109,7 +109,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
       { key: 'npmRegistry', label: () => 'npm 镜像源', desc: () => D('npmRegistry') },
       { key: 'composerRegistry', label: () => 'Composer 镜像源', desc: () => D('composerRegistry') },
       { key: 'dotenv', label: () => t('tools.dotenv'), desc: () => D('dotenv') },
-      { key: 'brewMaintain', label: () => t('tools.brewMaintain'), desc: () => D('brewMaintain') }
+      { key: 'brewMaintain', label: () => t('tools.brewMaintain'), desc: () => D('brewMaintain') },
+      { key: 'npmGlobals', label: () => t('tools.npmGlobals'), desc: () => D('npmGlobals') }
     ]
   }
 ]

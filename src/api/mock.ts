@@ -678,6 +678,14 @@ export async function mockInvoke<T>(
         ],
         { added: 2, removed: 1, same: 2 }
       ] as T
+    // npm 全局包（mock）
+    case 'npm_globals_cmd':
+      return [
+        { name: 'npm', version: '10.9.0' },
+        { name: 'pnpm', version: '9.15.0' },
+        { name: 'yarn', version: '1.22.22' },
+        { name: 'typescript', version: '5.7.2' }
+      ] as T
     // JSON ⇄ YAML/TOML（mock：简易 YAMLTOML 序列化仅演示）
     case 'convert_format':
       return '[mock] 转换结果（真实转换在 Tauri 应用内执行）' as T
