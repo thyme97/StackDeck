@@ -126,25 +126,51 @@ async function batchAction(action: 'start' | 'stop') {
   }
 }
 
-// 左列搜索过滤
+// 左列搜索过滤（数字查询同时匹配端口号）+ 自定义排序
 const searchQuery = ref('')
+const serviceOrder = computed(() => settings.settings.serviceOrder ?? [])
+function orderIndexOf(id: string): number {
+  const idx = serviceOrder.value.indexOf(id)
+  return idx === -1 ? Number.MAX_SAFE_INTEGER : idx
+}
 const filteredGroups = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
+  const qPort = /^\d{1,5}$/.test(q) ? Number(q) : null
   return services.groups
     .map((g) => ({
       ...g,
-      services: g.services.filter((s) => {
-        if (!isVisible(s.id)) return false
-        if (!q) return true
-        return (
-          s.id.toLowerCase().includes(q) ||
-          (s.brewName ?? '').toLowerCase().includes(q) ||
-          (s.version ?? '').toLowerCase().includes(q)
-        )
-      })
+      services: g.services
+        .filter((s) => {
+          if (!isVisible(s.id)) return false
+          if (!q) return true
+          return (
+            s.id.toLowerCase().includes(q) ||
+            (s.brewName ?? '').toLowerCase().includes(q) ||
+            (s.version ?? '').toLowerCase().includes(q) ||
+            (qPort != null && s.ports.includes(qPort))
+          )
+        })
+        // 自定义排序：serviceOrder 索引序，未排序的排末尾
+        .sort((a, b) => orderIndexOf(a.id) - orderIndexOf(b.id))
     }))
     .filter((g) => g.services.length)
 })
+
+// 右键菜单：组内上移/下移（写 settings.serviceOrder）
+function moveService(s: { id: string }, dir: -1 | 1) {
+  const cur = services.groups.find((g) => g.services.some((x) => x.id === s.id))
+  if (!cur) return
+  const ids = cur.services.map((x) => x.id)
+  const display = [...ids].sort((a, b) => orderIndexOf(a) - orderIndexOf(b))
+  const i = display.indexOf(s.id)
+  const j = i + dir
+  if (j < 0 || j >= display.length) return
+  ;[display[i], display[j]] = [display[j], display[i]]
+  // 合并进全局 order：其他组保持原相对顺序（未出现的服务追加）
+  const merged = [...display, ...serviceOrder.value.filter((id) => !display.includes(id)), ...ids.filter((id) => !display.includes(id) && !serviceOrder.value.includes(id))]
+  settings.save({ serviceOrder: merged })
+  toasts.success(t('svc.reordered'))
+}
 
 // 版本列表
 const versions = ref<VersionInfo[]>([])
@@ -250,6 +276,9 @@ const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
 // 服务右键菜单
 function svcMenu(e: MouseEvent, s: ServiceInfo) {
   const items: ContextMenuItem[] = []
+  // 排序（组内上移/下移）
+  items.push({ label: '↑ ' + t('svc.moveUp'), action: () => moveService(s, -1) })
+  items.push({ label: '↓ ' + t('svc.moveDown'), action: () => moveService(s, 1) })
   if (s.kind === 'service' && s.installed) {
     items.push({ label: t('svc.start'), action: () => act(s, 'start') })
     items.push({ label: t('svc.stop'), action: () => act(s, 'stop') })

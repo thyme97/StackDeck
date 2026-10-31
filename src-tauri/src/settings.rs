@@ -43,6 +43,9 @@ pub struct Settings {
     /// 配置文件变更监听（外部改动入事件时间线；默认开）
     #[serde(default = "default_true_watch")]
     pub watch_config_changes: bool,
+    /// 服务卡片自定义排序（id 顺序表，未列出的排末尾）
+    #[serde(default)]
+    pub service_order: Vec<String>,
 }
 
 fn default_true_watch() -> bool {
@@ -77,6 +80,7 @@ impl Default for Settings {
             ui_scale: "standard".into(),
             auto_restart: vec![],
             watch_config_changes: true,
+            service_order: vec![],
         }
     }
 }
@@ -260,6 +264,7 @@ mod tests {
             ui_scale: "large".into(),
             auto_restart: vec!["redis".into()],
             watch_config_changes: true,
+            service_order: vec!["redis".into(), "mysql".into()],
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
@@ -269,6 +274,7 @@ mod tests {
         assert_eq!(back.ui_scale, "large");
         assert_eq!(back.auto_restart, vec!["redis"]);
         assert!(back.watch_config_changes);
+        assert_eq!(back.service_order, vec!["redis", "mysql"]);
         // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
         let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
         assert!(!legacy.auto_start_group);

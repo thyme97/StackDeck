@@ -222,6 +222,8 @@ export interface AppSettings {
   autoRestart: string[]
   /** 配置文件变更监听（外部改动入事件时间线；默认开） */
   watchConfigChanges: boolean
+  /** 服务卡片自定义排序（id 顺序表，未列出的排末尾） */
+  serviceOrder?: string[]
 }
 
 export interface EnvVar {
