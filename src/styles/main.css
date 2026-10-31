@@ -981,3 +981,10 @@ textarea.input:focus {
 .log-warn {
   color: var(--warn);
 }
+
+/* 服务卡片备注标记（📝，hover 显示备注全文） */
+.svc-note-mark {
+  font-size: 10px;
+  opacity: 0.85;
+  flex: none;
+}

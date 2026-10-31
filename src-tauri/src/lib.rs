@@ -195,10 +195,15 @@ pub fn run() {
                                 );
                             }
                         }
-                        // 环境快照：每日导出 Brewfile（重装/迁移重建环境用）
-                        if let Ok(Some(path)) = diagnostics::brew_snapshot_daily() {
+                        // 环境快照：每日导出 Brewfile（重装/迁移重建环境用）；与上次 diff 有增减则入时间线
+                        if let Ok(Some((path, change))) = diagnostics::brew_snapshot_daily() {
                             let dir = projects::app_data_dir(&handle);
-                            settings::record_service_event(&dir, "brew", "环境快照", "auto", true);
+                            let action = if change.is_empty() {
+                                "环境快照".to_string()
+                            } else {
+                                format!("环境快照 {change}")
+                            };
+                            settings::record_service_event(&dir, "brew", &action, "auto", true);
                             let _ = path;
                         }
                         std::thread::sleep(std::time::Duration::from_secs(30 * 60));
@@ -421,6 +426,7 @@ pub fn run() {
             envs::composer_globals_cmd,
             diagnostics::save_checkup_report,
             diagnostics::list_checkup_reports,
+            diagnostics::checkup_scores,
             config_watch::watch_targets,
             httpshare::http_share_start,
             httpshare::http_share_stop,

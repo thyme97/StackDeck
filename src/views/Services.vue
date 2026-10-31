@@ -487,6 +487,9 @@ const svcNote = ref('')
 function loadNote(svc: ServiceInfo) {
   svcNote.value = settings.settings.serviceNotes?.[svc.id] ?? ''
 }
+function noteOf(id: string): string {
+  return settings.settings.serviceNotes?.[id] ?? ''
+}
 async function saveNote(svc: ServiceInfo) {
   const map = { ...(settings.settings.serviceNotes ?? {}) }
   const v = svcNote.value.trim()
@@ -672,6 +675,11 @@ onMounted(() => {
           />
           <ServiceIcon :id="s.id" :size="24" />
           <span class="name">{{ s.id }}</span>
+          <span
+            v-if="noteOf(s.id)"
+            class="svc-note-mark"
+            :title="noteOf(s.id)"
+          >📝</span>
           <span class="dot" :class="statusOf(s).cls"></span>
           <span class="meta">{{ s.version ?? '' }}</span>
         </button>

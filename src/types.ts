@@ -295,6 +295,12 @@ export interface Site {
   proxyPort: number
 }
 
+export interface CheckupScore {
+  /** 日期 yyyymmdd（来自报告文件名） */
+  date: string
+  score: number
+}
+
 export interface ProbeResult {
   ok: boolean
   kind: 'tcp' | 'http'

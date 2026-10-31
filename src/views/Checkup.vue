@@ -8,6 +8,7 @@ import { t } from '../i18n'
 import type { DiagnosticIssue, DiagnosticReport } from '../types'
 import EmptyState from '../components/EmptyState.vue'
 import Modal from '../components/Modal.vue'
+import Sparkline from '../components/Sparkline.vue'
 import FileViewer from '../components/FileViewer.vue'
 
 const services = useServicesStore()
@@ -128,9 +129,25 @@ async function loadReports() {
   }
 }
 
+// 健康分趋势（历史 auto-checkup 报告解析）
+interface CheckupScore {
+  date: string
+  score: number
+}
+const scores = ref<CheckupScore[]>([])
+const fmtDate = (d: string) => (d.length === 8 ? `${d.slice(4, 6)}-${d.slice(6)}` : d)
+async function loadScores() {
+  try {
+    scores.value = await invoke<CheckupScore[]>('checkup_scores')
+  } catch {
+    scores.value = []
+  }
+}
+
 onMounted(() => {
   run()
   loadReports()
+  loadScores()
 })
 </script>
 
@@ -249,4 +266,19 @@ onMounted(() => {
       <button class="btn" @click="viewingReport = ''">{{ t('common.close') }}</button>
     </template>
   </Modal>
+
+  <!-- 健康分趋势（历史自动体检） -->
+  <div class="card" v-if="scores.length >= 2" style="margin-top: 14px">
+    <h3>
+      📈 {{ t('checkup.scoreTrend') }}
+      <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">
+        {{ fmtDate(scores[0].date) }} → {{ fmtDate(scores[scores.length - 1].date) }} ·
+        {{ t('checkup.scoreLatest', { n: String(scores[scores.length - 1].score) }) }}
+      </span>
+    </h3>
+    <Sparkline :values="scores.map((s) => s.score)" :max="100" />
+    <div class="muted" style="font-size: 11px; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px">
+      <span v-for="s in scores" :key="s.date" class="mono">{{ fmtDate(s.date) }} {{ s.score }}</span>
+    </div>
+  </div>
 </template>

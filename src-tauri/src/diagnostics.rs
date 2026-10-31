@@ -2,6 +2,7 @@
 //! 检查器按「严重级别 + 可修复动作」输出，修复动作由前端映射到已有命令。
 
 use serde::Serialize;
+use std::path::PathBuf;
 
 use crate::envs::{get_env_info, EnvInfo};
 use crate::services::CatalogGroup;
@@ -561,6 +562,30 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_brewfile_and_diff() {
+        let old = parse_brewfile("# comment\nbrew \"ffmpeg\"\nbrew \"redis\"\ncask \"iterm2\"\ntap \"minio/aistor\"\n");
+        assert_eq!(old.len(), 4);
+        assert!(old.contains(&("brew".into(), "ffmpeg".into())));
+        assert!(old.contains(&("tap".into(), "minio/aistor".into())));
+        let new = parse_brewfile("brew \"ffmpeg\", args: [\"with-foo\"]\nbrew \"nginx\"\ncask \"iterm2\"\n");
+        assert_eq!(new.len(), 3);
+        let (added, removed) = diff_brew_snapshots(&old, &new);
+        assert_eq!(added, vec!["brew:nginx".to_string()]);
+        assert_eq!(removed, vec!["brew:redis".to_string(), "tap:minio/aistor".to_string()]);
+        // 空输入
+        assert!(parse_brewfile("").is_empty());
+        assert!(parse_brewfile("# only comment").is_empty());
+    }
+
+    #[test]
+    fn test_parse_score_line() {
+        assert_eq!(parse_score_line("# StackDeck 自动体检\n\n健康分：**100 / 100**\n"), Some(100));
+        assert_eq!(parse_score_line("健康分：**87 / 100**"), Some(87));
+        assert_eq!(parse_score_line("没有分数"), None);
+        assert_eq!(parse_score_line(""), None);
+    }
+
+    #[test]
     fn test_should_alert() {
         assert!(!should_alert(100, 0));
         assert!(!should_alert(95, 0));
@@ -684,8 +709,9 @@ pub fn prune_auto_checkups(dir: &std::path::Path, limit: usize) -> usize {
     prune_prefixed(dir, "auto-checkup-", ".md", limit)
 }
 
-/// 环境快照：brew bundle dump 每日导出 Brewfile-<yyyymmdd>（当天已导则跳过返回 None）
-pub fn brew_snapshot_daily() -> Result<Option<String>, String> {
+/// 环境快照：brew bundle dump 每日导出 Brewfile-<yyyymmdd>（当天已导则跳过返回 None）；
+/// 返回 Some((路径, 变化摘要))，摘要形如 "+2 -1"（与上一份快照 diff，首份为空串）
+pub fn brew_snapshot_daily() -> Result<Option<(String, String)>, String> {
     let dir = crate::mcp_data_dir().join("reports");
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
     let ts = std::time::SystemTime::now()
@@ -716,8 +742,80 @@ pub fn brew_snapshot_daily() -> Result<Option<String>, String> {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(format!("brew bundle dump 失败: {}", err.trim()));
     }
+    // 与上一份快照 diff：formula/cask/tap 增减汇总（首份快照无对比）
+    let mut change = String::new();
+    let mut prev: Option<PathBuf> = None;
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        let mut snaps: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| {
+                        let today = format!("Brewfile-{:04}{:02}{:02}", ymd_hms(ts).0, ymd_hms(ts).1, ymd_hms(ts).2);
+                        n.starts_with("Brewfile-") && n != today.as_str()
+                    })
+                    .unwrap_or(false)
+            })
+            .collect();
+        snaps.sort();
+        prev = snaps.pop();
+    }
+    if let Some(prev) = prev {
+        if let (Ok(old_text), Ok(new_text)) = (
+            std::fs::read_to_string(&prev),
+            std::fs::read_to_string(&path),
+        ) {
+            let (added, removed) = diff_brew_snapshots(&parse_brewfile(&old_text), &parse_brewfile(&new_text));
+            if !added.is_empty() || !removed.is_empty() {
+                change = format!("+{} -{}", added.len(), removed.len());
+            }
+        }
+    }
     prune_prefixed(&dir, "Brewfile-", "", 10);
-    Ok(Some(path.to_string_lossy().into_owned()))
+    Ok(Some((path.to_string_lossy().into_owned(), change)))
+}
+
+/// 解析 Brewfile 条目 → (kind, name)（brew/cask/tap/mas；跳过注释与 HOMEBREW 段）
+pub fn parse_brewfile(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            if l.starts_with('#') {
+                return None;
+            }
+            for k in ["brew", "cask", "tap", "mas"] {
+                if let Some(rest) = l.strip_prefix(k).and_then(|r| r.strip_prefix(' ')) {
+                    // 名称可带引号，brew 行后可跟 ", args: {...}"
+                    let name = rest
+                        .split(',')
+                        .next()
+                        .unwrap_or(rest)
+                        .trim()
+                        .trim_matches(|c| c == '"' || c == '\'');
+                    if name.is_empty() {
+                        return None;
+                    }
+                    return Some((k.to_string(), name.to_string()));
+                }
+            }
+            None
+        })
+        .collect()
+}
+
+/// 快照 diff（纯函数）：返回 (新增, 移除) 的 "kind:name" 列表
+pub fn diff_brew_snapshots(
+    old: &[(String, String)],
+    new: &[(String, String)],
+) -> (Vec<String>, Vec<String>) {
+    let key = |v: &(String, String)| format!("{}:{}", v.0, v.1);
+    let oldk: std::collections::HashSet<String> = old.iter().map(key).collect();
+    let newk: std::collections::HashSet<String> = new.iter().map(key).collect();
+    let added: Vec<String> = new.iter().map(key).filter(|k| !oldk.contains(k)).collect();
+    let removed: Vec<String> = old.iter().map(key).filter(|k| !newk.contains(k)).collect();
+    (added, removed)
 }
 
 /// 自动体检告警判定（纯函数）：健康分 < 90 或存在 error 级问题
@@ -796,4 +894,52 @@ pub fn list_reports_in(dir: &std::path::Path) -> Vec<ReportEntry> {
 #[tauri::command(async)]
 pub fn list_checkup_reports() -> Vec<ReportEntry> {
     list_reports_in(&crate::mcp_data_dir().join("reports"))
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckupScore {
+    /// 日期 yyyymmdd（来自文件名）
+    pub date: String,
+    pub score: u32,
+}
+
+/// 从 auto-checkup-*.md 提取健康分（纯函数：无分数行返回 None）
+pub fn parse_score_line(text: &str) -> Option<u32> {
+    let line = text.lines().find(|l| l.contains("健康分："))?;
+    let seg = line.split("**").nth(1)?.trim();
+    let num = seg.split('/').next()?.trim();
+    num.parse().ok()
+}
+
+/// 历史健康分（按日期升序，最近 14 份）
+pub fn parse_checkup_scores(dir: &std::path::Path) -> Vec<CheckupScore> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let mut files: Vec<String> = rd
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with("auto-checkup-") && n.ends_with(".md"))
+        .collect();
+    files.sort();
+    let mut out = vec![];
+    for name in files.into_iter().rev().take(14).rev() {
+        let Some(date) = name
+            .strip_prefix("auto-checkup-")
+            .and_then(|n| n.strip_suffix(".md"))
+            .map(String::from)
+        else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(dir.join(&name)) else { continue };
+        if let Some(score) = parse_score_line(&text) {
+            out.push(CheckupScore { date, score });
+        }
+    }
+    out
+}
+
+/// 健康分趋势数据（诊断页 Sparkline）
+#[tauri::command(async)]
+pub fn checkup_scores() -> Vec<CheckupScore> {
+    parse_checkup_scores(&crate::mcp_data_dir().join("reports"))
 }

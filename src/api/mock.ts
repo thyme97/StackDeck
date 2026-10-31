@@ -1164,6 +1164,13 @@ export async function mockInvoke<T>(
       return `${args.dest}（mock 2048 字节）` as T
     case 'sqlite_backup':
       return `${args.dest}（mock 4096 字节）` as T
+    case 'checkup_scores':
+      return [
+        { date: '20261028', score: 100 },
+        { date: '20261029', score: 100 },
+        { date: '20261030', score: 87 },
+        { date: '20261031', score: 92 }
+      ] as T
     case 'list_checkup_reports':
       return [
         {
