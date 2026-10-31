@@ -14,6 +14,7 @@ import ToolsDotenv from './tools/ToolsDotenv.vue'
 import ToolsBrew from './tools/ToolsBrew.vue'
 import ToolsHttp from './tools/ToolsHttp.vue'
 import ToolsDiff from './tools/ToolsDiff.vue'
+import ToolsJsonYaml from './tools/ToolsJsonYaml.vue'
 
 type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file' | 'env'
 const cat = ref<Cat>('encode')
@@ -71,7 +72,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
     subs: [
       { key: 'timestamp', label: () => t('tools.timestamp'), desc: () => D('timestamp') },
       { key: 'base', label: () => t('tools.base'), desc: () => D('base') },
-      { key: 'color', label: () => t('tools.color'), desc: () => D('color') }
+      { key: 'color', label: () => t('tools.color'), desc: () => D('color') },
+      { key: 'jsonYaml', label: () => t('tools.jsonYaml'), desc: () => D('jsonYaml') }
     ]
   },
   {
@@ -190,6 +192,7 @@ watch(query, (q) => {
       <p class="tools-desc">{{ activeSubDesc() }}</p>
       <ToolsSqlite v-if="cat === 'file' && sub === 'sqlite'" />
       <ToolsDiff v-else-if="cat === 'file' && sub === 'diff'" />
+      <ToolsJsonYaml v-else-if="cat === 'convert' && sub === 'jsonYaml'" />
       <ToolsHttp v-else-if="cat === 'network' && sub === 'http'" />
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />
       <ToolsBrew v-else-if="cat === 'env' && sub === 'brewMaintain'" />

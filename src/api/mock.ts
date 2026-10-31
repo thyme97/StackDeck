@@ -678,6 +678,9 @@ export async function mockInvoke<T>(
         ],
         { added: 2, removed: 1, same: 2 }
       ] as T
+    // JSON ⇄ YAML/TOML（mock：简易 YAMLTOML 序列化仅演示）
+    case 'convert_format':
+      return '[mock] 转换结果（真实转换在 Tauri 应用内执行）' as T
     // cron 语义预览（mock：简易中文描述，后端有完整 describe_cron）
     case 'describe_cron': {
       const descs = (args.exprs as string[]).map((expr) => {
