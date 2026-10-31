@@ -195,6 +195,24 @@ mod tests {
     }
 
     #[test]
+    fn test_query_sql() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-sqlite-query-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db = dir.join("q.db");
+        std::process::Command::new(sqlite_bin().unwrap())
+            .args(["-batch", db.to_str().unwrap(), "CREATE TABLE t(id INTEGER, name TEXT); INSERT INTO t VALUES (1, 'a, b'), (2, 'plain');"])
+            .output()
+            .unwrap();
+        let t = query_sql(db.to_str().unwrap(), "SELECT id, name FROM t ORDER BY id").unwrap();
+        assert_eq!(t.columns, vec!["id", "name"]);
+        assert_eq!(t.rows[0], vec!["1", "a, b"]);
+        assert_eq!(t.rows[1], vec!["2", "plain"]);
+        // 白名单外拒绝
+        assert!(query_sql(db.to_str().unwrap(), "DELETE FROM t").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_backup_db() {
         let dir = std::env::temp_dir().join(format!("stackdeck-sqlite-backup-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
@@ -241,6 +259,37 @@ pub fn sqlite_table_schema(path: String, table: String) -> Result<Vec<(String, S
     table_schema(&path, &table)
 }
 
+/// 只读 SQL 查询（-csv -header 保列序，mode=ro 只读打开）
+pub fn query_sql(db: &str, sql: &str) -> Result<crate::db_browser::TableRows, String> {
+    if !crate::db_browser::is_readonly_sql(sql) {
+        return Err("仅支持只读查询：SELECT / SHOW / DESCRIBE / EXPLAIN（单语句）".into());
+    }
+    let Some(bin) = sqlite_bin() else {
+        return Err("未找到 sqlite3".into());
+    };
+    let db_path = PathBuf::from(db);
+    if !db_path.is_file() {
+        return Err(format!("文件不存在: {db}"));
+    }
+    let out = std::process::Command::new(bin)
+        .args(["-batch", "-csv", "-header"])
+        .arg(format!("file:{}?mode=ro", shell_db_path(&db_path)))
+        .arg(sql)
+        .output()
+        .map_err(|e| format!("sqlite3 执行失败: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if stderr.is_empty() { "查询失败".into() } else { stderr });
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut rows = crate::db_browser::parse_csv_line_stream(&text);
+    if rows.is_empty() {
+        return Ok(crate::db_browser::TableRows { columns: vec![], rows: vec![] });
+    }
+    let columns = rows.remove(0);
+    Ok(crate::db_browser::TableRows { columns, rows })
+}
+
 /// 备份 SQLite 库（.backup 在线一致性快照，目标已存在则覆盖）
 pub fn backup_db(path: &str, dest: &str) -> Result<String, String> {
     if path.contains('\'') || dest.contains('\'') {
@@ -281,4 +330,10 @@ pub fn sqlite_backup(path: String, dest: String) -> Result<String, String> {
         r.is_ok(),
     );
     r
+}
+
+/// 执行只读 SQL 查询（SELECT/SHOW/DESCRIBE/EXPLAIN 白名单）
+#[tauri::command(async)]
+pub fn sqlite_query(path: String, sql: String) -> Result<crate::db_browser::TableRows, String> {
+    query_sql(&path, &sql)
 }

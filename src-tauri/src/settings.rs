@@ -278,13 +278,102 @@ pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
     let dir = app
         .path()
         .app_data_dir()
-        .map_err(|e| e.to_string())?;
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
     let _ = std::fs::create_dir_all(&dir);
     std::process::Command::new("/usr/bin/open")
         .arg(dir.to_string_lossy().as_ref())
         .output()
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 设置/站点 导入导出（P3，重装/迁移一键搬家）
+// ---------------------------------------------------------------------------
+
+/// 迁移打包结构：设置 + 站点列表（含分组/覆盖/顺序等全部字段）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExportBundle {
+    pub app: String,
+    pub version: u32,
+    pub settings: Settings,
+    pub sites: Vec<crate::sites::Site>,
+}
+
+impl Default for ExportBundle {
+    fn default() -> Self {
+        Self {
+            app: "StackDeck".into(),
+            version: 1,
+            settings: Settings::default(),
+            sites: vec![],
+        }
+    }
+}
+
+/// bundle → JSON（纯函数，单测覆盖往返）
+pub fn bundle_to_json(bundle: &ExportBundle) -> Result<String, String> {
+    serde_json::to_string_pretty(bundle).map_err(|e| format!("序列化失败: {e}"))
+}
+
+/// JSON → bundle（纯函数：非法文件在此拒绝）
+pub fn parse_bundle(text: &str) -> Result<ExportBundle, String> {
+    let bundle: ExportBundle =
+        serde_json::from_str(text).map_err(|e| format!("文件格式无效: {e}"))?;
+    if bundle.app != "StackDeck" {
+        return Err(format!("不是 StackDeck 导出文件（app={}）", bundle.app));
+    }
+    Ok(bundle)
+}
+
+/// 导出设置+站点到 dest（JSON）
+#[tauri::command(async)]
+pub fn settings_export(dest: String, app: AppHandle) -> Result<String, String> {
+    let settings = app
+        .state::<SettingsState>()
+        .value
+        .lock()
+        .unwrap()
+        .clone();
+    let sites = crate::sites::load_sites(&app.state::<crate::sites::SitesState>().path);
+    let bundle = ExportBundle {
+        app: "StackDeck".into(),
+        version: 1,
+        settings,
+        sites,
+    };
+    let json = bundle_to_json(&bundle)?;
+    std::fs::write(&dest, json).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(format!("{dest}（站点 {} 个）", bundle.sites.len()))
+}
+
+/// 从 src 导入设置+站点（覆盖现有，含事件时间线记录）
+#[tauri::command(async)]
+pub fn settings_import(src: String, app: AppHandle) -> Result<String, String> {
+    let text = std::fs::read_to_string(&src).map_err(|e| format!("读取失败: {e}"))?;
+    let bundle = parse_bundle(&text)?;
+    // 1) settings.json 落盘 + 内存 state 同步（即时生效）
+    {
+        let state = app.state::<SettingsState>();
+        let json = serde_json::to_string_pretty(&bundle.settings).map_err(|e| e.to_string())?;
+        std::fs::write(&state.path, json).map_err(|e| format!("写入失败: {e}"))?;
+        *state.value.lock().unwrap() = bundle.settings;
+    }
+    // 2) sites.json 覆盖
+    {
+        let state = app.state::<crate::sites::SitesState>();
+        let json = serde_json::to_string_pretty(&bundle.sites).map_err(|e| e.to_string())?;
+        std::fs::write(&state.path, json).map_err(|e| format!("写入失败: {e}"))?;
+    }
+    if let Some(dir) = app
+        .path()
+        .app_data_dir()
+        .ok()
+    {
+        record_service_event(&dir, "settings", "import", "config", true);
+    }
+    Ok(format!("已导入（站点 {} 个），重启托盘/界面即生效", bundle.sites.len()))
 }
 
 #[cfg(test)]
@@ -353,6 +442,38 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"theme":"light"}"#).unwrap();
         assert_eq!(s.locale, "zh");
         assert_eq!(s.refresh_sec, 5);
+    }
+
+    #[test]
+    fn test_export_bundle_roundtrip() {
+        let mut bundle = ExportBundle {
+            app: "StackDeck".into(),
+            version: 1,
+            settings: Settings {
+                refresh_sec: 9,
+                service_overrides: std::collections::HashMap::new(),
+                ..Settings::default()
+            },
+            sites: vec![crate::sites::Site {
+                id: "s1".into(),
+                domain: "a.test".into(),
+                ..crate::sites::Site::default()
+            }],
+        };
+        bundle.settings.service_order = vec!["redis".into()];
+        let json = bundle_to_json(&bundle).unwrap();
+        let back = parse_bundle(&json).unwrap();
+        assert_eq!(back.version, 1);
+        assert_eq!(back.settings.refresh_sec, 9);
+        assert_eq!(back.settings.service_order, vec!["redis"]);
+        assert_eq!(back.sites.len(), 1);
+        assert_eq!(back.sites[0].domain, "a.test");
+        // 旧格式（缺新字段）也能吃（serde default）
+        let legacy = parse_bundle(r#"{"app":"StackDeck","version":1,"settings":{},"sites":[]}"#).unwrap();
+        assert_eq!(legacy.settings.refresh_sec, 5);
+        // 非本应用文件拒绝
+        assert!(parse_bundle(r#"{"app":"Other","version":1,"settings":{},"sites":[]}"#).is_err());
+        assert!(parse_bundle("not json").is_err());
     }
 }
 

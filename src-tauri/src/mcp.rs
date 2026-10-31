@@ -258,6 +258,17 @@ fn tool_defs() -> Vec<Value> {
             }),
             &["serviceId", "port", "name", "table"],
         ),
+        tool(
+            "stackdeck_db_query",
+            "对 MySQL/MariaDB/PostgreSQL 执行只读 SQL（仅 SELECT/SHOW/DESCRIBE/EXPLAIN 单语句，禁写入）",
+            json!({
+                "serviceId": { "type": "string", "description": "服务 id：mysql / mariadb / postgresql" },
+                "port": { "type": "number", "description": "端口" },
+                "name": { "type": "string", "description": "数据库名" },
+                "sql": { "type": "string", "description": "只读 SQL，如 SELECT * FROM users LIMIT 10" }
+            }),
+            &["serviceId", "port", "name", "sql"],
+        ),
     ]
 }
 
@@ -529,6 +540,28 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
         }
+        "stackdeck_db_query" => {
+            let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
+                return Err((-32602, "serviceId 必填".into()));
+            };
+            let port = args.get("port").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+            let Some(name) = args.get("name").and_then(|v| v.as_str()) else {
+                return Err((-32602, "name 必填".into()));
+            };
+            let Some(sql) = args.get("sql").and_then(|v| v.as_str()) else {
+                return Err((-32602, "sql 必填".into()));
+            };
+            if port == 0 {
+                return Err((-32602, "port 必填".into()));
+            }
+            match crate::db_browser::query_sql(service_id, port, name, sql) {
+                Ok(t) => Ok(text_content(json!({
+                    "serviceId": service_id, "database": name,
+                    "columns": t.columns, "rows": t.rows, "returned": t.rows.len()
+                }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
         "stackdeck_list_versions" => {
             let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
             if id.is_empty() {
@@ -564,7 +597,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 24);
+        assert_eq!(tools.len(), 25);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

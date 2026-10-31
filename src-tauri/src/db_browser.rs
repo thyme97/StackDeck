@@ -368,6 +368,64 @@ pub fn backup_database(service_id: &str, port: u16, name: &str, dest: &str) -> R
     }
 }
 
+// ---------------------------------------------------------------------------
+// 只读 SQL 查询执行器（P2，DevToys/FlyEnv DB 管理进阶）
+// ---------------------------------------------------------------------------
+
+/// 只读 SQL 白名单（纯函数）：仅 SELECT/SHOW/DESC(RIBE)/EXPLAIN，单语句，
+/// 禁 INTO OUTFILE/DUMPFILE/@var 写出；`--` 注释行、包裹括号、结尾分号宽容
+pub fn is_readonly_sql(sql: &str) -> bool {
+    let mut body = sql.trim();
+    loop {
+        let t = body.trim_start();
+        if t.starts_with("--") {
+            match t.find('\n') {
+                Some(i) => body = &t[i + 1..],
+                None => return false, // 全是注释
+            }
+        } else {
+            body = t;
+            break;
+        }
+    }
+    if body.is_empty() {
+        return false;
+    }
+    let body = body.strip_prefix('(').map(str::trim_start).unwrap_or(body);
+    let body = body.strip_suffix(')').map(str::trim_end).unwrap_or(body);
+    let inner = body.strip_suffix(';').unwrap_or(body).trim();
+    if inner.is_empty() || inner.contains(';') {
+        return false;
+    }
+    let head = inner
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(
+        head.as_str(),
+        "select" | "show" | "describe" | "desc" | "explain"
+    ) {
+        return false;
+    }
+    let lower = inner.to_ascii_lowercase();
+    !(lower.contains("into outfile")
+        || lower.contains("into dumpfile")
+        || lower.contains("into @"))
+}
+
+/// 执行只读 SQL（mysql --batch TSV / pg --csv，列名+行）
+pub fn query_sql(service_id: &str, port: u16, db: &str, sql: &str) -> Result<TableRows, String> {
+    guard_table_or_db(db)?;
+    if !is_readonly_sql(sql) {
+        return Err("仅支持只读查询：SELECT / SHOW / DESCRIBE / EXPLAIN（单语句）".into());
+    }
+    match family_ok(service_id)? {
+        "mysql" => mysql_db_run(port, db, sql).map(|out| parse_tsv_table(&out)),
+        _ => pg_csv(port, db, sql),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -439,6 +497,44 @@ mod tests {
     }
 
     #[test]
+    fn test_is_readonly_sql() {
+        assert!(is_readonly_sql("SELECT * FROM users"));
+        assert!(is_readonly_sql("select 1;"));
+        assert!(is_readonly_sql("(SELECT 1)"));
+        assert!(is_readonly_sql("-- 查用户\nSHOW TABLES"));
+        assert!(is_readonly_sql("DESCRIBE users"));
+        assert!(is_readonly_sql("desc users"));
+        assert!(is_readonly_sql("EXPLAIN ANALYZE SELECT 1"));
+        assert!(is_readonly_sql("  \n  SELECT\n  1  "));
+        // 拒绝：写操作
+        assert!(!is_readonly_sql("DROP TABLE users"));
+        assert!(!is_readonly_sql("INSERT INTO t VALUES(1)"));
+        assert!(!is_readonly_sql("UPDATE t SET a=1"));
+        assert!(!is_readonly_sql("DELETE FROM t"));
+        assert!(!is_readonly_sql("CREATE TABLE x(a INT)"));
+        // 拒绝：写文件 / 变量赋值（SELECT 起头伪装）
+        assert!(!is_readonly_sql("SELECT * FROM t INTO OUTFILE '/tmp/x'"));
+        assert!(!is_readonly_sql("SELECT * FROM t INTO DUMPFILE '/tmp/x'"));
+        assert!(!is_readonly_sql("SELECT 1 INTO @a"));
+        // 拒绝：多语句
+        assert!(!is_readonly_sql("SELECT 1; DROP TABLE t"));
+        // 拒绝：空/纯注释/纯分号
+        assert!(!is_readonly_sql(""));
+        assert!(!is_readonly_sql("   "));
+        assert!(!is_readonly_sql("-- nothing"));
+        assert!(!is_readonly_sql(";"));
+        assert!(!is_readonly_sql("PRAGMA journal_mode=WAL"));
+    }
+
+    #[test]
+    fn test_query_sql_guards() {
+        // 家族不支持 / 非只读 SQL / 非法库名均在执行前拒绝
+        assert!(query_sql("redis", 6379, "db", "SELECT 1").is_err());
+        assert!(query_sql("mysql", 3306, "db", "DROP TABLE x").is_err());
+        assert!(query_sql("mysql", 3306, "a b", "SELECT 1").is_err());
+    }
+
+    #[test]
     fn test_parse_csv_line_stream() {
         // 普通行
         let rows = parse_csv_line_stream("a,b,c\n1,2,3\n");
@@ -504,4 +600,10 @@ pub fn db_backup(service_id: String, port: u16, name: String, dest: String) -> R
         r.is_ok(),
     );
     r
+}
+
+/// 执行只读 SQL（SELECT/SHOW/DESCRIBE/EXPLAIN 白名单）
+#[tauri::command(async)]
+pub fn db_query(service_id: String, port: u16, name: String, sql: String) -> Result<TableRows, String> {
+    query_sql(&service_id, port, &name, &sql)
 }

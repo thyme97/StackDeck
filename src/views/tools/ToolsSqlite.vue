@@ -86,6 +86,28 @@ function onDrop(e: DragEvent) {
   }
 }
 
+// ---- 只读 SQL 查询执行器（-csv -header 保列序，mode=ro 只读打开）----
+interface SqlRows {
+  columns: string[]
+  rows: string[][]
+}
+const sqlText = ref('')
+const sqlResult = ref<SqlRows | null>(null)
+const sqlRunning = ref(false)
+async function runSql() {
+  if (!dbPath.value || !sqlText.value.trim()) return
+  sqlRunning.value = true
+  try {
+    sqlResult.value = await invoke<SqlRows>('sqlite_query', {
+      path: dbPath.value, sql: sqlText.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    sqlRunning.value = false
+  }
+}
+
 async function selectTable(name: string) {
   activeTable.value = name
   page.value = 0
@@ -137,6 +159,17 @@ async function copyCsv() {
     toasts.success(t('common.copied'))
   }
 }
+async function copySqlCsv() {
+  if (!sqlResult.value) return
+  const csv = toCsv(sqlResult.value.columns, sqlResult.value.rows)
+  try {
+    await navigator.clipboard.writeText(csv)
+    toasts.success(t('common.copied'))
+  } catch {
+    await invoke('copy_text', { text: csv })
+    toasts.success(t('common.copied'))
+  }
+}
 function cellText(v: unknown): string {
   if (v === null || v === undefined) return 'NULL'
   if (typeof v === 'object') return JSON.stringify(v)
@@ -164,6 +197,40 @@ function cellText(v: unknown): string {
     <div v-if="dbPath" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px">
       <span class="mono muted" style="font-size: 12px; word-break: break-all">{{ dbPath }}</span>
       <button class="btn sm" @click="backupDb">{{ t('db.backup') }}</button>
+    </div>
+
+    <!-- 只读 SQL 查询 -->
+    <div v-if="dbPath" style="border-top: 1px dashed var(--border); padding-top: 10px; margin-bottom: 12px">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <span style="font-size: 12.5px; font-weight: 600">{{ t('db.sqlTitle') }}</span>
+        <span class="muted" style="font-size: 11px">{{ t('db.sqlHint') }}</span>
+      </div>
+      <textarea
+        v-model="sqlText"
+        class="input mono"
+        rows="2"
+        style="width: 100%; margin-top: 8px; font-size: 12px; resize: vertical"
+        :placeholder="t('db.sqlPh')"
+      ></textarea>
+      <div style="display: flex; gap: 8px; margin-top: 8px; align-items: center">
+        <button class="btn sm primary" :disabled="sqlRunning || !sqlText.trim()" @click="runSql">
+          <span v-if="sqlRunning" class="spin"></span>{{ t('db.run') }}
+        </button>
+        <button v-if="sqlResult && sqlResult.rows.length" class="btn sm" @click="copySqlCsv">📋 {{ t('common.copyCsv') }}</button>
+        <span v-if="sqlResult" class="muted" style="font-size: 11px">{{ sqlResult.rows.length }} 行</span>
+      </div>
+      <div v-if="sqlResult" style="overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px; margin-top: 8px">
+        <table class="table">
+          <thead>
+            <tr><th v-for="c in sqlResult.columns" :key="c">{{ c }}</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in sqlResult.rows" :key="i">
+              <td v-for="(cell, j) in r" :key="j" class="mono" style="font-size: 11.5px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="cell">{{ cell }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <template v-if="dbPath && tables.length">

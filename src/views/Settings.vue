@@ -3,7 +3,9 @@ import { confirmDialog } from '../composables/confirm'
 import { computed, onMounted, ref } from 'vue'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
+import { useSitesStore } from '../stores/sites'
 import { invoke } from '../api/client'
+import { pickFile, saveFileDialog } from '../api/dialog'
 import { errText } from '../utils'
 import { t } from '../i18n'
 import { withTask } from '../composables/tasks'
@@ -12,6 +14,7 @@ import ServiceIcon from '../components/ServiceIcon.vue'
 
 const settings = useSettingsStore()
 const services = useServicesStore()
+const sites = useSitesStore()
 const toasts = useToastStore()
 
 type Tab = 'general' | 'services' | 'data' | 'about'
@@ -27,6 +30,44 @@ const mcpConfig = computed(() =>
     2
   )
 )
+
+// ===== 数据迁移：设置+站点 导出/导入 =====
+const migrating = ref(false)
+
+async function exportData() {
+  const ts = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const dest = await saveFileDialog(`stackdeck-backup-${ts}.json`, [
+    { name: 'JSON', extensions: ['json'] }
+  ])
+  if (!dest) return
+  migrating.value = true
+  try {
+    const msg = await invoke<string>('settings_export', { dest })
+    toasts.success(msg)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    migrating.value = false
+  }
+}
+
+async function importData() {
+  const src = await pickFile()
+  if (!src) return
+  if (!(await confirmDialog(t('settings.importConfirm')))) return
+  migrating.value = true
+  try {
+    const msg = await invoke<string>('settings_import', { src })
+    toasts.success(msg)
+    // 重新拉取设置与站点（主题/语言/列表即时生效）
+    await settings.reload()
+    await sites.load().catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    migrating.value = false
+  }
+}
 
 // ===== 服务显示（可见性）=====
 // 语义：勾选 = 显示。null = 全部显示。
@@ -273,6 +314,16 @@ const tabs: { id: Tab; label: () => string }[] = [
         {{ t('settings.watching').replace('{n}', String(watchList.length)) }}：
         <span class="mono">{{ watchList.slice(0, 6).map((p) => p.split('/').pop()).join('、') }}{{ watchList.length > 6 ? ' …' : '' }}</span>
       </div>    </div>
+
+    <!-- 数据迁移：设置+站点 导出/导入 -->
+    <div class="card">
+      <h3>{{ t('settings.dataMigrate') }}</h3>
+      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.dataMigrateHint') }}</p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button class="btn sm" :disabled="migrating" @click="exportData">{{ t('settings.exportData') }}</button>
+        <button class="btn sm" :disabled="migrating" @click="importData">{{ t('settings.importData') }}</button>
+      </div>
+    </div>
 
     <div class="card">
       <h3>{{ t('settings.about') }}</h3>

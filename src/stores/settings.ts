@@ -23,6 +23,12 @@ export const useSettingsStore = defineStore('settings', {
           if (this.settings.theme === 'system') this.applyTheme()
         })
     },
+    // 导入配置后重拉（不重复注册 matchMedia 监听）
+    async reload() {
+      this.settings = await invoke<AppSettings>('get_settings')
+      this.applyTheme()
+      setLocale(this.settings.locale)
+    },
     async save(patch: Partial<AppSettings>) {
       this.settings = { ...this.settings, ...patch }
       await invoke('save_settings', { settings: this.settings })

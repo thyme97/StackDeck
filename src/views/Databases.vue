@@ -199,6 +199,25 @@ async function loadRows() {
 
 const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
 
+// ---- 只读 SQL 查询执行器（SELECT/SHOW/DESCRIBE/EXPLAIN 白名单，后端校验）----
+const sqlOpen = ref(false)
+const sqlText = ref('')
+const sqlResult = ref<TableRows | null>(null)
+const sqlRunning = ref(false)
+async function runSql() {
+  if (!browseDb.value || !sqlText.value.trim()) return
+  sqlRunning.value = true
+  try {
+    sqlResult.value = await invoke<TableRows>('db_query', {
+      serviceId: props.serviceId, port: props.port, name: browseDb.value, sql: sqlText.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    sqlRunning.value = false
+  }
+}
+
 async function copyCsv(columns: string[], rows: string[][]) {
   const csv = toCsv(columns, rows)
   try {
@@ -294,6 +313,44 @@ async function copyCsv(columns: string[], rows: string[][]) {
           <button class="btn sm" :disabled="page + 1 >= totalPages() || browseLoading" @click="page++; loadRows()">→</button>
         </div>
       </template>
+
+      <!-- 只读 SQL 查询 -->
+      <div style="border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 4px">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+          <button class="btn sm" @click="sqlOpen = !sqlOpen">{{ sqlOpen ? '▾' : '▸' }} {{ t('db.sqlTitle') }}</button>
+          <span class="muted" style="font-size: 11px">{{ t('db.sqlHint') }}</span>
+        </div>
+        <template v-if="sqlOpen">
+          <textarea
+            v-model="sqlText"
+            class="input mono"
+            rows="3"
+            style="width: 100%; margin-top: 8px; font-size: 12px; resize: vertical"
+            :placeholder="t('db.sqlPh')"
+          ></textarea>
+          <div style="display: flex; gap: 8px; margin-top: 8px; align-items: center">
+            <button class="btn sm primary" :disabled="sqlRunning || !sqlText.trim()" @click="runSql">
+              <span v-if="sqlRunning" class="spin"></span>{{ t('db.run') }}
+            </button>
+            <button v-if="sqlResult && sqlResult.rows.length" class="btn sm" @click="copyCsv(sqlResult.columns, sqlResult.rows)">
+              📋 {{ t('common.copyCsv') }}
+            </button>
+            <span v-if="sqlResult" class="muted" style="font-size: 11px">{{ sqlResult.rows.length }} {{ t('db.rowsUnit') }}</span>
+          </div>
+          <div v-if="sqlResult" style="overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px; margin-top: 8px">
+            <table class="table">
+              <thead>
+                <tr><th v-for="c in sqlResult.columns" :key="c">{{ c }}</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="(r, i) in sqlResult.rows" :key="i">
+                  <td v-for="(cell, j) in r" :key="j" class="mono" style="font-size: 11.5px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="cell">{{ cell }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </div>
     </template>
 
     <!-- 库列表（浏览模式下隐藏） -->

@@ -1134,6 +1134,10 @@ export async function mockInvoke<T>(
     case 'hosts_profile_delete':
       mockProfiles = mockProfiles.filter((p2) => p2.name !== String(args.name))
       return true as T
+    case 'settings_export':
+      return `已导出到 ${args.dest}（mock 站点 4 个）` as T
+    case 'settings_import':
+      return '已导入（mock 站点 4 个），重启托盘/界面即生效' as T
     case 'db_reset_root_password':
       return `${String(args.serviceId)} root 密码已重置，服务已恢复运行` as T
     case 'db_list':
@@ -1156,6 +1160,15 @@ export async function mockInvoke<T>(
       return `${args.dest}（mock 2048 字节）` as T
     case 'sqlite_backup':
       return `${args.dest}（mock 4096 字节）` as T
+    case 'db_query':
+    case 'sqlite_query':
+      return {
+        columns: ['id', 'name'],
+        rows: [
+          ['1', 'Alice'],
+          ['2', 'Bob']
+        ]
+      } as T
     case 'redis_expire':
       return true as T
     case 'ping_host':

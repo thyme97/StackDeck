@@ -26,6 +26,8 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **数据库一键管理**：MySQL/MariaDB/PostgreSQL 服务详情内直接列出/创建/删除数据库（库名白名单校验，无需命令行）
 - **数据库表浏览（只读）**：点库浏览表 → 行数据分页预览 + 表结构 chips（类型/主键/非空）（MySQL/MariaDB TSV 转义还原、PostgreSQL --csv 解析，标识符白名单防注入），一键复制 CSV
 - **数据库一键备份**：MySQL/MariaDB（mysqldump）/PostgreSQL（pg_dump）在库列表直接导出 .sql；SQLite 查看器 .backup 在线一致性快照；stdout 直写文件不占内存，成功后一键在 Finder 打开位置
+- **只读 SQL 查询执行器**：MySQL/PostgreSQL 库与 SQLite 文件统一执行（SELECT/SHOW/DESCRIBE/EXPLAIN 白名单 + INTO OUTFILE 封禁，列序保持），MCP 第 25 工具 stackdeck_db_query 供 AI 直查
+- **设置/站点导入导出**：JSON 备份一键导出/导入（重装/迁移搬家），导入前确认覆盖
 - **服务信息增强**：运行时长（⏱ 取最老进程）、已定义未生成路径"未创建"徽标、Quick Look 快速预览
 - **内置 MCP Server 扩展至 23 工具**：+数据库表/行只读读取（AI 可直查本地库）
 - **MySQL/MariaDB root 密码重置**：skip-grant-tables 安全流程（停服→免授权改密→恢复），SQL 注入转义防护，双重确认
