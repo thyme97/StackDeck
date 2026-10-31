@@ -1,4 +1,5 @@
 // 浏览器开发模式下的 mock 数据（npm run dev 直接在浏览器里调试 UI）
+import { overrideFields } from '../serviceOverrideSchema'
 import type {
   ActionResult,
   AppInfo,
@@ -524,16 +525,31 @@ export async function mockInvoke<T>(
   await sleep(120)
   switch (cmd) {
     case 'get_catalog': {
-      // 应用用户自定义覆盖（端口并集 + 配置/日志追加），与后端 build_catalog 行为一致
-      const ovs = (mockSettingsState.serviceOverrides ?? {}) as Record<string, { ports?: number[]; configs?: string[]; logs?: string[] }>
+      // 应用用户自定义覆盖（字段图：port 类并入端口，路径类按 kind 进 configs/logs）
+      const ovs = (mockSettingsState.serviceOverrides ?? {}) as Record<string, Record<string, string>>
+      const kinds: Record<string, string> = {}
+      for (const g of groups) for (const svc of g.services) for (const f of overrideFields(svc.id)) kinds[`${svc.id}.${f.key}`] = f.kind
       const merged = structuredClone(groups).map((g: CatalogGroup) => ({
         ...g,
         services: g.services.map((svc) => {
           const ov = ovs[svc.id]
           if (!ov) return svc
-          const ports = [...svc.ports, ...(ov.ports ?? []).filter((p) => !svc.ports.includes(p))]
-          const configs = [...svc.configs, ...(ov.configs ?? []).filter((c) => !svc.configs.some((x) => x.path === c)).map((c) => ({ path: c, isDir: c.endsWith('/'), exists: false }))]
-          const logs = [...svc.logs, ...(ov.logs ?? []).filter((l) => !svc.logs.some((x) => x.path === l)).map((l) => ({ path: l, isDir: l.endsWith('/'), exists: false }))]
+          const ports = [...svc.ports]
+          const configs = [...svc.configs]
+          const logs = [...svc.logs]
+          for (const [key, value] of Object.entries(ov)) {
+            const kind = kinds[`${svc.id}.${key}`]
+            if (!value?.trim()) continue
+            if (kind === 'port') {
+              for (const v of value.split(',')) {
+                const p = Number(v.trim())
+                if (Number.isInteger(p) && p > 0 && !ports.includes(p)) ports.push(p)
+              }
+            } else {
+              const list = kind === 'log' ? logs : configs
+              if (!list.some((x) => x.path === value)) list.push({ path: value, isDir: value.endsWith('/'), exists: false })
+            }
+          }
           return { ...svc, ports, configs, logs }
         })
       }))

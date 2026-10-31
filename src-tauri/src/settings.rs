@@ -5,15 +5,6 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-/// 服务自定义覆盖：端口并集 + 额外配置/日志路径（脚本启动实例纳管）
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct ServiceOverride {
-    pub ports: Vec<u16>,
-    pub configs: Vec<String>,
-    pub logs: Vec<String>,
-}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServiceGroup {
@@ -58,9 +49,9 @@ pub struct Settings {
     /// 目录分享：上次分享的目录（连续性）
     #[serde(default)]
     pub share_dir: String,
-    /// 服务自定义覆盖（id → 端口/配置/日志）
+    /// 服务自定义覆盖（id → 字段名 → 值；schema 见 catalog::override_schema）
     #[serde(default)]
-    pub service_overrides: std::collections::HashMap<String, ServiceOverride>,
+    pub service_overrides: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
 }
 
 fn default_true_watch() -> bool {
@@ -216,7 +207,7 @@ pub fn load_locale(data_dir: &std::path::Path) -> String {
 /// 从数据目录读服务覆盖表（build_catalog / MCP 共用）
 pub fn load_service_overrides(
     data_dir: &std::path::Path,
-) -> std::collections::HashMap<String, ServiceOverride> {
+) -> std::collections::HashMap<String, std::collections::HashMap<String, String>> {
     std::fs::read_to_string(data_dir.join("settings.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<Settings>(&s).ok())

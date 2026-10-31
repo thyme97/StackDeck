@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { invoke, listen } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
+import { overrideFields } from '../serviceOverrideSchema'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { confirmDialog } from '../composables/confirm'
 import { withTask } from '../composables/tasks'
@@ -449,30 +450,21 @@ async function refreshLog() {
   }
 }
 
-// ---- 自定义覆盖：端口/配置/日志（脚本启动实例纳管）----
-const customPorts = ref('')
-const customConfigs = ref('')
-const customLogs = ref('')
+// ---- 自定义覆盖：按服务 schema 渲染字段（脚本启动实例纳管）----
+const customFields = ref<Record<string, string>>({})
 function loadCustom(svc: ServiceInfo) {
-  const ov = settings.settings.serviceOverrides?.[svc.id]
-  customPorts.value = (ov?.ports ?? []).join(', ')
-  customConfigs.value = (ov?.configs ?? []).join('\n')
-  customLogs.value = (ov?.logs ?? []).join('\n')
+  const ov = settings.settings.serviceOverrides?.[svc.id] ?? {}
+  customFields.value = { ...ov }
 }
 async function saveCustom(svc: ServiceInfo) {
-  const ports = customPorts.value
-    .split(',')
-    .map((x) => Number(x.trim()))
-    .filter((n) => Number.isInteger(n) && n > 0 && n < 65536)
   const map = { ...(settings.settings.serviceOverrides ?? {}) }
-  const empty = !ports.length && !customConfigs.value.trim() && !customLogs.value.trim()
-  if (empty) delete map[svc.id]
-  else
-    map[svc.id] = {
-      ports,
-      configs: customConfigs.value.split('\n').map((x) => x.trim()).filter(Boolean),
-      logs: customLogs.value.split('\n').map((x) => x.trim()).filter(Boolean)
-    }
+  const fields: Record<string, string> = {}
+  for (const f of overrideFields(svc.id)) {
+    const v = (customFields.value[f.key] ?? '').trim()
+    if (v) fields[f.key] = v
+  }
+  if (Object.keys(fields).length) map[svc.id] = fields
+  else delete map[svc.id]
   await settings.save({ serviceOverrides: map })
   toasts.success(t('svc.customSaved'))
   tab.value = 'info'
@@ -894,22 +886,25 @@ onMounted(() => {
         <Databases :service-id="selected.id" :port="selected.ports[0] ?? 0" />
       </div>
 
-      <!-- 自定义覆盖 -->
+      <!-- 自定义覆盖（按服务 schema 渲染字段） -->
       <div v-else-if="tab === 'custom'">
-        <p class="muted" style="font-size: 12px; margin-bottom: 10px">{{ t('svc.customHint') }}</p>
-        <div style="margin-bottom: 10px">
-          <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('svc.customPorts') }}</div>
-          <input v-model="customPorts" class="input mono" style="width: 280px; font-size: 12px" placeholder="6380, 16379" />
+        <p class="muted" style="font-size: 12px; margin-bottom: 12px">{{ t('svc.customHint') }}</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px">
+          <div v-for="f in overrideFields(selected.id)" :key="f.key">
+            <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t(f.labelKey) }}</div>
+            <input
+              v-model="customFields[f.key]"
+              class="input mono"
+              style="width: 100%; font-size: 12px"
+              :placeholder="f.placeholder"
+              @keyup.enter="saveCustom(selected)"
+            />
+          </div>
         </div>
-        <div style="margin-bottom: 10px">
-          <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('svc.customConfigs') }}</div>
-          <textarea v-model="customConfigs" class="input mono" rows="4" style="font-size: 12px" placeholder="~/soft/redis/redis.conf" />
+        <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center">
+          <button class="btn sm primary" @click="saveCustom(selected)">{{ t('common.save') }}</button>
+          <span class="muted" style="font-size: 11px">{{ t('svc.customEffected') }}</span>
         </div>
-        <div style="margin-bottom: 10px">
-          <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('svc.customLogs') }}</div>
-          <textarea v-model="customLogs" class="input mono" rows="3" style="font-size: 12px" placeholder="~/soft/redis/redis.log" />
-        </div>
-        <button class="btn sm primary" @click="saveCustom(selected)">{{ t('common.save') }}</button>
       </div>
     </div>
   </div>

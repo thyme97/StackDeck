@@ -382,6 +382,70 @@ pub const SERVICES: &[ServiceDef] = &[
     ),
 ];
 
+// ---------------------------------------------------------------------------
+// 自定义覆盖字段 schema：每服务可覆盖哪些字段（前端按此渲染，build_catalog 按类型合并）
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum OverrideKind {
+    Port,
+    ConfigPath,
+    LogPath,
+}
+
+pub struct OverrideField {
+    pub key: &'static str,
+    pub kind: OverrideKind,
+}
+
+/// 兜底 schema：未登记的服务给 通用端口/配置/日志
+const GENERIC_FIELDS: &[OverrideField] = &[
+    OverrideField { key: "port", kind: OverrideKind::Port },
+    OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
+    OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+];
+
+/// 按服务的覆盖字段；未登记的服务回退 GENERIC
+pub fn override_schema(id: &str) -> &'static [OverrideField] {
+    match id {
+        "minio" => &[
+            OverrideField { key: "port", kind: OverrideKind::Port },
+            OverrideField { key: "consolePort", kind: OverrideKind::Port },
+            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "certsDir", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+        ],
+        "redis" | "memcached" => &[
+            OverrideField { key: "port", kind: OverrideKind::Port },
+            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
+        ],
+        "mysql" | "mariadb" => &[
+            OverrideField { key: "port", kind: OverrideKind::Port },
+            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+        ],
+        "nginx" | "httpd" | "caddy" => &[
+            OverrideField { key: "port", kind: OverrideKind::Port },
+            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "logDir", kind: OverrideKind::LogPath },
+        ],
+        "postgresql" => &[
+            OverrideField { key: "port", kind: OverrideKind::Port },
+            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+        ],
+        "php" => &[
+            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+        ],
+        _ => GENERIC_FIELDS,
+    }
+}
+
 /// 服务自带的 Web 管理界面地址（无则不显示入口）
 pub fn web_url(id: &str) -> Option<&'static str> {
     match id {

@@ -343,10 +343,24 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             .next()
             .unwrap_or(def.id);
         let ov = overrides.get(def.id);
-        let ports_list = crate::settings::merge_ports(
-            def.ports,
-            ov.map(|o| o.ports.as_slice()).unwrap_or(&[]),
-        );
+        // 按服务 schema 合并覆盖：Port 字段并入端口，路径字段稍后进 configs/logs
+        let mut extra_ports: Vec<u16> = vec![];
+        if let Some(ov) = ov {
+            for (key, value) in ov {
+                for f in crate::catalog::override_schema(def.id) {
+                    if f.key == key && f.kind == crate::catalog::OverrideKind::Port {
+                        for v in value.split(',') {
+                            if let Ok(p) = v.trim().parse::<u16>() {
+                                if p > 0 {
+                                    extra_ports.push(p);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let ports_list = crate::settings::merge_ports(def.ports, &extra_ports);
         let mut running = false;
         let mut listening_ports = vec![];
         let mut detected_pid: Option<u32> = None;
@@ -428,22 +442,29 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             web_url: catalog::web_url(def.id).map(|s| s.to_string()),
             error: None,
         };
-        // 用户自定义覆盖路径：追加（缺失也展示 exists=false——用户显式意图）
+        // 用户自定义覆盖路径（按 schema 类型进 configs/logs；缺失也展示——用户显式意图）
         if let Some(ov) = ov {
-            for c in &ov.configs {
-                let expanded = crate::util::expand_home(c);
-                let (is_dir, exists) = (std::path::Path::new(&expanded).is_dir(), std::path::Path::new(&expanded).exists());
-                let entry = PathInfo { path: expanded, is_dir, exists };
-                if !info.configs.iter().any(|x| x.path == entry.path) {
-                    info.configs.push(entry);
+            for (key, value) in ov {
+                let value = value.trim();
+                if value.is_empty() {
+                    continue;
                 }
-            }
-            for l in &ov.logs {
-                let expanded = crate::util::expand_home(l);
-                let (is_dir, exists) = (std::path::Path::new(&expanded).is_dir(), std::path::Path::new(&expanded).exists());
+                let kind = crate::catalog::override_schema(def.id)
+                    .iter()
+                    .find(|f| f.key == key)
+                    .map(|f| f.kind);
+                let Some(kind) = kind else { continue };
+                let expanded = crate::util::expand_home(value);
+                let (is_dir, exists) =
+                    (std::path::Path::new(&expanded).is_dir(), std::path::Path::new(&expanded).exists());
                 let entry = PathInfo { path: expanded, is_dir, exists };
-                if !info.logs.iter().any(|x| x.path == entry.path) {
-                    info.logs.push(entry);
+                let list = match kind {
+                    crate::catalog::OverrideKind::ConfigPath => &mut info.configs,
+                    crate::catalog::OverrideKind::LogPath => &mut info.logs,
+                    crate::catalog::OverrideKind::Port => continue,
+                };
+                if !list.iter().any(|x| x.path == entry.path) {
+                    list.push(entry);
                 }
             }
         }
