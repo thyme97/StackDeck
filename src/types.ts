@@ -287,6 +287,10 @@ export interface Site {
   createdAt: number
   /** 重写模板：none(通用) | wordpress | laravel | spa | thinkphp */
   template: string
+  /** 站点模式：static（静态/PHP）| proxy（反向代理本机应用端口） */
+  mode: string
+  /** 反代目标端口（mode=proxy 时使用） */
+  proxyPort: number
 }
 
 export interface ProbeResult {

@@ -38,6 +38,7 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **mkcert 一键 SSL**：安装本地 CA（管理员授权）、为域名签发证书、HTTPS 站点配置
 - **SSL 证书到期提醒**：站点卡按证书到期日染色（已过期红 / 30 天内黄），hover 显示具体日期
 - **Apache 虚拟主机**：与 Nginx 并列的服务器类型，VirtualHost 配置生成到 extra/stackdeck/，httpd -t 语法检查
+- **反向代理站点**：站点模式切「反向代理」直连本机应用端口（Nginx proxy_pass / Caddy reverse_proxy / Apache ProxyPass），自带 websocket 升级头，vite/Node dev server 域名直连可用
 - **Hosts 多方案**：当前 hosts 一键存为命名方案，随时切换应用（FlyEnv 同款）
 - **hosts 托管块**：站点域名以托管块形式合并进 `/etc/hosts`，保留用户原有内容，可随时同步
 - 站点启用/停用（写入/移除 conf）、一键在浏览器打开、Caddy 配置生成

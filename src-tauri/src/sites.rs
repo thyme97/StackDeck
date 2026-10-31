@@ -25,6 +25,12 @@ pub struct Site {
     /// 重写模板：none(通用) | wordpress | laravel | spa | thinkphp
     #[serde(default)]
     pub template: String,
+    /// 站点模式：static（静态/PHP 文件）| proxy（反向代理本机应用端口）
+    #[serde(default)]
+    pub mode: String,
+    /// 反代目标端口（mode=proxy 时使用）
+    #[serde(default)]
+    pub proxy_port: u16,
 }
 
 impl Default for Site {
@@ -40,6 +46,8 @@ impl Default for Site {
             enabled: true,
             created_at: 0,
             template: "none".into(),
+            mode: "static".into(),
+            proxy_port: 0,
         }
     }
 }
@@ -129,12 +137,24 @@ pub fn generate_apache_conf(
         site.domain, site.port
     ));
     c.push_str(&format!("    ServerName {}\n", site.domain));
-    c.push_str(&format!("    DocumentRoot \"{}\"\n", site.root));
-    c.push_str(&format!(
-        "    <Directory \"{}\">\n        Options -Indexes +FollowSymLinks\n        AllowOverride All\n        Require all granted\n    </Directory>\n",
-        site.root
-    ));
-    if site.php {
+    let proxy = site.mode == "proxy" && site.proxy_port > 0;
+    if proxy {
+        c.push_str(&format!(
+            "    ProxyPass / http://127.0.0.1:{}/\n",
+            site.proxy_port
+        ));
+        c.push_str(&format!(
+            "    ProxyPassReverse / http://127.0.0.1:{}/\n",
+            site.proxy_port
+        ));
+    } else {
+        c.push_str(&format!("    DocumentRoot \"{}\"\n", site.root));
+        c.push_str(&format!(
+            "    <Directory \"{}\">\n        Options -Indexes +FollowSymLinks\n        AllowOverride All\n        Require all granted\n    </Directory>\n",
+            site.root
+        ));
+    }
+    if site.php && !proxy {
         c.push_str("    <FilesMatch \\.php$>\n        SetHandler \"proxy:fcgi://127.0.0.1:9000\"\n    </FilesMatch>\n");
     }
     if site.ssl {
@@ -191,36 +211,55 @@ pub fn generate_nginx_conf(site: &Site, cert: Option<&str>, key: Option<&str>) -
         c.push_str(&format!("    listen {};\n", site.port));
     }
     c.push_str(&format!("    server_name {};\n", site.domain));
-    c.push_str(&format!("    root \"{}\";\n", site.root));
-    c.push_str("    index index.html index.htm index.php;\n");
-    c.push_str("    charset utf-8;\n\n");
+    // 反代模式：代理本机应用端口（proxy_port=0 视为非法，回退静态）
+    let proxy = site.mode == "proxy" && site.proxy_port > 0;
+    if !proxy {
+        c.push_str(&format!("    root \"{}\";\n", site.root));
+        c.push_str("    index index.html index.htm index.php;\n");
+        c.push_str("    charset utf-8;\n\n");
+    }
     c.push_str("    location / {\n");
-    // 模板优先：wordpress/laravel/thinkphp 是 PHP 应用框架路由；spa 是前端 history 路由
-    match site.template.as_str() {
-        "wordpress" => {
-            c.push_str("        try_files $uri $uri/ /index.php?$args;\n");
-        }
-        "laravel" => {
-            c.push_str("        try_files $uri $uri/ /index.php?$query_string;\n");
-        }
-        "spa" => {
-            c.push_str("        try_files $uri $uri/ /index.html;\n");
-        }
-        "thinkphp" => {
-            c.push_str("        if (!-e $request_filename) {\n");
-            c.push_str("            rewrite ^(.*)$ /index.php?s=$1 last;\n");
-            c.push_str("        }\n");
-        }
-        _ => {
-            if site.php {
+    if proxy {
+        // 带 websocket 升级头：vite/hmr、dev server 直连可用
+        c.push_str(&format!(
+            "        proxy_pass http://127.0.0.1:{};\n",
+            site.proxy_port
+        ));
+        c.push_str("        proxy_http_version 1.1;\n");
+        c.push_str("        proxy_set_header Host $host;\n");
+        c.push_str("        proxy_set_header X-Real-IP $remote_addr;\n");
+        c.push_str("        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n");
+        c.push_str("        proxy_set_header X-Forwarded-Proto $scheme;\n");
+        c.push_str("        proxy_set_header Upgrade $http_upgrade;\n");
+        c.push_str("        proxy_set_header Connection \"upgrade\";\n");
+    } else {
+        // 模板优先：wordpress/laravel/thinkphp 是 PHP 应用框架路由；spa 是前端 history 路由
+        match site.template.as_str() {
+            "wordpress" => {
+                c.push_str("        try_files $uri $uri/ /index.php?$args;\n");
+            }
+            "laravel" => {
                 c.push_str("        try_files $uri $uri/ /index.php?$query_string;\n");
-            } else {
-                c.push_str("        try_files $uri $uri/;\n");
+            }
+            "spa" => {
+                c.push_str("        try_files $uri $uri/ /index.html;\n");
+            }
+            "thinkphp" => {
+                c.push_str("        if (!-e $request_filename) {\n");
+                c.push_str("            rewrite ^(.*)$ /index.php?s=$1 last;\n");
+                c.push_str("        }\n");
+            }
+            _ => {
+                if site.php {
+                    c.push_str("        try_files $uri $uri/ /index.php?$query_string;\n");
+                } else {
+                    c.push_str("        try_files $uri $uri/;\n");
+                }
             }
         }
     }
     c.push_str("    }\n");
-    if site.php {
+    if site.php && !proxy {
         c.push_str("\n    location ~ \\.php$ {\n");
         c.push_str("        fastcgi_pass 127.0.0.1:9000;\n");
         c.push_str("        fastcgi_index index.php;\n");
@@ -235,16 +274,27 @@ pub fn generate_caddy_conf(site: &Site, cert: Option<&str>, key: Option<&str>) -
     let mut c = String::new();
     c.push_str(&format!("# Generated by StackDeck — {}\n", site.domain));
     c.push_str(&format!("{}:{} {{\n", site.domain, site.port));
-    c.push_str(&format!("    root * \"{}\"\n", site.root));
-    if site.php {
-        c.push_str("    php_fastcgi 127.0.0.1:9000\n");
+    let proxy = site.mode == "proxy" && site.proxy_port > 0;
+    if proxy {
+        c.push_str(&format!(
+            "    reverse_proxy 127.0.0.1:{}\n",
+            site.proxy_port
+        ));
+    } else {
+        c.push_str(&format!("    root * \"{}\"\n", site.root));
+        if site.php {
+            c.push_str("    php_fastcgi 127.0.0.1:9000\n");
+        }
     }
     if site.ssl {
         if let (Some(crt), Some(k)) = (cert, key) {
             c.push_str(&format!("    tls {crt} {k}\n"));
         }
     }
-    c.push_str("    file_server\n}\n");
+    if !proxy {
+        c.push_str("    file_server\n");
+    }
+    c.push_str("}\n");
     c
 }
 
@@ -814,7 +864,7 @@ mod tests {
 
     #[test]
     fn test_reorder_sites() {
-        let mk = |id: &str| Site { id: id.into(), domain: format!("{id}.test"), server: "nginx".into(), root: "/tmp".into(), port: 80, php: false, ssl: false, enabled: true, created_at: 0, template: "none".into() };
+        let mk = |id: &str| Site { id: id.into(), domain: format!("{id}.test"), server: "nginx".into(), root: "/tmp".into(), port: 80, php: false, ssl: false, enabled: true, created_at: 0, template: "none".into(), mode: "static".into(), proxy_port: 0 };
         let sites = vec![mk("a"), mk("b"), mk("c"), mk("d")];
         // 拖 d 到最前
         let out = reorder_sites(sites.clone(), &["d".into(), "a".into(), "b".into(), "c".into()]);
@@ -839,6 +889,8 @@ mod tests {
             enabled: true,
             created_at: 1,
             template: "none".into(),
+            mode: "static".into(),
+            proxy_port: 0,
         }
     }
 
@@ -879,6 +931,40 @@ mod tests {
         s.template = "thinkphp".into();
         let conf = generate_nginx_conf(&s, None, None);
         assert!(conf.contains("rewrite ^(.*)$ /index.php?s=$1 last;"), "{conf}");
+    }
+
+    #[test]
+    fn test_generate_proxy_conf_all_servers() {
+        let mut s = site();
+        s.mode = "proxy".into();
+        s.proxy_port = 3000;
+        s.php = false;
+        // nginx：proxy_pass + websocket 升级头，无 try_files/root
+        let conf = generate_nginx_conf(&s, None, None);
+        assert!(conf.contains("proxy_pass http://127.0.0.1:3000;"), "{conf}");
+        assert!(conf.contains("proxy_set_header Upgrade $http_upgrade;"), "{conf}");
+        assert!(!conf.contains("try_files"), "{conf}");
+        assert!(!conf.contains("root \""), "{conf}");
+        // caddy：reverse_proxy，无 file_server
+        s.server = "caddy".into();
+        let conf = generate_caddy_conf(&s, None, None);
+        assert!(conf.contains("reverse_proxy 127.0.0.1:3000"), "{conf}");
+        assert!(!conf.contains("file_server"), "{conf}");
+        // apache：ProxyPass / ProxyPassReverse
+        s.server = "apache".into();
+        let conf = generate_apache_conf(&s, None, None);
+        assert!(conf.contains("ProxyPass / http://127.0.0.1:3000/"), "{conf}");
+        assert!(conf.contains("ProxyPassReverse / http://127.0.0.1:3000/"), "{conf}");
+        assert!(!conf.contains("DocumentRoot"), "{conf}");
+        // proxy_port=0 非法 → 回退静态生成
+        s.server = "nginx".into();
+        s.proxy_port = 0;
+        let conf = generate_nginx_conf(&s, None, None);
+        assert!(conf.contains("try_files"), "{conf}");
+        // 旧数据 mode 为空 → 静态
+        s.mode = String::new();
+        s.proxy_port = 3000;
+        assert!(generate_nginx_conf(&s, None, None).contains("try_files"));
     }
 
     #[test]

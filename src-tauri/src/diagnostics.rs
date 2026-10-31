@@ -412,6 +412,8 @@ mod tests {
             enabled: true,
             created_at: 1,
             template: "none".into(),
+            mode: "static".into(),
+            proxy_port: 0,
         }];
         let mut out = vec![];
         check_php_sites(&sites, &catalog, &mut out);
@@ -433,6 +435,8 @@ mod tests {
             enabled: true,
             created_at: 1,
             template: "none".into(),
+            mode: "static".into(),
+            proxy_port: 0,
         }];
         let hosts = "127.0.0.1 localhost\n127.0.0.1 dup.test\n127.0.0.1 dup.test\n";
         let mut out = vec![];
@@ -510,6 +514,44 @@ mod tests {
         );
         assert_eq!(report.score, 100);
     }
+
+    #[test]
+    fn test_prune_auto_checkups() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-autock-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        for n in ["auto-checkup-20260101.md", "auto-checkup-20260102.md", "auto-checkup-20260103.md"] {
+            std::fs::write(dir.join(n), "x").unwrap();
+        }
+        std::fs::write(dir.join("checkup-20260104-120000.md"), "x").unwrap(); // 手动报告不动
+        assert_eq!(prune_auto_checkups(&dir, 2), 1);
+        assert!(!dir.join("auto-checkup-20260101.md").try_exists().unwrap());
+        assert!(dir.join("auto-checkup-20260102.md").exists());
+        assert!(dir.join("auto-checkup-20260103.md").exists());
+        assert!(dir.join("checkup-20260104-120000.md").exists());
+        // 未超限不动
+        assert_eq!(prune_auto_checkups(&dir, 10), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_auto_report_markdown() {
+        let report = DiagnosticReport {
+            score: 80,
+            issues: vec![issue("x", "warn", "标题".into(), "细节".into(), None, None)],
+        };
+        let md = auto_report_markdown(&report);
+        assert!(md.contains("80 / 100"));
+        assert!(md.contains("[warn] 标题"));
+        let empty = DiagnosticReport { score: 100, issues: vec![] };
+        assert!(auto_report_markdown(&empty).contains("未发现问题"));
+    }
+
+    #[test]
+    fn test_ymd_hms() {
+        // 2026-01-01 00:00:00 UTC = 1767225600
+        let (y, m, d, h, mi, s) = ymd_hms(1_767_225_600);
+        assert_eq!((y, m, d, h, mi, s), (2026, 1, 1, 0, 0, 0));
+    }
 }
 
 /// 保存体检报告 Markdown（落盘 app_data/reports/checkup-<时间戳>.md，返回路径）
@@ -525,6 +567,15 @@ pub fn save_checkup_report(markdown: String) -> Result<String, String> {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     // 时间戳 → YYYYMMDD-HHMMSS（civil_from_days 免依赖）
+    let (y, m, d, h, mi, sc) = ymd_hms(ts);
+    let name = format!("checkup-{y:04}{m:02}{d:02}-{h:02}{mi:02}{sc:02}.md");
+    let path = dir.join(&name);
+    std::fs::write(&path, &markdown).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Unix 秒 → (年, 月, 日, 时, 分, 秒)（civil_from_days 免依赖，报告命名与自动体检共用）
+pub(crate) fn ymd_hms(ts: u64) -> (i64, i64, i64, u32, u32, u32) {
     let days = (ts / 86400) as i64;
     let secs = ts % 86400;
     let z = days + 719_468;
@@ -537,9 +588,74 @@ pub fn save_checkup_report(markdown: String) -> Result<String, String> {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    let (h, mi, sc) = (secs / 3600, (secs % 3600) / 60, secs % 60);
-    let name = format!("checkup-{y:04}{m:02}{d:02}-{h:02}{mi:02}{sc:02}.md");
+    (y, m, d, (secs / 3600) as u32, ((secs % 3600) / 60) as u32, (secs % 60) as u32)
+}
+
+/// 自动体检报告 Markdown（后端精简版：健康分 + 问题清单 + 生成时间）
+pub fn auto_report_markdown(report: &DiagnosticReport) -> String {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, d, h, mi, _s) = ymd_hms(ts);
+    let mut out = String::new();
+    out.push_str(&format!(
+        "# StackDeck 自动体检（{y:04}-{m:02}-{d:02} {h:02}:{mi:02}）\n\n"
+    ));
+    out.push_str(&format!("健康分：**{} / 100**\n\n", report.score));
+    if report.issues.is_empty() {
+        out.push_str("未发现问题。\n");
+    } else {
+        out.push_str(&format!("问题（{}）：\n\n", report.issues.len()));
+        for i in &report.issues {
+            out.push_str(&format!(
+                "- **[{}] {}** — {}\n",
+                i.severity, i.title, i.detail
+            ));
+        }
+    }
+    out
+}
+
+/// 滚动清理：只保留最近 limit 份 auto-checkup-*.md（文件名含日期可排序，返回删除数）
+pub fn prune_auto_checkups(dir: &std::path::Path, limit: usize) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let mut names: Vec<String> = rd
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with("auto-checkup-") && n.ends_with(".md"))
+        .collect();
+    names.sort();
+    if names.len() <= limit {
+        return 0;
+    }
+    let drop_count = names.len() - limit;
+    let mut removed = 0;
+    for n in names.into_iter().take(drop_count) {
+        if std::fs::remove_file(dir.join(n)).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// 每日自动体检：当天已有报告则跳过（返回空串）；否则跑全量检查落盘并滚动保留 10 份
+pub fn auto_checkup_daily() -> Result<String, String> {
+    let dir = crate::mcp_data_dir().join("reports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, d, _, _, _) = ymd_hms(ts);
+    let name = format!("auto-checkup-{y:04}{m:02}{d:02}.md");
     let path = dir.join(&name);
-    std::fs::write(&path, &markdown).map_err(|e| format!("写入失败: {e}"))?;
+    if path.exists() {
+        return Ok(String::new());
+    }
+    let report = run_diagnostics()?;
+    let md = auto_report_markdown(&report);
+    std::fs::write(&path, &md).map_err(|e| format!("写入失败: {e}"))?;
+    prune_auto_checkups(&dir, 10);
     Ok(path.to_string_lossy().into_owned())
 }

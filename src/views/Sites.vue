@@ -114,7 +114,9 @@ function emptySite(): Site {
     ssl: false,
     enabled: true,
     createdAt: 0,
-    template: 'none'
+    template: 'none',
+    mode: 'static',
+    proxyPort: 0
   }
 }
 
@@ -146,6 +148,10 @@ async function closeEditing() {
 
 async function save() {
   if (!editing.value) return
+  if (editing.value.mode === 'proxy' && (editing.value.proxyPort < 1 || editing.value.proxyPort > 65535)) {
+    toasts.error(t('sites.proxyPortRule'))
+    return
+  }
   try {
     await sites.save(editing.value, syncHosts.value)
     editing.value = null
@@ -304,6 +310,7 @@ onMounted(() => {
       </div>
       <div class="site-tags">
         <span class="tag info">{{ s.server }}</span>
+        <span v-if="s.mode === 'proxy'" class="tag mono" style="font-size: 10px">↔ :{{ s.proxyPort }}</span>
         <span v-if="s.php" class="tag" :class="phpRunning() ? '' : 'warn'" :title="phpRunning() ? '' : t('sites.phpNotRunning')">
           {{ t('sites.php') }}<template v-if="!phpRunning()"> ⚠</template>
         </span>
@@ -388,6 +395,17 @@ onMounted(() => {
         <input class="input mono" v-model="editing.domain" placeholder="myapp.test" style="flex: 1" />
       </label>
       <label style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 110px; flex: none">{{ t('sites.mode') }}</span>
+        <select class="input" v-model="editing.mode" style="flex: 1">
+          <option value="static">{{ t('sites.modeStatic') }}</option>
+          <option value="proxy">{{ t('sites.modeProxy') }}</option>
+        </select>
+        <template v-if="editing.mode === 'proxy'">
+          <span class="muted" style="flex: none">{{ t('sites.proxyPort') }}</span>
+          <input class="input mono" type="number" min="1" max="65535" v-model.number="editing.proxyPort" placeholder="3000" style="width: 90px" />
+        </template>
+      </label>
+      <label v-if="editing.mode !== 'proxy'" style="display: flex; align-items: center; gap: 10px">
         <span class="muted" style="width: 110px; flex: none">{{ t('sites.root') }}</span>
         <input class="input mono" v-model="editing.root" placeholder="/Users/you/Projects/myapp/public" style="flex: 1" />
         <button class="btn sm" @click="browseRoot">{{ t('sites.browse') }}</button>
@@ -402,7 +420,7 @@ onMounted(() => {
         <span class="muted" style="width: 40px; flex: none; text-align: right">{{ t('sites.port') }}</span>
         <input class="input mono" type="number" v-model.number="editing.port" style="width: 90px" />
       </label>
-      <label style="display: flex; align-items: center; gap: 10px">
+      <label v-if="editing.mode !== 'proxy'" style="display: flex; align-items: center; gap: 10px">
         <span class="muted" style="width: 110px; flex: none">{{ t('sites.rewriteTpl') }}</span>
         <select class="input" v-model="editing.template" style="flex: 1">
           <option value="none">{{ t('sites.tplNone') }}</option>
@@ -413,7 +431,7 @@ onMounted(() => {
         </select>
       </label>
       <label style="display: flex; gap: 18px; font-size: 12.5px">
-        <span style="display: flex; align-items: center; gap: 6px">
+        <span v-if="editing.mode !== 'proxy'" style="display: flex; align-items: center; gap: 6px">
           <input type="checkbox" v-model="editing.php" /> {{ t('sites.php') }}
         </span>
         <span style="display: flex; align-items: center; gap: 6px">

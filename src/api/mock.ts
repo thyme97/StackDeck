@@ -404,6 +404,8 @@ const mockSites: Site[] = [
     php: true,
     ssl: false,
     template: 'none',
+    mode: 'static',
+    proxyPort: 0,
     enabled: true,
     createdAt: 1730000000
   },
@@ -416,6 +418,8 @@ const mockSites: Site[] = [
     php: false,
     ssl: true,
     template: 'none',
+    mode: 'static',
+    proxyPort: 0,
     enabled: true,
     createdAt: 1730001000
   },
@@ -428,8 +432,24 @@ const mockSites: Site[] = [
     php: false,
     ssl: false,
     template: 'spa',
+    mode: 'static',
+    proxyPort: 0,
     enabled: false,
     createdAt: 1730002000
+  },
+  {
+    id: 'site-4',
+    domain: 'api.test',
+    server: 'nginx',
+    root: '',
+    port: 80,
+    php: false,
+    ssl: false,
+    template: 'none',
+    mode: 'proxy',
+    proxyPort: 3000,
+    enabled: true,
+    createdAt: 1730003000
   }
 ]
 

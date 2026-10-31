@@ -177,6 +177,23 @@ pub fn run() {
                     config_watch::watch_loop(handle);
                 });
             }
+            // 「每日自动体检」：启动 20s 后首查（当天未跑则跑一次落盘 reports/），此后每 30min 检查一次
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(20));
+                    loop {
+                        match diagnostics::auto_checkup_daily() {
+                            Ok(p) if !p.is_empty() => {
+                                let dir = projects::app_data_dir(&handle);
+                                settings::record_service_event(&dir, "checkup", "auto-checkup", "auto", true);
+                            }
+                            _ => {}
+                        }
+                        std::thread::sleep(std::time::Duration::from_secs(30 * 60));
+                    }
+                });
+            }
             // 「服务自动恢复看护」：30s 巡检，brew 标记 started 但进程死亡 → 连续两轮确认后自动 restart。
             // 防抖：连续 2 次（≈60s）异常才动作，避免正常启动过程被误判；同一服务 5 分钟冷却防止反复拉起。
             {
