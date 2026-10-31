@@ -228,6 +228,8 @@ export interface AppSettings {
   shareDir?: string
   /** 服务自定义覆盖（id → 字段名 → 值，schema 见 serviceOverrideSchema） */
   serviceOverrides?: Record<string, Record<string, string>>
+  /** 服务备注（id → 文本，详情信息 tab 编辑） */
+  serviceNotes?: Record<string, string>
 }
 
 export interface EnvVar {

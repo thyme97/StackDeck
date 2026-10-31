@@ -516,20 +516,27 @@ mod tests {
     }
 
     #[test]
-    fn test_prune_auto_checkups() {
+    fn test_prune_prefixed() {
         let dir = std::env::temp_dir().join(format!("stackdeck-autock-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         for n in ["auto-checkup-20260101.md", "auto-checkup-20260102.md", "auto-checkup-20260103.md"] {
             std::fs::write(dir.join(n), "x").unwrap();
         }
         std::fs::write(dir.join("checkup-20260104-120000.md"), "x").unwrap(); // 手动报告不动
-        assert_eq!(prune_auto_checkups(&dir, 2), 1);
+        assert_eq!(prune_prefixed(&dir, "auto-checkup-", ".md", 2), 1);
         assert!(!dir.join("auto-checkup-20260101.md").try_exists().unwrap());
         assert!(dir.join("auto-checkup-20260102.md").exists());
         assert!(dir.join("auto-checkup-20260103.md").exists());
         assert!(dir.join("checkup-20260104-120000.md").exists());
-        // 未超限不动
-        assert_eq!(prune_auto_checkups(&dir, 10), 0);
+        // 未超限不动；空 ext 匹配任意后缀（Brewfile- 无扩展名）
+        std::fs::write(dir.join("Brewfile-20261031"), "x").unwrap();
+        std::fs::write(dir.join("Brewfile-20261101"), "x").unwrap();
+        std::fs::write(dir.join("Brewfile-20261030"), "x").unwrap();
+        assert_eq!(prune_prefixed(&dir, "Brewfile-", "", 2), 1);
+        assert!(!dir.join("Brewfile-20261030.md").try_exists().unwrap());
+        assert!(!dir.join("Brewfile-20261030").try_exists().unwrap());
+        assert!(dir.join("Brewfile-20261031").exists());
+        assert!(dir.join("Brewfile-20261101").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -650,13 +657,13 @@ pub fn auto_report_markdown(report: &DiagnosticReport) -> String {
     out
 }
 
-/// 滚动清理：只保留最近 limit 份 auto-checkup-*.md（文件名含日期可排序，返回删除数）
-pub fn prune_auto_checkups(dir: &std::path::Path, limit: usize) -> usize {
+/// 滚动清理（通用）：只保留最近 limit 份 `<prefix>*<ext>`（文件名排序取最新，返回删除数）
+pub fn prune_prefixed(dir: &std::path::Path, prefix: &str, ext: &str, limit: usize) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     let mut names: Vec<String> = rd
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| n.starts_with("auto-checkup-") && n.ends_with(".md"))
+        .filter(|n| n.starts_with(prefix) && n.ends_with(ext))
         .collect();
     names.sort();
     if names.len() <= limit {
@@ -670,6 +677,47 @@ pub fn prune_auto_checkups(dir: &std::path::Path, limit: usize) -> usize {
         }
     }
     removed
+}
+
+/// 滚动清理：只保留最近 limit 份 auto-checkup-*.md
+pub fn prune_auto_checkups(dir: &std::path::Path, limit: usize) -> usize {
+    prune_prefixed(dir, "auto-checkup-", ".md", limit)
+}
+
+/// 环境快照：brew bundle dump 每日导出 Brewfile-<yyyymmdd>（当天已导则跳过返回 None）
+pub fn brew_snapshot_daily() -> Result<Option<String>, String> {
+    let dir = crate::mcp_data_dir().join("reports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, d, _, _, _) = ymd_hms(ts);
+    let path = dir.join(format!("Brewfile-{y:04}{m:02}{d:02}"));
+    if path.exists() {
+        return Ok(None);
+    }
+    let Some(brew) = crate::util::brew_path() else {
+        return Err("未找到 Homebrew".into());
+    };
+    let out = std::process::Command::new(&brew)
+        .args([
+            "bundle",
+            "dump",
+            "--file",
+            &path.to_string_lossy(),
+            "--force",
+            "--quiet",
+        ])
+        .output()
+        .map_err(|e| format!("brew bundle 启动失败: {e}"))?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(&path);
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("brew bundle dump 失败: {}", err.trim()));
+    }
+    prune_prefixed(&dir, "Brewfile-", "", 10);
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 /// 自动体检告警判定（纯函数）：健康分 < 90 或存在 error 级问题

@@ -52,6 +52,9 @@ pub struct Settings {
     /// 服务自定义覆盖（id → 字段名 → 值；schema 见 catalog::override_schema）
     #[serde(default)]
     pub service_overrides: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    /// 服务备注（id → 文本；详情信息 tab 编辑）
+    #[serde(default)]
+    pub service_notes: std::collections::HashMap<String, String>,
 }
 
 fn default_true_watch() -> bool {
@@ -89,6 +92,7 @@ impl Default for Settings {
             service_order: vec![],
             share_dir: String::new(),
             service_overrides: std::collections::HashMap::new(),
+            service_notes: std::collections::HashMap::new(),
         }
     }
 }
@@ -175,6 +179,54 @@ pub fn load_service_events(data_dir: &std::path::Path, count: usize) -> Vec<Serv
         .unwrap_or_default();
     events.reverse();
     events.into_iter().take(count).collect()
+}
+
+/// 事件 → CSV（纯函数；ISO 时间列便于表格排序，值内逗号/引号/换行转义）
+pub fn events_to_csv(events: &[ServiceEvent]) -> String {
+    let mut out = String::from("time,service,action,source,ok\n");
+    for e in events {
+        let secs = (e.timestamp_ms / 1000) as i64;
+        let (y, m, d, h, mi, sec) = crate::diagnostics::ymd_hms(secs.max(0) as u64);
+        let esc = |v: &str| {
+            if v.contains(',') || v.contains('"') || v.contains('\n') {
+                format!("\"{}\"", v.replace('"', "\"\""))
+            } else {
+                v.to_string()
+            }
+        };
+        out.push_str(&format!(
+            "{y:04}-{m:02}-{d:02} {h:02}:{mi:02}:{sec:02},{},{},{},{}\n",
+            esc(&e.service),
+            esc(&e.action),
+            esc(&e.source),
+            e.ok
+        ));
+    }
+    out
+}
+
+/// 导出事件时间线 CSV 到 dest，返回路径
+#[tauri::command(async)]
+pub fn events_export(dest: String) -> Result<String, String> {
+    let dir = crate::mcp_data_dir();
+    let events = load_service_events(&dir, 200);
+    let csv = events_to_csv(&events);
+    std::fs::write(&dest, csv).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(format!("{dest}（{} 条）", events.len()))
+}
+
+/// 清空事件时间线，返回删除条数
+#[tauri::command(async)]
+pub fn events_clear() -> Result<usize, String> {
+    let dir = crate::mcp_data_dir();
+    let events: Vec<ServiceEvent> = std::fs::read_to_string(events_path(&dir))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    let n = events.len();
+    std::fs::write(events_path(&dir), "[]").map_err(|e| format!("写入失败: {e}"))?;
+    record_service_event(&dir, "events", "已清空", "config", true);
+    Ok(n)
 }
 
 /// 从数据目录读启动组定义（MCP 等非前端场景使用）
@@ -419,6 +471,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_events_to_csv() {
+        let ev = |ts: u64, service: &str, action: &str, source: &str, ok: bool| ServiceEvent {
+            timestamp_ms: ts,
+            service: service.into(),
+            action: action.into(),
+            source: source.into(),
+            ok,
+        };
+        let csv = events_to_csv(&[
+            ev(1_767_225_600_123, "mysql", "start", "manual", true),
+            ev(1_767_225_601_000, "nginx", "配置变更 a, b.conf", "watch", false),
+        ]);
+        let lines: Vec<&str> = csv.trim().lines().collect();
+        assert_eq!(lines[0], "time,service,action,source,ok");
+        assert!(lines[1].starts_with("2026-01-01 00:00:00,mysql,start,manual,true"));
+        // 含逗号动作被引号包裹转义
+        assert!(lines[2].contains("\"配置变更 a, b.conf\"") && lines[2].ends_with(",false"));
+    }
+
+    #[test]
     fn test_merge_ports() {
         assert_eq!(merge_ports(&[6379], &[6380, 6379, 0]), vec![6379, 6380]);
         assert_eq!(merge_ports(&[], &[11211]), vec![11211]);
@@ -458,6 +530,7 @@ mod tests {
             service_order: vec!["redis".into(), "mysql".into()],
             share_dir: "/tmp/share".into(),
             service_overrides: std::collections::HashMap::new(),
+            service_notes: std::collections::HashMap::from([("redis".to_string(), "主缓存".to_string())]),
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
@@ -469,6 +542,7 @@ mod tests {
         assert!(back.watch_config_changes);
         assert_eq!(back.service_order, vec!["redis", "mysql"]);
         assert_eq!(back.share_dir, "/tmp/share");
+        assert_eq!(back.service_notes.get("redis").map(String::as_str), Some("主缓存"));
         // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
         let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
         assert!(!legacy.auto_start_group);

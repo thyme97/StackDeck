@@ -54,6 +54,7 @@ function openBookmark(url: string) {
   invoke('open_url', { url }).catch((e) => toasts.error(errText(e)))
 }
 import { confirmDialog } from '../composables/confirm'
+import { saveFileDialog } from '../api/dialog'
 
 const services = useServicesStore()
 const settings = useSettingsStore()
@@ -188,6 +189,32 @@ function addCandidates(gid: string) {
   const g = settings.settings.serviceGroups?.find((x) => x.id === gid)
   const inGroup = new Set(g?.services ?? [])
   return services.flat.filter((s) => s.kind === 'service' && !inGroup.has(s.id))
+}
+
+// ---- 事件时间线：导出 CSV / 清空 ----
+async function exportEvents() {
+  try {
+    const ts = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
+    const dest = await saveFileDialog(`stackdeck-events-${ts}.csv`, [
+      { name: 'CSV', extensions: ['csv'] }
+    ])
+    if (!dest) return
+    const msg = await invoke<string>('events_export', { dest })
+    toasts.success(msg)
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function clearEvents() {
+  if (!(await confirmDialog(t('dash.evClearConfirm')))) return
+  try {
+    const n = await invoke<number>('events_clear')
+    recentEvents.value = []
+    toasts.success(t('dash.evCleared', { n: String(n) }))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
 }
 
 // 健康总览行：可见服务按「有停机采样在前」排序（后端每 30s 采样一轮）
@@ -410,6 +437,8 @@ async function toggle(id: string, running: boolean) {
           style="font-size: 10.5px; padding: 2px 8px"
           @click="eventFilter = f"
         >{{ t('dash.ev' + f) }}</button>
+        <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evExport')" @click="exportEvents">⤓</button>
+        <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evClear')" @click="clearEvents">🗑</button>
       </span>
     </h3>
     <div v-if="!filteredEvents.length" class="muted" style="font-size: 11.5px; padding: 6px 0">{{ t('dash.evNone') }}</div>

@@ -406,6 +406,7 @@ watch(selectedId, async (id) => {
     router.replace({ query: { ...route.query, svc: id } })
   }
   if (id && selected.value) loadCustom(selected.value)
+  if (id && selected.value) loadNote(selected.value)
   tab.value = 'info'
   // Redis 运行中时直接打开键值浏览器
   if (id === 'redis' && services.byId(id)?.running) {
@@ -480,6 +481,20 @@ const preferredPort = computed(() => {
   if (!svc) return 0
   return svc.listeningPorts[0] ?? svc.ports[0] ?? 0
 })
+
+// ---- 服务备注（settings.serviceNotes，详情信息 tab 编辑）----
+const svcNote = ref('')
+function loadNote(svc: ServiceInfo) {
+  svcNote.value = settings.settings.serviceNotes?.[svc.id] ?? ''
+}
+async function saveNote(svc: ServiceInfo) {
+  const map = { ...(settings.settings.serviceNotes ?? {}) }
+  const v = svcNote.value.trim()
+  if (v) map[svc.id] = v
+  else delete map[svc.id]
+  await settings.save({ serviceNotes: map })
+  toasts.success(t('svc.noteSaved'))
+}
 
 // ---- 自定义覆盖：按服务 schema 渲染字段（脚本启动实例纳管）----
 const customFields = ref<Record<string, string>>({})
@@ -800,6 +815,25 @@ onMounted(() => {
             </span>
             <span class="muted" style="font-size: 10.5px">
               {{ healthSamples(selected.id).length }} × 30s
+            </span>
+          </span>
+        </div>
+
+        <!-- 服务备注 -->
+        <div class="kv" style="grid-column: 1 / -1">
+          <span class="k">{{ t('svc.note') }}</span>
+          <span class="v" style="display: flex; flex-direction: column; gap: 6px">
+            <textarea
+              v-model="svcNote"
+              class="input mono"
+              rows="2"
+              style="width: 100%; font-size: 12px; resize: vertical"
+              :placeholder="t('svc.notePh')"
+            ></textarea>
+            <span>
+              <button class="btn sm" :disabled="svcNote.trim() === (settings.settings.serviceNotes?.[selected.id] ?? '')" @click="saveNote(selected)">
+                {{ t('common.save') }}
+              </button>
             </span>
           </span>
         </div>

@@ -195,6 +195,12 @@ pub fn run() {
                                 );
                             }
                         }
+                        // 环境快照：每日导出 Brewfile（重装/迁移重建环境用）
+                        if let Ok(Some(path)) = diagnostics::brew_snapshot_daily() {
+                            let dir = projects::app_data_dir(&handle);
+                            settings::record_service_event(&dir, "brew", "环境快照", "auto", true);
+                            let _ = path;
+                        }
                         std::thread::sleep(std::time::Duration::from_secs(30 * 60));
                     }
                 });
@@ -313,6 +319,8 @@ pub fn run() {
             settings::settings_export,
             settings::settings_import,
             settings::health_load,
+            settings::events_export,
+            settings::events_clear,
             settings::open_data_dir,
             probe::probe_port,
             sites::get_sites,

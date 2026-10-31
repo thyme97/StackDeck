@@ -1134,6 +1134,10 @@ export async function mockInvoke<T>(
     case 'hosts_profile_delete':
       mockProfiles = mockProfiles.filter((p2) => p2.name !== String(args.name))
       return true as T
+    case 'events_export':
+      return `已导出到 ${args.dest}（mock 12 条）` as T
+    case 'events_clear':
+      return 12 as T
     case 'settings_export':
       return `已导出到 ${args.dest}（mock 站点 4 个）` as T
     case 'settings_import':
