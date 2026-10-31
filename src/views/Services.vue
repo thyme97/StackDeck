@@ -450,6 +450,13 @@ async function refreshLog() {
   }
 }
 
+// 自定义端口联动：探活命中的端口优先（脚本实例接管无缝）
+const preferredPort = computed(() => {
+  const svc = selected.value
+  if (!svc) return 0
+  return svc.listeningPorts[0] ?? svc.ports[0] ?? 0
+})
+
 // ---- 自定义覆盖：按服务 schema 渲染字段（脚本启动实例纳管）----
 const customFields = ref<Record<string, string>>({})
 function loadCustom(svc: ServiceInfo) {
@@ -873,7 +880,7 @@ onMounted(() => {
 
       <!-- Redis 键值浏览 -->
       <div v-else-if="tab === 'redis'">
-        <RedisBrowser />
+        <RedisBrowser :initial-port="preferredPort" />
       </div>
 
       <!-- PHP 扩展管理 -->
@@ -883,7 +890,7 @@ onMounted(() => {
 
       <!-- 数据库管理 -->
       <div v-else-if="tab === 'db'">
-        <Databases :service-id="selected.id" :port="selected.ports[0] ?? 0" />
+        <Databases :service-id="selected.id" :port="preferredPort" />
       </div>
 
       <!-- 自定义覆盖（按服务 schema 渲染字段） -->

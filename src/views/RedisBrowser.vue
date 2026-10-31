@@ -13,7 +13,8 @@ import type { RedisKeyInfo, RedisValue } from '../types'
 const toasts = useToastStore()
 const { copy } = useCopy()
 
-const port = ref(6379)
+const props = defineProps<{ initialPort?: number }>()
+const port = ref(props.initialPort ?? 6379)
 const db = ref(0)
 const pattern = ref('*')
 const keys = ref<RedisKeyInfo[]>([])
