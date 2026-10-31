@@ -193,6 +193,10 @@ pub fn save_settings(
     let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     std::fs::write(&state.path, json).map_err(|e| e.to_string())?;
     *state.value.lock().unwrap() = settings;
+    // 配置变更时间线
+    if let Some(dir) = state.path.parent() {
+        record_service_event(dir, "settings", "save", "config", true);
+    }
     Ok(())
 }
 

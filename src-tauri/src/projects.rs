@@ -302,6 +302,13 @@ pub fn save_project(
         None => projects.push(project.clone()),
     }
     save_projects(&path, &projects)?;
+    crate::settings::record_service_event(
+        path.parent().unwrap_or(std::path::Path::new(".")),
+        "projects",
+        &format!("save {}", project.name),
+        "config",
+        true,
+    );
     Ok(project)
 }
 
@@ -311,6 +318,13 @@ pub fn delete_project(state: tauri::State<'_, ProjectsState>, id: String) -> Res
     let mut projects = load_projects(&path);
     projects.retain(|p| p.id != id);
     save_projects(&path, &projects)?;
+    crate::settings::record_service_event(
+        path.parent().unwrap_or(std::path::Path::new(".")),
+        "projects",
+        &format!("delete {}", id),
+        "config",
+        true,
+    );
     let _ = stop_inner(&state, &id);
     Ok(())
 }

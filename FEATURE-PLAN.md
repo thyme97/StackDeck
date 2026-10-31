@@ -15,7 +15,7 @@
 
 - [x] **PHP 扩展管理**：`php -m` 已加载 + ini 扩展全景（来源标注）+ 托管 ini 一键开关 + 搜索（v0.9.1，FlyEnv 核心能力）
 - [x] **服务端口可视化修改**：redis/mysql/mariadb/postgresql conf port 指令解析（替换/取消注释/插入段/追加四种策略），信息 tab ✎ 编辑 + 自动备份 + 重启确认（v0.11.0，FlyEnv）
-- [ ] **MySQL / MariaDB root 密码重置**：一键跳过授权表流程（FlyEnv）。P2
+- [x] **MySQL / MariaDB root 密码重置**：skip-grant-tables 全流程 + 双重确认 UI + SQL 转义防注入单测（v0.26.0，FlyEnv）
 - [x] **数据库一键创建/删除**：mysql/mariadb/postgresql 列表/创建/删除（服务详情「数据库」tab，库名白名单校验，v0.10.0）
 - [x] **Apache 虚拟主机支持**：server 选项加 Apache，generate_apache_conf（VHost/Directory/PHP FCGI 代理/SSL），写入 extra/stackdeck/ + 主配置 Include 自动接线，reload（brew services/httpd -k graceful）、httpd -t 语法检查、停用/域名变更/换服务器清理（v0.24.0，FlyEnv）
 - [x] **Redis 键值浏览器**：SCAN/查看/TTL/DEL 客户端，服务详情 tab 集成（v0.9.0）
@@ -44,7 +44,7 @@
 - [x] **常用入口书签板**：总览页自定义 URL 快捷入口（添加/删除/一键打开），持久化到 settings（v0.8.3，独创）。P1
 - [x] **环境一键切换**：npm/Composer 镜像源组合一键切换（国内全家桶/官方组，v0.20.1）；系统代理开/关（scutil 状态解析 + networksetup 管理员切换 + 快照恢复，v0.23.0）
 - [x] **MCP prompt 模板库**：设置页 MCP 区 4 个标准工作流模板（诊断 502/站点加 SSL/清理端口/环境体检），一键复制给接入 MCP 的 AI（v0.16.0，独创）
-- [ ] **配置变更时间线**：与快照回滚联动，展示"谁在何时改了什么"（独创）。P2
+- [x] **配置变更时间线**：events.json 记录 settings/hosts/crontab/sites/projects 配置写入（source=config），总览页「最近动态」卡统一展示"谁在何时改了什么"（v0.27.0，独创）
 
 ---
 
@@ -81,7 +81,7 @@
 - [x] **表单未保存提醒**：站点/项目编辑弹窗打开时快照，dirty 关闭（取消/✕/esc）需确认（v0.14.0）
 - [x] **命令面板增强**：结果按类分组渲染（页面/服务/站点/操作组头）+ 最近使用（localStorage 持久化，空查询置顶展示、搜索结果内优先排序）（v0.14.0）
 - [x] **统一长操作反馈**：右下角统一任务条（TaskBar）覆盖批量启停/数据导出导入/hosts 同步，批量操作支持任务条 ✕ 取消（部分处理提示）（v0.20.1/v0.22.0）
-- [ ] **快捷键帮助浮层**：✅（⌘/）
+- [x] **快捷键帮助浮层**：⌘/（v0.7.1）
 - [x] **启动组"默认组自动启动"**：可选开关（默认关），应用启动 3 秒后按组成员顺序启动，事件时间线记录 source=auto（v0.21.0，FlyEnv 行为）
 
 ---

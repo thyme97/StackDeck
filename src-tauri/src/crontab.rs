@@ -27,6 +27,13 @@ pub fn get_crontab() -> Result<String, String> {
 
 #[tauri::command(async)]
 pub fn save_crontab(content: String) -> Result<serde_json::Value, String> {
+    crate::settings::record_service_event(
+        &crate::mcp_data_dir(),
+        "crontab",
+        "save",
+        "config",
+        true,
+    );
     if content.lines().count() > 2000 {
         return Err("crontab 行数过多，拒绝写入".into());
     }

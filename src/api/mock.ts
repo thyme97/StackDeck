@@ -731,7 +731,9 @@ export async function mockInvoke<T>(
     case 'get_recent_events':
       return [
         { timestampMs: Date.now() - 60000, service: 'mysql', action: 'start', source: 'app', ok: true },
-        { timestampMs: Date.now() - 180000, service: 'redis', action: 'stop', source: 'tray', ok: true }
+        { timestampMs: Date.now() - 90000, service: 'sites', action: 'save apache-test.local', source: 'config', ok: true },
+        { timestampMs: Date.now() - 120000, service: 'redis', action: 'stop', source: 'tray', ok: true },
+        { timestampMs: Date.now() - 180000, service: 'hosts', action: 'save', source: 'config', ok: true }
       ] as T
     case 'files_hash_batch':
       return ((args.paths as string[]) || []).map(p => ({ path: p, hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', ok: true })) as T

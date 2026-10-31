@@ -496,6 +496,13 @@ pub fn toggle_site(state: tauri::State<'_, SitesState>, id: String) -> Result<Si
     let out = site.clone();
     save_sites(&state.path, &sites)?;
     try_reload_nginx();
+    crate::settings::record_service_event(
+        &crate::mcp_data_dir(),
+        "sites",
+        &format!("toggle {}", out.domain),
+        "config",
+        true,
+    );
     Ok(out)
 }
 

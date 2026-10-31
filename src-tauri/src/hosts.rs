@@ -114,6 +114,13 @@ pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn write_hosts(content: String) -> Result<serde_json::Value, String> {
     elevated_write_hosts(&content)?;
+    crate::settings::record_service_event(
+        &crate::mcp_data_dir(),
+        "hosts",
+        "save",
+        "config",
+        true,
+    );
     Ok(serde_json::json!({ "ok": true, "output": "已保存（旧文件备份为 /etc/hosts.stackdeck.bak）" }))
 }
 
