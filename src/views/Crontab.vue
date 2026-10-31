@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
@@ -76,6 +76,83 @@ function insert(expr: string) {
   content.value += (content.value.endsWith('\n') || content.value === '' ? '' : '\n') + `${expr} # `
 }
 
+// ---- 表达式构建器：5 字段模式化生成，实时语义预览 ----
+interface FieldSpec {
+  mode: 'every' | 'step' | 'list' | 'range' | 'at'
+  value: string
+}
+const FIELDS: { key: string; labelKey: string; min: number; max: number }[] = [
+  { key: 'minute', labelKey: 'crontab.fMinute', min: 0, max: 59 },
+  { key: 'hour', labelKey: 'crontab.fHour', min: 0, max: 23 },
+  { key: 'day', labelKey: 'crontab.fDay', min: 1, max: 31 },
+  { key: 'month', labelKey: 'crontab.fMonth', min: 1, max: 12 },
+  { key: 'dow', labelKey: 'crontab.fDow', min: 0, max: 7 }
+]
+const builder = ref<Record<string, FieldSpec>>({
+  minute: { mode: 'every', value: '' },
+  hour: { mode: 'every', value: '' },
+  day: { mode: 'every', value: '' },
+  month: { mode: 'every', value: '' },
+  dow: { mode: 'every', value: '' }
+})
+const MODE_KEYS: Record<FieldSpec['mode'], string> = {
+  every: 'crontab.mEvery',
+  step: 'crontab.mStep',
+  list: 'crontab.mList',
+  range: 'crontab.mRange',
+  at: 'crontab.mAt'
+}
+
+function buildField(f: FieldSpec, min: number, max: number): { text: string; ok: boolean } {
+  const nums = (s: string) =>
+    s.split(',').map((x) => x.trim()).filter(Boolean).map(Number)
+  const inRange = (n: number) => Number.isInteger(n) && n >= min && n <= max
+  switch (f.mode) {
+    case 'every':
+      return { text: '*', ok: true }
+    case 'step': {
+      const n = Number(f.value)
+      return { text: `*/${n}`, ok: inRange(n) && n >= 1 }
+    }
+    case 'list': {
+      const ns = nums(f.value)
+      return { text: ns.join(','), ok: ns.length > 0 && ns.every(inRange) }
+    }
+    case 'range': {
+      const [a, b] = f.value.split('-').map((x) => Number(x.trim()))
+      return { text: `${a}-${b}`, ok: inRange(a) && inRange(b) && a <= b }
+    }
+    case 'at': {
+      const n = Number(f.value)
+      return { text: String(n), ok: inRange(n) }
+    }
+  }
+}
+
+const builderExpr = computed(() =>
+  FIELDS.map((f) => buildField(builder.value[f.key], f.min, f.max).text).join(' ')
+)
+const builderOk = computed(() =>
+  FIELDS.every((f) => buildField(builder.value[f.key], f.min, f.max).ok)
+)
+const builderDesc = ref('')
+let builderTimer: number | undefined
+watch(builderExpr, () => {
+  if (builderTimer) window.clearTimeout(builderTimer)
+  builderTimer = window.setTimeout(async () => {
+    if (!builderOk.value) {
+      builderDesc.value = ''
+      return
+    }
+    try {
+      const descs = await invoke<string[]>('describe_cron', { exprs: [builderExpr.value] })
+      builderDesc.value = descs[0] ?? ''
+    } catch {
+      builderDesc.value = ''
+    }
+  }, 300)
+}, { immediate: true })
+
 onMounted(() => {
   load()
   schedulePreview()
@@ -129,6 +206,38 @@ onMounted(() => {
       <p class="muted" style="font-size: 11.5px; margin-top: 10px">
         分　钟　小时　日　月　星期
       </p>
+    </div>
+
+    <!-- 表达式构建器 -->
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>🧰 {{ t('crontab.builder') }}</h3>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <div v-for="f in FIELDS" :key="f.key" style="min-width: 150px; flex: 1">
+          <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t(f.labelKey) }}</div>
+          <div style="display: flex; gap: 6px">
+            <select v-model="builder[f.key].mode" class="input" style="width: 92px; font-size: 12px">
+              <option v-for="(k, m) in MODE_KEYS" :key="m" :value="m">{{ t(k) }}</option>
+            </select>
+            <input
+              v-if="builder[f.key].mode !== 'every'"
+              v-model="builder[f.key].value"
+              class="input mono"
+              style="flex: 1; min-width: 60px; font-size: 12px"
+              :placeholder="builder[f.key].mode === 'list' ? '0,15,30' : builder[f.key].mode === 'range' ? '9-18' : String(f.min)"
+            />
+          </div>
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px">
+        <span class="mono" :style="{ fontSize: '13px', fontWeight: 700, color: builderOk ? 'var(--accent)' : 'var(--err)' }">
+          {{ builderExpr }}
+        </span>
+        <span v-if="builderDesc && builderOk" class="tag info" style="font-size: 10.5px">{{ builderDesc }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm primary" :disabled="!builderOk" @click="insert(builderExpr)">
+          {{ t('crontab.insert') }}
+        </button>
+      </div>
     </div>
   </div>
 </template>

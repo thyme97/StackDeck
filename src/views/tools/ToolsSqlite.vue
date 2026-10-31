@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { invoke } from '../../api/client'
 import { pickFile } from '../../api/dialog'
 import { useToastStore } from '../../stores/services'
-import { errText } from '../../utils'
+import { errText, toCsv } from '../../utils'
 import { t } from '../../i18n'
 
 const toasts = useToastStore()
@@ -105,6 +105,20 @@ async function gotoPage(p: number) {
 }
 
 const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
+
+async function copyCsv() {
+  const csv = toCsv(
+    schema.value.map((c) => c[0]),
+    rows.value.map((r) => schema.value.map((c) => cellText(r[c[0]])))
+  )
+  try {
+    await navigator.clipboard.writeText(csv)
+    toasts.success(t('common.copied'))
+  } catch {
+    await invoke('copy_text', { text: csv })
+    toasts.success(t('common.copied'))
+  }
+}
 function cellText(v: unknown): string {
   if (v === null || v === undefined) return 'NULL'
   if (typeof v === 'object') return JSON.stringify(v)
@@ -144,8 +158,10 @@ function cellText(v: unknown): string {
       </div>
 
       <div v-if="schema.length" style="margin-bottom: 12px">
-        <div class="muted" style="font-size: 11.5px; margin-bottom: 6px">
-          {{ t('tools.sqliteSchema') }} · {{ rowCount.toLocaleString() }} {{ t('tools.sqliteRows') }}
+        <div class="muted" style="font-size: 11.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px">
+          <span>{{ t('tools.sqliteSchema') }} · {{ rowCount.toLocaleString() }} {{ t('tools.sqliteRows') }}</span>
+          <span style="flex: 1"></span>
+          <button v-if="rows.length" class="btn sm" @click="copyCsv">📋 {{ t('common.copyCsv') }}</button>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
           <span

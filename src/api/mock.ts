@@ -678,6 +678,17 @@ export async function mockInvoke<T>(
         ],
         { added: 2, removed: 1, same: 2 }
       ] as T
+    // cron 语义预览（mock：简易中文描述，后端有完整 describe_cron）
+    case 'describe_cron': {
+      const descs = (args.exprs as string[]).map((expr) => {
+        const parts = expr.trim().split(/\s+/)
+        if (parts.length !== 5) return '(mock) 无效表达式'
+        const f = (v: string, unit: string) =>
+          v === '*' ? `每${unit}` : v.includes('/') ? `每隔 ${v.split('/')[1]} ${unit}` : v.includes('-') ? `${v} ${unit}` : `第 ${v} ${unit}`
+        return `[mock] ${f(parts[0], '分钟')} ${f(parts[1], '小时')} ${f(parts[2], '日')} ${f(parts[3], '月')} ${f(parts[4], '星期')}`
+      })
+      return descs as T
+    }
     // 数据库表浏览（mock：固定示例库）
     case 'db_tables':
       return ['users', 'orders', 'migrations'] as T

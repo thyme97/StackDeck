@@ -3,7 +3,7 @@
 import { onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
-import { errText } from '../utils'
+import { errText, toCsv } from '../utils'
 import { t } from '../i18n'
 import { confirmDialog } from '../composables/confirm'
 import type { DbEntry } from '../types'
@@ -173,6 +173,17 @@ async function loadRows() {
 }
 
 const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
+
+async function copyCsv(columns: string[], rows: string[][]) {
+  const csv = toCsv(columns, rows)
+  try {
+    await navigator.clipboard.writeText(csv)
+    toasts.success(t('common.copied'))
+  } catch {
+    await invoke('copy_text', { text: csv })
+    toasts.success(t('common.copied'))
+  }
+}
 </script>
 
 <template>
@@ -216,6 +227,12 @@ const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
         <div class="muted" style="font-size: 11.5px">
           {{ activeTable }} · {{ rowCount.toLocaleString() }} {{ t('db.rowsUnit') }}
           <span v-if="browseLoading"><span class="spin"></span></span>
+          <span style="margin-left: auto"></span>
+          <button
+            v-if="rowsData.rows.length"
+            class="btn sm"
+            @click="copyCsv(rowsData.columns, rowsData.rows)"
+          >📋 {{ t('common.copyCsv') }}</button>
         </div>
         <!-- 表结构 chips（与 SQLite 查看器同风格） -->
         <div v-if="schema.length" style="display: flex; gap: 6px; flex-wrap: wrap">
