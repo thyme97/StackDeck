@@ -79,12 +79,14 @@ function groupAllRunning(ids: string[]) {
   return ids.length > 0 && ids.every((id) => services.byId(id)?.running)
 }
 
-/** 组级开关：有任一未运行 → 启动全部；否则停止全部 */
+/** 组级开关：有任一未运行 → 启动未运行的成员；全部运行中 → 停止全部 */
 async function toggleGroup(gid: string, ids: string[]) {
   groupBusy.value = gid
   const action: 'start' | 'stop' = groupAllRunning(ids) ? 'stop' : 'start'
   try {
     for (const id of ids) {
+      // 启动时跳过已运行成员（避免整组重启打断服务）
+      if (action === 'start' && services.byId(id)?.running) continue
       try {
         await services.act(id, action)
       } catch {
@@ -147,14 +149,16 @@ async function removeGroup(gid: string, name: string) {
   })
 }
 
-// 新建启动组（直接在总览页创建）
+// 新建启动组（直接在总览页创建；fromRunning=true 预填当前运行中的服务）
 const showCreateGroup = ref(false)
 const newGroupName = ref('')
 const newGroupPicks = ref<string[]>([])
 
-function openCreateGroup() {
-  newGroupName.value = ''
-  newGroupPicks.value = []
+function openCreateGroup(fromRunning = false) {
+  newGroupName.value = fromRunning ? t('dash.groupFromRunningName') : ''
+  newGroupPicks.value = fromRunning
+    ? services.flat.filter((s) => s.running && s.kind === 'service').map((s) => s.id)
+    : []
   showCreateGroup.value = true
 }
 
@@ -185,6 +189,20 @@ function addCandidates(gid: string) {
   const inGroup = new Set(g?.services ?? [])
   return services.flat.filter((s) => s.kind === 'service' && !inGroup.has(s.id))
 }
+
+// 健康总览行：可见服务按「有停机采样在前」排序（后端每 30s 采样一轮）
+const healthRows = computed(() => {
+  const rows = services.flat
+    .filter((s) => isVisible(s.id) && (services.health[s.id]?.length ?? 0) > 0)
+    .map((s) => {
+      const samples = services.health[s.id] ?? []
+      const down = samples.filter((x) => !x).length
+      return { id: s.id, samples, down }
+    })
+  rows.sort((a, b) => b.down - a.down)
+  return rows
+})
+const maxSamples = computed(() => healthRows.value.reduce((m, r) => Math.max(m, r.samples.length), 0))
 const router = useRouter()
 const runningProjects = ref<ProjectWithState[]>([])
 
@@ -408,7 +426,10 @@ async function toggle(id: string, running: boolean) {
       {{ t('dash.serviceGroups') }}
       <template v-if="settings.settings.serviceGroups?.length">({{ settings.settings.serviceGroups.length }})</template>
       <span style="margin-left: auto"></span>
-      <button class="btn sm primary" style="font-weight: 500" @click="openCreateGroup">
+      <button class="btn sm" style="font-weight: 500" :disabled="!services.runningCount" @click="openCreateGroup(true)">
+        ⚡ {{ t('dash.groupFromRunning') }}
+      </button>
+      <button class="btn sm primary" style="font-weight: 500" @click="openCreateGroup()">
         ＋ {{ t('dash.groupCreate') }}
       </button>
     </h3>
@@ -418,7 +439,7 @@ async function toggle(id: string, running: boolean) {
       style="font-size: 12.5px"
     >
       {{ t('dash.groupEmptyHint') }}
-      <a href="#" @click.prevent="openCreateGroup">{{ t('dash.groupCreateNow') }} →</a>
+      <a href="#" @click.prevent="openCreateGroup()">{{ t('dash.groupCreateNow') }} →</a>
     </div>
     <div
       v-for="g in settings.settings.serviceGroups"
@@ -589,6 +610,36 @@ async function toggle(id: string, running: boolean) {
           {{ t('dash.viewAll') }} →
         </router-link>
       </div>
+    </div>
+  </div>
+
+  <!-- 健康总览：全部服务条带一屏总览（有停机采样的服务标红置顶） -->
+  <div class="card" v-if="healthRows.length" style="margin-top: 14px">
+    <h3>
+      🫀 {{ t('dash.healthOverview') }}
+      <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">
+        {{ healthRows.length }} · 30s × {{ maxSamples }}
+      </span>
+    </h3>
+    <div
+      v-for="r in healthRows"
+      :key="r.id"
+      style="display: flex; align-items: center; gap: 10px; padding: 5px 0; cursor: pointer; border-radius: 8px"
+      @click="openService(r.id)"
+    >
+      <span class="dot" :class="r.down > 0 ? 'err' : 'ok'"></span>
+      <span style="font-weight: 600; font-size: 12.5px" :style="r.down > 0 ? 'color: var(--err)' : ''">{{ r.id }}</span>
+      <span class="muted" style="font-size: 11px">{{ r.down > 0 ? t('dash.healthHadDown', { n: r.down }) : t('dash.healthAllUp') }}</span>
+      <span style="flex: 1"></span>
+      <span class="health-strip">
+        <span
+          v-for="(ok, i) in r.samples"
+          :key="i"
+          class="health-cell"
+          :class="ok ? 'up' : 'down'"
+          :title="ok ? '✓' : '✕'"
+        ></span>
+      </span>
     </div>
   </div>
 </template>
