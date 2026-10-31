@@ -68,6 +68,7 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **PHP 扩展管理**：服务详情内查看/启用/停用扩展（写入托管 ini，不碰用户 php.ini），重启提醒
 - **内置 MCP Server**：`StackDeck.app/Contents/MacOS/stackdeck --mcp` 即是标准 MCP 服务端（手写 stdio JSON-RPC，零依赖），暴露 **21 个工具**（服务列表/启停/版本家族、启动组批量启停、项目 dev server 启停/扫描、端口/探活、结束进程、站点、系统信息、crontab 读写、hosts 读取、shell 环境、Ping/DNS 网络诊断、文件读取）——把设置页的配置 JSON 复制进 ZCode / Claude Desktop，AI 即可直接管理本地服务
 - **配置文件变更监听 + 体检报告导出**：外部改动入时间线（可开关/清单可视化）；体检报告一键导出 Markdown
+- **静态目录分享**：零依赖 HTTP server 把本地目录分享到局域网（只读、Range 断点、二维码直达、一键启停）
 - **工具箱搜索 + ⌘K 全工具直达 + URL 深链**：`#/tools?cat=file&sub=sqlite` 直达任意工具
 - **浏览器开发模式**：前端自带 mock 数据层，`npm run dev` 即可在浏览器里调试全部 UI
 

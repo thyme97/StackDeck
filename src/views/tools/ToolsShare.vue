@@ -5,12 +5,14 @@ import { invoke } from '../../api/client'
 import { pickDirectory } from '../../api/dialog'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
+import { useSettingsStore } from '../../stores/settings'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
 import QRCode from 'qrcode'
 
 const toasts = useToastStore()
 const { copy } = useCopy()
+const settings = useSettingsStore()
 
 const dir = ref('')
 const port = ref(8765)
@@ -28,6 +30,8 @@ async function showQr(u: string) {
 }
 
 async function refresh() {
+  // 无运行中分享时回填上次目录
+  if (!dir.value && settings.settings.shareDir) dir.value = settings.settings.shareDir
   try {
     const st = await invoke<{ running: boolean; port?: number; dir?: string }>('http_share_status')
     running.value = st.running
@@ -58,6 +62,7 @@ async function start() {
   busy.value = true
   try {
     const base = await invoke<string>('http_share_start', { dir: dir.value, port: port.value })
+    settings.save({ shareDir: dir.value })
     toasts.success(t('tools.shareStarted') + ' ' + base)
     await refresh()
   } catch (e) {

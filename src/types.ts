@@ -224,6 +224,8 @@ export interface AppSettings {
   watchConfigChanges: boolean
   /** 服务卡片自定义排序（id 顺序表，未列出的排末尾） */
   serviceOrder?: string[]
+  /** 目录分享：上次分享的目录 */
+  shareDir?: string
 }
 
 export interface EnvVar {
