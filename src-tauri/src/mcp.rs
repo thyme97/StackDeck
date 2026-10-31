@@ -228,6 +228,14 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_service_info",
+            "查询单个服务的完整详情：运行状态/版本/端口/监听/配置文件与日志路径（含自定义覆盖与 minio 运行时探测）/探活/资源",
+            json!({
+                "id": { "type": "string", "description": "服务 id，如 redis/minio/nginx" }
+            }),
+            &["id"],
+        ),
+        tool(
             "stackdeck_db_tables",
             "列出某个 MySQL/MariaDB/PostgreSQL 数据库的全部表（只读）",
             json!({
@@ -465,6 +473,20 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e.to_string() }))),
             }
         }
+        "stackdeck_service_info" => {
+            let Some(id) = args.get("id").and_then(|v| v.as_str()) else {
+                return Err((-32602, "id 必填".into()));
+            };
+            let state = crate::services::AppState::default();
+            for g in crate::services::build_catalog(&state) {
+                for svc in g.services {
+                    if svc.id == id {
+                        return Ok(text_content(serde_json::to_value(&svc).unwrap_or_default()));
+                    }
+                }
+            }
+            Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
+        }
         "stackdeck_db_tables" => {
             let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
                 return Err((-32602, "serviceId 必填".into()));
@@ -542,7 +564,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 23);
+        assert_eq!(tools.len(), 24);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
@@ -551,6 +573,7 @@ mod tests {
         assert!(names.contains(&"stackdeck_kill_port"));
         assert!(names.contains(&"stackdeck_db_tables"));
         assert!(names.contains(&"stackdeck_db_rows"));
+        assert!(names.contains(&"stackdeck_service_info"));
     }
 
     #[test]

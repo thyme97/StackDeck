@@ -450,6 +450,16 @@ async function refreshLog() {
   }
 }
 
+// 端口是否来自用户自定义覆盖
+function isCustomPort(p: number): boolean {
+  const fields = settings.settings.serviceOverrides?.[selected.value?.id ?? '']
+  if (!fields) return false
+  return Object.entries(fields).some(([key, v]) =>
+    key.toLowerCase().includes('port') &&
+    v.split(',').map((x) => Number(x.trim())).includes(p)
+  )
+}
+
 // 自定义端口联动：探活命中的端口优先（脚本实例接管无缝）
 const preferredPort = computed(() => {
   const svc = selected.value
@@ -720,6 +730,7 @@ onMounted(() => {
             <span v-for="p in selected.ports" :key="p" class="tag mono" style="margin-right: 6px; font-size: 10.5px"
               :class="selected.listeningPorts.includes(p) ? 'ok' : ''">
               {{ p }}{{ selected.listeningPorts.includes(p) ? ' ●' : '' }}
+              <span v-if="isCustomPort(p)" style="color: var(--accent)"> ★</span>
             </span>
           </template>
           <template v-else>—</template>
