@@ -373,7 +373,8 @@ let mockSettingsState: Record<string, unknown> = {
   defaultGroupId: 'g-dev',
   serviceGroups: [
     { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
-  ]
+  ],
+  autoRestart: []
 }
 
 const appInfo: AppInfo = {
@@ -567,6 +568,23 @@ export async function mockInvoke<T>(
     case 'copy_text':
     case 'open_data_dir':
       return undefined as T
+    // SQLite 查看器（mock 内存示例库）
+    case 'sqlite_list_tables':
+      return ['orders', 'users'] as T
+    case 'sqlite_table_count':
+      return 2 as T
+    case 'sqlite_preview_rows':
+      return [
+        { id: 1, name: 'Alice', email: 'alice@example.com', created_at: '2026-10-01 09:00:00' },
+        { id: 2, name: 'Bob', email: 'bob@example.com', created_at: '2026-10-02 14:30:00' }
+      ] as T
+    case 'sqlite_table_schema':
+      return [
+        ['id', 'INTEGER', false, true],
+        ['name', 'TEXT', true, false],
+        ['email', 'TEXT', false, false],
+        ['created_at', 'DATETIME', false, false]
+      ] as T
     case 'get_sysinfo':
       return {
         ...sysinfo,

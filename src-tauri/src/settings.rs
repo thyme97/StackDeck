@@ -37,6 +37,9 @@ pub struct Settings {
     /// 界面缩放：small | standard | large
     #[serde(default = "default_ui_scale")]
     pub ui_scale: String,
+    /// 服务自动恢复看护名单（watchdog：brew 标记 started 但进程死亡时自动重启；空 = 关闭）
+    #[serde(default)]
+    pub auto_restart: Vec<String>,
 }
 
 fn default_ui_scale() -> String {
@@ -65,6 +68,7 @@ impl Default for Settings {
             bookmarks: vec![],
             auto_start_group: false,
             ui_scale: "standard".into(),
+            auto_restart: vec![],
         }
     }
 }
@@ -180,6 +184,15 @@ pub fn load_locale(data_dir: &std::path::Path) -> String {
         .unwrap_or_else(|| "zh".into())
 }
 
+/// 从数据目录读看护名单（watchdog 线程每轮从盘上读，改设置即时生效）
+pub fn load_auto_restart(data_dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| s.auto_restart)
+        .unwrap_or_default()
+}
+
 #[tauri::command]
 pub fn get_settings(state: tauri::State<'_, SettingsState>) -> Settings {
     state.value.lock().unwrap().clone()
@@ -237,6 +250,7 @@ mod tests {
             default_group_id: Some("g1".into()),
             auto_start_group: true,
             ui_scale: "large".into(),
+            auto_restart: vec!["redis".into()],
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
@@ -244,6 +258,7 @@ mod tests {
         assert_eq!(back.refresh_sec, 10);
         assert!(back.auto_start_group);
         assert_eq!(back.ui_scale, "large");
+        assert_eq!(back.auto_restart, vec!["redis"]);
         // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
         let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
         assert!(!legacy.auto_start_group);

@@ -210,6 +210,8 @@ export interface AppSettings {
   autoStartGroup: boolean
   /** 界面缩放：small | standard | large */
   uiScale: 'small' | 'standard' | 'large'
+  /** 服务自动恢复看护名单（brew 标记 started 但进程死亡时自动重启；空 = 关闭） */
+  autoRestart: string[]
 }
 
 export interface EnvVar {

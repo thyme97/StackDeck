@@ -58,6 +58,22 @@ onMounted(async () => {
   await poll()
   restartPolling()
   listen('services://changed', () => poll())
+  // 看护自动恢复通知：toast + 系统通知（watchdog 线程从 Rust 侧 emit）
+  listen('watchdog://restart', (payload) => {
+    const p = payload as { id?: string; ok?: boolean }
+    if (!p?.id) return
+    if (p.ok) {
+      toasts.push(t('svc.watchdogRestarted').replace('{id}', p.id), 'warn')
+      try {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification('StackDeck', { body: t('svc.watchdogRestarted').replace('{id}', p.id) })
+        }
+      } catch { /* 通知失败静默（toast 已兜底） */ }
+    } else {
+      toasts.push(t('svc.watchdogFailed').replace('{id}', p.id), 'error')
+    }
+    poll()
+  })
   startPortWatch()
   if (!isTauri) {
     toasts.push(t('settings.browserMode'), 'info')

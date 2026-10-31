@@ -27,6 +27,7 @@ mod services;
 mod settings;
 mod svcport;
 mod sites;
+mod sqlite_tool;
 mod tray;
 mod sysinfo;
 mod tools;
@@ -160,6 +161,70 @@ pub fn run() {
                     crate::settings::record_service_event(&dir, &group.name, "auto-start", "auto", true);
                 });
             }
+            // 「服务自动恢复看护」：30s 巡检，brew 标记 started 但进程死亡 → 连续两轮确认后自动 restart。
+            // 防抖：连续 2 次（≈60s）异常才动作，避免正常启动过程被误判；同一服务 5 分钟冷却防止反复拉起。
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    use std::collections::{HashMap, HashSet};
+                    const INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+                    const COOLDOWN: std::time::Duration = std::time::Duration::from_secs(300);
+                    let mut strikes: HashMap<String, u32> = HashMap::new();
+                    let mut last_restart: HashMap<String, std::time::Instant> = HashMap::new();
+                    loop {
+                        std::thread::sleep(INTERVAL);
+                        let dir = projects::app_data_dir(&handle);
+                        let watch: HashSet<String> =
+                            settings::load_auto_restart(&dir).into_iter().collect();
+                        if watch.is_empty() {
+                            continue;
+                        }
+                        let Some(state) = handle.try_state::<services::AppState>() else {
+                            continue;
+                        };
+                        for group in services::build_catalog(&state) {
+                            for svc in group.services {
+                                if !watch.contains(&svc.id) {
+                                    continue;
+                                }
+                                let broken = svc.brew_state == "started" && !svc.running;
+                                if !broken {
+                                    strikes.remove(&svc.id);
+                                    continue;
+                                }
+                                let n = strikes.entry(svc.id.clone()).or_insert(0);
+                                *n += 1;
+                                if *n < 2 {
+                                    continue;
+                                }
+                                // 冷却期内不再拉起（上次重启没救活，避免每 60s 反复重启）
+                                if last_restart
+                                    .get(&svc.id)
+                                    .is_some_and(|t| t.elapsed() < COOLDOWN)
+                                {
+                                    continue;
+                                }
+                                strikes.insert(svc.id.clone(), 0);
+                                last_restart.insert(svc.id.clone(), std::time::Instant::now());
+                                let r = services::service_action_inner(&svc.id, "restart");
+                                let ok = r.is_ok();
+                                services::invalidate_catalog_cache(&state);
+                                crate::settings::record_service_event(
+                                    &dir,
+                                    &svc.id,
+                                    "auto restart",
+                                    "watchdog",
+                                    ok,
+                                );
+                                let _ = handle.emit(
+                                    "watchdog://restart",
+                                    serde_json::json!({ "id": svc.id, "ok": ok }),
+                                );
+                            }
+                        }
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -265,6 +330,10 @@ pub fn run() {
             dnsmasq::dnsmasq_install,
             dnsmasq::dns_resolver_wire,
             db_reset::db_reset_root_password,
+            sqlite_tool::sqlite_list_tables,
+            sqlite_tool::sqlite_table_count,
+            sqlite_tool::sqlite_preview_rows,
+            sqlite_tool::sqlite_table_schema,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

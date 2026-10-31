@@ -53,6 +53,19 @@ function toggleServiceVisible(id: string) {
   }
 }
 
+// ===== 服务自动恢复看护（watchdog）=====
+// 仅常驻服务可看护（运行时没有启停语义）；空名单 = 关闭
+function isAutoRestart(id: string) {
+  return settings.settings.autoRestart?.includes(id) ?? false
+}
+
+function toggleAutoRestart(id: string) {
+  const cur = new Set(settings.settings.autoRestart ?? [])
+  if (cur.has(id)) cur.delete(id)
+  else cur.add(id)
+  save({ autoRestart: [...cur] })
+}
+
 
 
 // ===== 数据导出 / 导入 =====
@@ -295,6 +308,35 @@ const tabs: { id: Tab; label: () => string }[] = [
               size="sm"
               :model-value="isServiceVisible(s.id)"
               @update:model-value="toggleServiceVisible(s.id)"
+            />
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>🛟 {{ t('settings.autoRestart') }}</h3>
+      <p class="muted" style="font-size: 12px; margin-bottom: 4px">{{ t('settings.autoRestartHint') }}</p>
+      <template v-for="g in services.groups" :key="g.key">
+        <div v-if="g.services.some((s) => s.kind === 'service')" class="section-label">
+          {{ t('svc.group' + g.key[0].toUpperCase() + g.key.slice(1)) }}
+        </div>
+        <div class="svc-grid">
+          <div
+            v-for="s in g.services.filter((x) => x.kind === 'service')"
+            :key="s.id"
+            class="svc-card"
+            :class="{ on: isAutoRestart(s.id) }"
+          >
+            <ServiceIcon :id="s.id" :size="26" />
+            <div style="flex: 1; min-width: 0">
+              <div class="svc-card-name">{{ s.id }}</div>
+              <div class="svc-card-ver mono">{{ s.version ?? '—' }}</div>
+            </div>
+            <Toggle
+              size="sm"
+              :model-value="isAutoRestart(s.id)"
+              @update:model-value="toggleAutoRestart(s.id)"
             />
           </div>
         </div>

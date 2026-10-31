@@ -8,6 +8,7 @@ import ToolsGenerate from './tools/ToolsGenerate.vue'
 import ToolsConvert from './tools/ToolsConvert.vue'
 import ToolsNetwork from './tools/ToolsNetwork.vue'
 import ToolsFile from './tools/ToolsFile.vue'
+import ToolsSqlite from './tools/ToolsSqlite.vue'
 import ToolsEnv from './tools/ToolsEnv.vue'
 
 type Cat = 'encode' | 'crypto' | 'generate' | 'convert' | 'network' | 'file' | 'env'
@@ -87,7 +88,8 @@ const cats: { id: Cat; label: () => string; comp: unknown; subs: SubTool[] }[] =
       { key: 'regex', label: () => t('tools.catFile'), desc: () => D('regex') },
       { key: 'fileHash', label: () => t('tools.fileHash'), desc: () => D('fileHash') },
       { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
-      { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') }
+      { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') },
+      { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') }
     ]
   },
   {
@@ -148,7 +150,8 @@ watch(cat, () => {
         <b>{{ activeSubLabel() }}</b>
       </div>
       <p class="tools-desc">{{ activeSubDesc() }}</p>
-      <component :is="current().comp" :sub="sub" />
+      <ToolsSqlite v-if="cat === 'file' && sub === 'sqlite'" />
+      <component :is="current().comp" v-else :sub="sub" />
     </div>
   </div>
 </template>
