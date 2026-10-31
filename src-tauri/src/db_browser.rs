@@ -104,6 +104,56 @@ fn guard_table(table: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 表结构：列 (name, type, notnull, pk)——mysql DESCRIBE / pg information_schema
+pub fn table_schema(service_id: &str, port: u16, db: &str, table: &str) -> Result<Vec<(String, String, bool, bool)>, String> {
+    guard_table_or_db(db)?;
+    guard_table(table)?;
+    match family_ok(service_id)? {
+        "mysql" => {
+            let out = mysql_db_run(port, db, &format!("DESCRIBE [{table}]"))?;
+            let t = parse_tsv_table(&out);
+            // DESCRIBE 列序：Field Type Null Key Default Extra
+            Ok(t
+                .rows
+                .iter()
+                .filter_map(|r| {
+                    let field = r.first()?.clone();
+                    let ty = r.get(1).cloned().unwrap_or_default();
+                    let notnull = r.get(2).map(|v| v == "NO").unwrap_or(false);
+                    let pk = r.get(3).map(|v| v == "PRI").unwrap_or(false);
+                    Some((field, ty, notnull, pk))
+                })
+                .collect())
+        }
+        _ => {
+            let sql = format!(
+                "SELECT a.attname, format_type(a.atttypid, a.atttypmod), \
+                 a.attnotnull, \
+                 EXISTS(SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid \
+                        AND a.attnum = ANY(i.indkey) AND i.indisprimary) \
+                 FROM pg_attribute a \
+                 JOIN pg_class c ON c.oid = a.attrelid \
+                 JOIN pg_namespace n ON n.oid = c.relnamespace \
+                 WHERE c.relname = '{table}' AND n.nspname = 'public' \
+                   AND a.attnum > 0 AND NOT a.attisdropped \
+                 ORDER BY a.attnum"
+            );
+            let t = pg_csv(port, db, &sql)?;
+            Ok(t
+                .rows
+                .iter()
+                .filter_map(|r| {
+                    let field = r.first()?.clone();
+                    let ty = r.get(1).cloned().unwrap_or_default();
+                    let notnull = r.get(2).map(|v| v == "t" || v == "true").unwrap_or(false);
+                    let pk = r.get(3).map(|v| v == "t" || v == "true").unwrap_or(false);
+                    Some((field, ty, notnull, pk))
+                })
+                .collect())
+        }
+    }
+}
+
 /// 表列表（mysql/mariadb + postgresql）
 pub fn tables(service_id: &str, port: u16, db: &str) -> Result<Vec<String>, String> {
     guard_table_or_db(db)?;
@@ -333,4 +383,14 @@ pub fn db_table_rows(
     offset: u32,
 ) -> Result<TableRows, String> {
     table_rows(&service_id, port, &name, &table, limit, offset)
+}
+
+#[tauri::command(async)]
+pub fn db_table_schema(
+    service_id: String,
+    port: u16,
+    name: String,
+    table: String,
+) -> Result<Vec<(String, String, bool, bool)>, String> {
+    table_schema(&service_id, port, &name, &table)
 }

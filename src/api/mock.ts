@@ -356,7 +356,10 @@ const sysinfo: SysInfo = {
   memUsed: 9.2 * 1024 * 1024 * 1024,
   load1: 1.85,
   load5: 2.1,
-  load15: 1.94
+  load15: 1.94,
+  diskTotalMb: 494384,
+  diskUsedMb: 79420,
+  diskUsedPct: 16.1
 }
 
 let mockSettingsState: Record<string, unknown> = {
@@ -689,10 +692,20 @@ export async function mockInvoke<T>(
           ['3', 'NULL', 'nobody@example.com', '2026-10-03 18:12:45']
         ]
       } as T
+    case 'db_table_schema':
+      return [
+        ['id', 'int unsigned', false, true],
+        ['name', 'varchar(64)', true, false],
+        ['email', 'varchar(128)', false, false],
+        ['created_at', 'datetime', false, false]
+      ] as T
     case 'get_sysinfo':
       return {
         ...sysinfo,
-        cpuUsage: Math.round((30 + Math.random() * 40) * 10) / 10
+        cpuUsage: Math.round((30 + Math.random() * 40) * 10) / 10,
+        diskTotalMb: 494384,
+        diskUsedMb: 79420,
+        diskUsedPct: 16.1
       } as T
     case 'get_settings':
       return mockSettingsState as unknown as T

@@ -353,6 +353,7 @@ pub fn run() {
             db_browser::db_tables,
             db_browser::db_table_count,
             db_browser::db_table_rows,
+            db_browser::db_table_schema,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

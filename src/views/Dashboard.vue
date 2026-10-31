@@ -260,6 +260,13 @@ const memPct = computed(() => {
   if (!sys.value?.memTotal || sys.value.memUsed == null) return 0
   return Math.round((sys.value.memUsed / sys.value.memTotal) * 100)
 })
+const diskPct = computed(() => sys.value?.diskUsedPct ?? null)
+// 磁盘数值后端给的是 MB
+function fmtGb(mb: number | null | undefined): string {
+  if (mb == null) return '—'
+  const gb = mb / 1024
+  return gb >= 10 ? gb.toFixed(0) + ' GB' : gb >= 1 ? gb.toFixed(1) + ' GB' : Math.round(mb) + ' MB'
+}
 const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
 const updatedTime = computed(() =>
   services.lastUpdated ? new Date(services.lastUpdated).toLocaleTimeString() : '—'
@@ -321,6 +328,15 @@ async function toggle(id: string, running: boolean) {
         </div>
         <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
         <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" />
+      </div>
+      <div class="dash-tile">
+        <div class="num" :style="diskPct != null && diskPct >= 90 ? 'color: var(--err)' : ''">
+          {{ diskPct != null ? diskPct.toFixed(0) + '%' : '—' }}
+        </div>
+        <div class="label">
+          {{ t('dash.disk') }}<span v-if="sys?.diskUsedMb != null" class="muted"> · {{ fmtGb(sys.diskUsedMb) }} / {{ fmtGb(sys.diskTotalMb) }}</span>
+        </div>
+        <div class="bar"><i :style="{ width: (diskPct ?? 0) + '%', background: diskPct != null && diskPct >= 90 ? 'var(--err)' : 'var(--accent)' }"></i></div>
       </div>
     </div>
   </div>

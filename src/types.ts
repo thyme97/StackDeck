@@ -96,6 +96,10 @@ export interface SysInfo {
   load1: number | null
   load5: number | null
   load15: number | null
+  /** 根卷磁盘（MB） */
+  diskTotalMb: number | null
+  diskUsedMb: number | null
+  diskUsedPct: number | null
 }
 
 export interface DiagnosticIssue {

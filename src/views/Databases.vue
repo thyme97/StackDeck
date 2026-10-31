@@ -115,6 +115,7 @@ const browseDb = ref('')
 const browseTables = ref<string[]>([])
 const activeTable = ref('')
 const rowsData = ref<TableRows>({ columns: [], rows: [] })
+const schema = ref<[string, string, boolean, boolean][]>([])
 const rowCount = ref(0)
 const page = ref(0)
 const pageSize = 50
@@ -139,6 +140,7 @@ async function openBrowse(name: string) {
 async function selectTable(name: string) {
   activeTable.value = name
   page.value = 0
+  schema.value = []
   await loadRows()
 }
 
@@ -146,17 +148,23 @@ async function loadRows() {
   if (!browseDb.value || !activeTable.value) return
   browseLoading.value = true
   try {
-    const [rows, n] = await Promise.all([
+    const [rows, n, sch] = await Promise.all([
       invoke<TableRows>('db_table_rows', {
         serviceId: props.serviceId, port: props.port, name: browseDb.value,
         table: activeTable.value, limit: pageSize, offset: page.value * pageSize
       }),
       invoke<number>('db_table_count', {
         serviceId: props.serviceId, port: props.port, name: browseDb.value, table: activeTable.value
-      })
+      }),
+      schema.value.length
+        ? Promise.resolve(schema.value)
+        : invoke<[string, string, boolean, boolean][]>('db_table_schema', {
+            serviceId: props.serviceId, port: props.port, name: browseDb.value, table: activeTable.value
+          })
     ])
     rowsData.value = rows
     rowCount.value = n
+    schema.value = sch
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -208,6 +216,18 @@ const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
         <div class="muted" style="font-size: 11.5px">
           {{ activeTable }} · {{ rowCount.toLocaleString() }} {{ t('db.rowsUnit') }}
           <span v-if="browseLoading"><span class="spin"></span></span>
+        </div>
+        <!-- 表结构 chips（与 SQLite 查看器同风格） -->
+        <div v-if="schema.length" style="display: flex; gap: 6px; flex-wrap: wrap">
+          <span
+            v-for="c in schema" :key="c[0]"
+            class="mono"
+            style="font-size: 11.5px; padding: 3px 9px; border: 1px solid var(--border-soft); border-radius: 7px"
+          >
+            {{ c[0] }} <span class="muted">{{ c[1] || 'ANY' }}</span>
+            <span v-if="c[3]" style="color: var(--accent)"> 🔑</span>
+            <span v-else-if="c[2]" class="muted"> •</span>
+          </span>
         </div>
         <div v-if="rowsData.columns.length" style="overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px">
           <table class="table">

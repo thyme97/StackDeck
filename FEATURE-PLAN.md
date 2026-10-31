@@ -126,3 +126,5 @@
 | PostgreSQL 表浏览补全（psql --csv + 迷你 CSV 解析，与 MySQL 同 UI） | 功能丰富性 | P2 | v0.33.0 显式尾巴 | ✅ v0.34.0 |
 | MCP 扩展：stackdeck_db_tables / stackdeck_db_rows（AI 直读数据库表结构/数据） | 功能丰富性 | P2 | MCP 生态协同 | ✅ v0.35.0 |
 | Quick Look 快速预览（qlmanage，配置/日志行一键空格式预览） | 操作性 | P3 | macOS 原生体验 | ✅ v0.35.0 |
+| 数据库表结构浏览（DESCRIBE/列信息 chips：类型/非空/主键，与 SQLite 查看器同风格） | 功能丰富性 | P2 | DB 浏览收官 | ✅ v0.36.0 |
+| 总览页磁盘空间 tile（df -k 解析，用量百分比着色） | 界面美化 | P3 | 运维直觉 | ✅ v0.36.0 |

@@ -11,6 +11,10 @@ pub struct SysInfo {
     pub load1: Option<f64>,
     pub load5: Option<f64>,
     pub load15: Option<f64>,
+    /// 根卷磁盘：total/used MB + 已用百分比
+    pub disk_total_mb: Option<u64>,
+    pub disk_used_mb: Option<u64>,
+    pub disk_used_pct: Option<f32>,
 }
 
 /// 提取 keyword 前最近的百分比数字，如 "CPU usage: 5.20% user" & "user" → 5.20
@@ -106,11 +110,43 @@ fn read_loadavg() -> Option<(f64, f64, f64)> {
     parse_loadavg(&String::from_utf8_lossy(&out.stdout))
 }
 
+/// 解析 `df -k /` 数据行 → (total_mb, used_mb)（纯函数；跳过表头，第 2/3 列 KB）
+pub fn parse_df(text: &str) -> Option<(u64, u64)> {
+    let line = text
+        .lines()
+        .find(|l| l.starts_with("/dev/") || l.split_whitespace().last() == Some("/"))?;
+    let cols: Vec<&str> = line.split_whitespace().collect();
+    if cols.len() < 3 {
+        return None;
+    }
+    let total_kb: u64 = cols[1].parse().ok()?;
+    let used_kb: u64 = cols[2].parse().ok()?;
+    Some((total_kb / 1024, used_kb / 1024))
+}
+
+fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
+    let out = std::process::Command::new("/bin/df")
+        .args(["-k", "/"])
+        .output()
+        .ok();
+    let Some((total_mb, used_mb)) = out.and_then(|o| parse_df(&String::from_utf8_lossy(&o.stdout)))
+    else {
+        return (None, None, None);
+    };
+    let pct = if total_mb > 0 {
+        Some((used_mb as f32 / total_mb as f32 * 100.0).clamp(0.0, 100.0))
+    } else {
+        None
+    };
+    (Some(total_mb), Some(used_mb), pct)
+}
+
 #[tauri::command(async)]
 pub fn get_sysinfo() -> SysInfo {
     let cpu_usage = read_top();
     let (mem_used, mem_total) = read_memory();
     let load = read_loadavg();
+    let (disk_total_mb, disk_used_mb, disk_used_pct) = read_disk();
     SysInfo {
         cpu_usage,
         mem_used,
@@ -118,6 +154,9 @@ pub fn get_sysinfo() -> SysInfo {
         load1: load.map(|l| l.0),
         load5: load.map(|l| l.1),
         load15: load.map(|l| l.2),
+        disk_total_mb,
+        disk_used_mb,
+        disk_used_pct,
     }
 }
 
@@ -132,6 +171,15 @@ mod tests {
         let v = parse_cpu_usage(TOP).unwrap();
         assert!((v - 8.3).abs() < 0.001);
         assert_eq!(parse_cpu_usage("no cpu line"), None);
+    }
+
+    #[test]
+    fn test_parse_df() {
+        let df = "Filesystem     1024-blocks      Used Available Capacity  Mounted on\n/dev/disk3s1s1   494384472  81328268 397551204    17%      /\n";
+        let (total, used) = parse_df(df).unwrap();
+        assert_eq!(total, 494384472 / 1024);
+        assert_eq!(used, 81328268 / 1024);
+        assert!(parse_df("Filesystem 1024-blocks Used Available Capacity Mounted on\n").is_none());
     }
 
     #[test]
