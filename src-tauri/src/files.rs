@@ -29,6 +29,7 @@ fn list_dir(path: &str) -> Vec<PathInfo> {
             out.push(PathInfo {
                 path: p.to_string_lossy().into_owned(),
                 is_dir,
+                exists: true,
             });
         }
     }

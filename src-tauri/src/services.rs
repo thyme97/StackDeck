@@ -34,6 +34,13 @@ impl Default for AppState {
 pub struct PathInfo {
     pub path: String,
     pub is_dir: bool,
+    /// false = 已定义但尚未生成（如 minio 首次启动前的数据目录），UI 以"未创建"展示
+    #[serde(default = "default_true")]
+    pub exists: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -211,7 +218,11 @@ fn detect_version(def: &ServiceDef) -> Option<String> {
 // 目录 / 文件展开
 // ---------------------------------------------------------------------------
 
-fn expand_paths(patterns: &[&str], limit: usize) -> Vec<PathInfo> {
+/// 展开配置/日志候选路径。
+/// `include_missing`：非 glob 的显式路径不存在时也返回（exists=false）——
+/// 已安装但尚未首次启动的服务（如 minio 数据目录）也能在 UI 里看到预定位置；
+/// 未安装的服务传 false，避免一堆无关的缺失路径造成噪声。glob 命中必然存在。
+fn expand_paths(patterns: &[&str], limit: usize, include_missing: bool) -> Vec<PathInfo> {
     let mut out = Vec::new();
     for pat in patterns {
         let expanded = crate::util::expand_home(pat);
@@ -222,15 +233,16 @@ fn expand_paths(patterns: &[&str], limit: usize) -> Vec<PathInfo> {
                     out.push(PathInfo {
                         path: entry.to_string_lossy().into_owned(),
                         is_dir,
+                        exists: true,
                     });
                 }
             }
         } else {
-            let expanded = crate::util::expand_home(pat);
             let p = std::path::Path::new(&expanded);
-            if p.exists() {
-                let is_dir = p.is_dir();
-                out.push(PathInfo { path: expanded, is_dir });
+            let is_dir = p.is_dir();
+            let exists = p.exists();
+            if exists || include_missing {
+                out.push(PathInfo { path: expanded, is_dir, exists });
             }
         }
     }
@@ -360,8 +372,8 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                         .map(|(name, _)| PortProcess { port: *p, process: name.clone() })
                 })
                 .collect(),
-            configs: expand_paths(def.configs, 12),
-            logs: expand_paths(def.logs, 12),
+            configs: expand_paths(def.configs, 12, installed),
+            logs: expand_paths(def.logs, 12, installed),
             binaries: def
                 .binaries
                 .iter()
@@ -887,5 +899,25 @@ mod tests {
     fn test_parse_lsof_empty() {
         assert!(parse_lsof_listen("").is_empty());
         assert!(parse_lsof_listen("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n").is_empty());
+    }
+
+    #[test]
+    fn test_expand_paths_missing() {
+        // 存在的路径：exists=true
+        let got = expand_paths(&["/bin/sh"], 12, false);
+        assert_eq!(got.len(), 1);
+        assert!(got[0].exists);
+        assert!(!got[0].is_dir);
+
+        // 不存在的显式路径：include_missing=false 剔除，true 保留并标记
+        let missing = "/tmp/stackdeck-test-nonexistent-8f3a/definitely-not-here";
+        assert!(expand_paths(&[missing], 12, false).is_empty());
+        let got = expand_paths(&[missing], 12, true);
+        assert_eq!(got.len(), 1);
+        assert!(!got[0].exists);
+        assert!(!got[0].is_dir);
+
+        // glob 未命中：始终为空（不产生 exists=false 条目）
+        assert!(expand_paths(&["/tmp/stackdeck-test-nonexistent-8f3a/*.log"], 12, true).is_empty());
     }
 }

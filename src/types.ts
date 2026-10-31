@@ -3,6 +3,8 @@
 export interface PathInfo {
   path: string
   isDir: boolean
+  /** false = 已定义但尚未生成（如 minio 首次启动前的数据目录），后端缺省为 true */
+  exists?: boolean
 }
 
 export interface PortProcess {

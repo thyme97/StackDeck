@@ -141,6 +141,29 @@ const groups: CatalogGroup[] = [
         binaries: [],
         webUrl: null,
         error: null
+      },
+      {
+        id: 'minio',
+        group: 'database',
+        kind: 'service',
+        brewName: 'minio',
+        installed: true,
+        version: 'RELEASE.2025-09-07T16-13-09Z',
+        brewState: 'stopped',
+        ports: [9000, 9001],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        // 首次启动前数据目录/证书/plist 均未生成 → exists: false（UI 显示"未创建"）
+        configs: [
+          { path: '/opt/homebrew/var/minio', isDir: true, exists: false },
+          { path: '/opt/homebrew/etc/minio/certs', isDir: true, exists: false },
+          { path: '/Users/demo/Library/LaunchAgents/sh.brew.minio.plist', isDir: false, exists: false }
+        ],
+        logs: [{ path: '/opt/homebrew/var/log/minio.log', isDir: false, exists: false }],
+        webUrl: 'http://127.0.0.1:9001',
+        binaries: ['/opt/homebrew/bin/minio'],
+        error: null
       }
     ]
   },
@@ -241,8 +264,8 @@ const groups: CatalogGroup[] = [
         portProcesses: [],
         running: false,
         listeningPorts: [],
-        configs: [],
-        logs: [],
+        configs: [{ path: '/Users/demo/.npmrc', isDir: false }],
+        logs: [{ path: '/Users/demo/.npm/_logs/', isDir: true }],
         webUrl: null,
         binaries: ['/opt/homebrew/bin/node'],
         error: null

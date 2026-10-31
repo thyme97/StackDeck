@@ -256,18 +256,22 @@ function svcMenu(e: MouseEvent, s: ServiceInfo) {
     items.push({ label: t('svc.restart'), action: () => act(s, 'restart') })
   }
   if (s.configs.length) {
-    items.push({
-      label: t('svc.openEditor'),
-      action: () => {
-        invoke('open_text', { path: s.configs[0].path }).catch((err) => toasts.error(String(err)))
-      }
-    })
-    items.push({
-      label: t('svc.reveal'),
-      action: () => {
-        invoke('reveal_path', { path: s.configs[0].path }).catch((err) => toasts.error(String(err)))
-      }
-    })
+    // 优先取已存在的配置（未创建的路径打不开编辑器/Finder）
+    const first = s.configs.find((c) => c.exists !== false) ?? null
+    if (first) {
+      items.push({
+        label: t('svc.openEditor'),
+        action: () => {
+          invoke('open_text', { path: first.path }).catch((err) => toasts.error(String(err)))
+        }
+      })
+      items.push({
+        label: t('svc.reveal'),
+        action: () => {
+          invoke('reveal_path', { path: first.path }).catch((err) => toasts.error(String(err)))
+        }
+      })
+    }
   }
   if (s.logs.length) {
     items.push({
@@ -399,6 +403,12 @@ watch(logPath, refreshLog)
 
 async function refreshLog() {
   if (!logPath.value) return
+  // 尚未生成的日志（服务未首次启动）不请求后端，直接提示
+  const cur = selected.value?.logs.find((l) => l.path === logPath.value)
+  if (cur?.exists === false) {
+    logContent.value = `— ${t('svc.notCreated')} —`
+    return
+  }
   logLoading.value = true
   try {
     logContent.value = await invoke<string>('tail_file', { path: logPath.value, lines: 300 })
@@ -751,16 +761,19 @@ onMounted(() => {
       <!-- 配置 -->
       <div v-else-if="tab === 'configs'">
         <div v-if="!selected.configs.length" class="empty">{{ t('svc.noConfig') }}</div>
-        <div v-for="c in selected.configs" :key="c.path" class="path-row">
+        <div v-for="c in selected.configs" :key="c.path" class="path-row" :class="{ 'path-missing': c.exists === false }">
           <span>{{ c.isDir ? '📁' : '📄' }}</span>
           <span class="path mono">{{ c.path }}</span>
-          <button class="btn sm" @click="viewingFile = c.path">{{ t('common.view') }}</button>
-          <button class="btn sm" @click="invoke('open_text', { path: c.path }).catch((e) => toasts.error(String(e)))">
-            {{ t('common.edit') }}
-          </button>
-          <button class="btn sm" @click="invoke('reveal_path', { path: c.path }).catch((e) => toasts.error(String(e)))">
-            {{ t('svc.reveal') }}
-          </button>
+          <span v-if="c.exists === false" class="chip-missing">{{ t('svc.notCreated') }}</span>
+          <template v-if="c.exists !== false">
+            <button class="btn sm" @click="viewingFile = c.path">{{ t('common.view') }}</button>
+            <button class="btn sm" @click="invoke('open_text', { path: c.path }).catch((e) => toasts.error(String(e)))">
+              {{ t('common.edit') }}
+            </button>
+            <button class="btn sm" @click="invoke('reveal_path', { path: c.path }).catch((e) => toasts.error(String(e)))">
+              {{ t('svc.reveal') }}
+            </button>
+          </template>
         </div>
       </div>
 
@@ -771,7 +784,9 @@ onMounted(() => {
           <div class="path-row">
             <span>📜</span>
             <select v-model="logPath" class="input" style="flex: 1">
-              <option v-for="l in selected.logs" :key="l.path" :value="l.path">{{ l.path }}</option>
+              <option v-for="l in selected.logs" :key="l.path" :value="l.path">
+                {{ l.path }}{{ l.exists === false ? ` (${t('svc.notCreated')})` : '' }}
+              </option>
             </select>
             <label class="muted" style="display: flex; align-items: center; gap: 5px; font-size: 11.5px">
               <input type="checkbox" v-model="logAuto" @change="setLogAuto(logAuto)" /> {{ t('svc.auto') }}

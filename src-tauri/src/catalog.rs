@@ -238,8 +238,13 @@ pub const SERVICES: &[ServiceDef] = &[
         &["minio"],
         &["minio"],
         &[9000, 9001],
-        &[],
-        &[],
+        // 数据目录/证书目录来自 formula service 定义；plist 在首次 brew services start 时生成
+        &[
+            "/opt/homebrew/var/minio",
+            "/opt/homebrew/etc/minio/certs",
+            "~/Library/LaunchAgents/sh.brew.minio.plist",
+        ],
+        &["/opt/homebrew/var/log/minio.log"],
         &["--version"],
     ),
     def(
@@ -322,8 +327,9 @@ pub const SERVICES: &[ServiceDef] = &[
         &["node"],
         &[],
         &[],
-        &[],
-        &[],
+        // npm 配置：用户级 ~/.npmrc（nvm/官方安装均生效）+ brew 前缀级
+        &["~/.npmrc", "/opt/homebrew/etc/npmrc"],
+        &["~/.npm/_logs/"],
         &["-v"],
     ),
     def(
