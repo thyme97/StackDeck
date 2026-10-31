@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { confirmDialog } from '../composables/confirm'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
 import { invoke } from '../api/client'
@@ -52,6 +52,14 @@ function toggleServiceVisible(id: string) {
     save({ enabledServices: arr })
   }
 }
+
+// ===== 配置监听目标展示 =====
+const watchList = ref<string[]>([])
+onMounted(async () => {
+  try {
+    watchList.value = await invoke<string[]>('watch_targets')
+  } catch { /* 非关键信息 */ }
+})
 
 // ===== 服务自动恢复看护（watchdog）=====
 // 仅常驻服务可看护（运行时没有启停语义）；空名单 = 关闭
@@ -260,6 +268,10 @@ const tabs: { id: Tab; label: () => string }[] = [
           @update:model-value="(v: boolean) => save({ watchConfigChanges: v })"
         />
         <span class="muted" style="font-size: 12px">{{ t('settings.watchConfigsHint') }}</span>
+      </div>
+      <div v-if="watchList.length" class="muted" style="font-size: 11.5px; margin: 6px 0 0 44px; line-height: 1.7">
+        {{ t('settings.watching').replace('{n}', String(watchList.length)) }}：
+        <span class="mono">{{ watchList.slice(0, 6).map((p) => p.split('/').pop()).join('、') }}{{ watchList.length > 6 ? ' …' : '' }}</span>
       </div>    </div>
 
     <div class="card">

@@ -678,6 +678,19 @@ export async function mockInvoke<T>(
         ],
         { added: 2, removed: 1, same: 2 }
       ] as T
+    // 体检报告落盘（mock 返回模拟路径）
+    case 'save_checkup_report':
+      return '/Users/demo/Library/Application Support/com.stackdeck.app/reports/checkup-20261031-120000.md' as T
+    // 看护目标（mock）
+    case 'watch_targets':
+      return [
+        '/etc/hosts',
+        '/opt/homebrew/etc/nginx/nginx.conf',
+        '/opt/homebrew/etc/nginx/servers/',
+        '/opt/homebrew/etc/my.cnf',
+        '/opt/homebrew/etc/redis.conf',
+        '/opt/homebrew/etc/php/8.3/php.ini'
+      ] as T
     // npm 全局包（mock）
     case 'npm_globals_cmd':
       return [

@@ -159,3 +159,12 @@ mod tests {
         assert!(!event_matches("Modify", "/tmp/other.conf", &set));
     }
 }
+
+/// 当前看护目标（设置页展示）
+#[tauri::command]
+pub fn watch_targets() -> Vec<String> {
+    let home = dirs::home_dir()
+        .map(|h| h.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    collect_watch_targets(&home)
+}

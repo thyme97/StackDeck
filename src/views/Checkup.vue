@@ -66,6 +66,42 @@ async function applyFix(issue: DiagnosticIssue) {
 const severityIcon = (s: string) => (s === 'error' ? '✕' : s === 'warn' ? '⚠' : 'ℹ')
 const sevTagClass = (s: string) => (s === 'error' ? 'err' : s === 'warn' ? 'warn' : 'info')
 
+// 报告导出：Markdown 落盘 app_data/reports/ 并在 Finder 中显示
+const exporting = ref(false)
+async function exportReport() {
+  if (!report.value) return
+  exporting.value = true
+  try {
+    const ts = new Date().toLocaleString()
+    const lines = [
+      `# StackDeck 体检报告`,
+      ``,
+      `- 时间：${ts}`,
+      `- 健康分：**${report.value.score} / 100**`,
+      `- 问题数：${issues.value.length}（错误 ${errors.value.length} · 警告 ${warns.value.length}）`,
+      ``,
+      `## 问题清单`,
+      ``
+    ]
+    if (!issues.value.length) {
+      lines.push('未发现任何问题 ✓')
+    }
+    for (const i of issues.value) {
+      lines.push(`### ${severityIcon(i.severity)} [${i.severity.toUpperCase()}] ${i.title || i.id}`)
+      if (i.detail) lines.push(i.detail)
+      if (i.fixId) lines.push(`- 建议修复：${i.fixId}${i.fixArg ? ` (${i.fixArg})` : ''}`)
+      lines.push('')
+    }
+    const path = await invoke<string>('save_checkup_report', { markdown: lines.join('\n') })
+    toasts.success(t('checkup.exported') + ': ' + path)
+    await invoke('reveal_path', { path }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    exporting.value = false
+  }
+}
+
 onMounted(run)
 </script>
 
@@ -77,6 +113,10 @@ onMounted(run)
     <button class="btn primary" :disabled="loading" @click="run">
       <span v-if="loading" class="spin"></span>
       {{ t('checkup.run') }}
+    </button>
+    <button class="btn" :disabled="exporting || !report" @click="exportReport">
+      <span v-if="exporting" class="spin"></span>
+      📄 {{ t('checkup.export') }}
     </button>
   </div>
 

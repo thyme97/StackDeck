@@ -460,3 +460,35 @@ mod tests {
         assert_eq!(report.score, 100);
     }
 }
+
+/// 保存体检报告 Markdown（落盘 app_data/reports/checkup-<时间戳>.md，返回路径）
+#[tauri::command(async)]
+pub fn save_checkup_report(markdown: String) -> Result<String, String> {
+    if markdown.len() > 1024 * 1024 {
+        return Err("报告过大".into());
+    }
+    let dir = crate::mcp_data_dir().join("reports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // 时间戳 → YYYYMMDD-HHMMSS（civil_from_days 免依赖）
+    let days = (ts / 86400) as i64;
+    let secs = ts % 86400;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    let (h, mi, sc) = (secs / 3600, (secs % 3600) / 60, secs % 60);
+    let name = format!("checkup-{y:04}{m:02}{d:02}-{h:02}{mi:02}{sc:02}.md");
+    let path = dir.join(&name);
+    std::fs::write(&path, &markdown).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
