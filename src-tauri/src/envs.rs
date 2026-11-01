@@ -191,6 +191,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_sanitize_pkg_names() {
+        assert_eq!(sanitize_pkg_names(&["typescript".into(), "vue".into()]), vec!["typescript", "vue"]);
+        assert_eq!(sanitize_pkg_names(&["@vue/cli".into(), "lru-cache".into()]), vec!["@vue/cli", "lru-cache"]);
+        assert!(sanitize_pkg_names(&["bad name; rm -rf".into(), "".into(), "  ".into()]).is_empty());
+        assert!(sanitize_pkg_names(&["a$(reboot)".into()]).is_empty());
+    }
+
+    #[test]
     fn test_parse_env_nul() {
         let text = "HOME=/Users/t\0PATH=/bin:/usr/bin\0MULTI=line1\nline2\0BAD_NO_EQUALS\0=NOKEY\0";
         let vars = parse_env_nul(text);
@@ -264,6 +272,48 @@ pub fn parse_npm_globals(text: &str) -> Vec<NpmGlobal> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// 包名白名单（纯函数）：字母数字 @ - _ . /，防空命令注入
+pub fn sanitize_pkg_names(names: &[String]) -> Vec<String> {
+    names
+        .iter()
+        .map(|n| n.trim())
+        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || matches!(c, '@' | '-' | '_' | '.' | '/')))
+        .map(|n| n.to_string())
+        .collect()
+}
+
+/// npm 全局包升级（F19）：npm install -g <pkg>@latest，输出 tail 40 行
+#[tauri::command(async)]
+pub fn npm_globals_upgrade(names: Vec<String>) -> Result<String, String> {
+    if names.is_empty() {
+        return Err("未选择要升级的包".into());
+    }
+    let sanitized = sanitize_pkg_names(&names);
+    if sanitized.is_empty() {
+        return Err("包名非法".into());
+    }
+    let Some(bin) = crate::util::find_binary("npm", false) else {
+        return Err("未找到 npm".into());
+    };
+    let mut args: Vec<String> = vec!["install".into(), "-g".into()];
+    for n in &sanitized {
+        args.push(format!("{}@latest", n.trim()));
+    }
+    let out = std::process::Command::new(bin)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("npm 执行失败: {e}"))?;
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let summary = if out.status.success() { "ok" } else { "failed" };
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(40);
+    Ok(format!("[{}]\n{}", summary, lines[start..].join("\n")))
 }
 
 #[tauri::command(async)]

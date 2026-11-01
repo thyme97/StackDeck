@@ -4,6 +4,7 @@ import { onMounted, ref, watch } from 'vue'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
+import { confirmDialog } from '../../composables/confirm'
 import { t } from '../../i18n'
 
 const toasts = useToastStore()
@@ -131,6 +132,24 @@ const npmPkgsMissing = ref(false)
 const composerPkgs = ref<PkgInfo[]>([])
 const composerPkgMissing = ref(false)
 const globalsLoading = ref(false)
+const npmUpBusy = ref<string>('')
+const npmUpOut = ref('')
+
+async function npmUpgrade(name: string) {
+  if (!(await confirmDialog(t('env.upgradeConfirm', { name })))) return
+  npmUpBusy.value = name
+  try {
+    npmUpOut.value = await invoke<string>('npm_globals_upgrade', { names: [name] })
+    toasts.success(t('env.upgraded', { name }))
+    await loadGlobals()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    npmUpBusy.value = ''
+  }
+}
+
+
 async function loadGlobals() {
   globalsLoading.value = true
   try {
@@ -247,11 +266,17 @@ async function loadGlobals() {
       <div v-if="npmPkgsMissing" class="muted" style="font-size: 12px">未找到 npm（nvm 安装需登录 shell PATH 支持）</div>
       <div v-else-if="!npmPkgs.length && !globalsLoading" class="empty" style="padding: 10px 0">{{ t('common.none') }}</div>
       <div v-else class="log-box mono" style="max-height: 200px; font-size: 12px">
-        <div v-for="g in npmPkgs" :key="g.name" style="display: flex; gap: 10px; padding: 2px 0">
+        <div v-for="g in npmPkgs" :key="g.name" style="display: flex; gap: 10px; padding: 2px 0; align-items: center">
           <span style="font-weight: 600">{{ g.name }}</span>
           <span class="muted">{{ g.version }}</span>
+          <span style="flex: 1"></span>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 8px" :disabled="npmUpBusy !== ''" @click="npmUpgrade(g.name)">
+            <span v-if="npmUpBusy === g.name" class="spin"></span>
+            ↑ {{ t('env.upgrade') }}
+          </button>
         </div>
       </div>
+      <div v-if="npmUpOut" class="log-box mono" style="max-height: 140px; font-size: 11px; margin-top: 6px; white-space: pre-wrap; word-break: break-all">{{ npmUpOut }}</div>
       <div class="section-label" style="margin-top: 12px">Composer</div>
       <div v-if="composerPkgMissing" class="muted" style="font-size: 12px">未找到 Composer</div>
       <div v-else-if="!composerPkgs.length && !globalsLoading" class="empty" style="padding: 10px 0">{{ t('common.none') }}</div>

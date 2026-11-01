@@ -480,6 +480,7 @@ pub fn run() {
             files::quick_look,
             yamltoml_tool::convert_format,
             envs::npm_globals_cmd,
+            envs::npm_globals_upgrade,
             envs::composer_globals_cmd,
             diagnostics::save_checkup_report,
             diagnostics::list_checkup_reports,

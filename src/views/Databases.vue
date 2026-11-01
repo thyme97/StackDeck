@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // 数据库一键管理（对标 FlyEnv）：mysql/mariadb/postgresql 列表/创建/删除
-import { onMounted, ref } from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import { invoke } from '../api/client'
 import { saveFileDialog } from '../api/dialog'
 import { useToastStore } from '../stores/services'
 import { errText, toCsv } from '../utils'
 import { t } from '../i18n'
 import { confirmDialog } from '../composables/confirm'
+import { useCopy } from '../composables/useCopy'
 import { loadSqlHistory, pushSqlHistory, type SqlHistoryItem } from '../composables/sqlHistory'
 import type { DbEntry } from '../types'
 
@@ -14,6 +15,17 @@ const props = defineProps<{ serviceId: string; port: number }>()
 
 // ---- 危险区：重置 root 密码（MySQL/MariaDB）----
 const isMysqlFamily = ['mysql', 'mariadb'].includes(props.serviceId)
+const isMysqlFamilyRef = computed(() => ['mysql', 'mariadb'].includes(props.serviceId))
+
+// 连接串快捷复制（F18）：密码用占位，不落真实凭据
+const connStr = computed(() => {
+  const p = props.port
+  if (props.serviceId === 'sqlite') return ''
+  if (isMysqlFamilyRef.value) return `mysql://root:<password>@127.0.0.1:${p}/`
+  if (props.serviceId === 'postgresql') return `postgresql://postgres:<password>@127.0.0.1:${p}/postgres`
+  return ''
+})
+
 const resetOpen = ref(false)
 const resetPwd = ref('')
 const resetPwd2 = ref('')
@@ -44,6 +56,7 @@ async function resetRoot() {
 }
 
 const toasts = useToastStore()
+const { copy } = useCopy()
 const dbs = ref<DbEntry[]>([])
 const newName = ref('')
 const loading = ref(false)
@@ -239,7 +252,12 @@ async function copyCsv(columns: string[], rows: string[][]) {
 
 <template>
   <div class="dbman">
-    <div class="db-toolbar">
+    
+  <div v-if="connStr" style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+    <span class="mono muted" style="font-size: 11px">{{ connStr }}</span>
+    <button class="btn sm" @click="copy(connStr); toasts.success(t('db.connCopied'))">{{ t('db.copyConn') }}</button>
+  </div>
+<div class="db-toolbar">
       <input
         class="input mono"
         v-model="newName"

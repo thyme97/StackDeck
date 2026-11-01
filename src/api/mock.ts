@@ -1302,6 +1302,8 @@ export async function mockInvoke<T>(
       ] as T
     case 'mock_server_clear':
       return undefined as T
+    case 'npm_globals_upgrade':
+      return '[ok]\nadded 1 package in 2s (mock)' as T
     case 'service_process_detail':
       return [
         { pid: 1234, command: 'nginx: master process nginx -g daemon off;', openFiles: 42 },

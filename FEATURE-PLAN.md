@@ -254,6 +254,9 @@
 | 服务进程详情：每 PID 完整命令行（ps -o command）+ 打开文件数（lsof -p 统计），服务详情信息 tab 展示 | 功能丰富性 | P3 | 自主规划（排障） | ✅ v0.88.0 |
 | 前端测试基建：vitest + i18n 完整性守卫（ZH/EN 键集合相等、registry 引用键存在——防「静默缺键」类回归）+ markdown/curl 纯函数测试（roadmap v1.0 前端测试提前落地） | 操作性 | P2 | 自主规划（质量防回归） | ✅ v0.89.0（守卫上线即抓出 21 个存量缺键 + 1 孤儿键并修复） |
 | HTTP 请求历史：HTTP 工具卡最近 20 条回填（method+URL+状态码，localStorage，SQL 历史同构） | 操作性 | P3 | F 批闭环 | ✅ v0.89.0 |
+| CI 加前端测试步骤：build.yml macOS job 中 npm run test（vitest）+ 类型检查前置（roadmap v1.0 CI 项推进） | 操作性 | P2 | F15 延伸 | ✅ v0.90.0 |
+| 数据库连接串快捷复制：Databases 页按服务生成 mysql/postgres URI（密码占位不打进串）一键复制 | 操作性 | P3 | 自主规划（高频复制） | ✅ v0.90.0 |
+| npm 全局包升级：globals 列表行内「升级」按钮（npm install -g <pkg>@latest + 输出 tail），brew upgrade 同构 | 操作性 | P3 | 自主规划 | ✅ v0.90.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
