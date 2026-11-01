@@ -27,6 +27,7 @@ pub struct MockState {
     pub requests: Arc<Mutex<Vec<RequestLog>>>,
     pub status: u16,
     pub body: String,
+    pub rules: Arc<Mutex<Vec<MockRule>>>,
 }
 
 static MOCKS: std::sync::OnceLock<Mutex<HashMap<u16, Arc<MockState>>>> = std::sync::OnceLock::new();
@@ -147,12 +148,19 @@ fn serve_loop(listener: TcpListener, state: Arc<MockState>) {
                         RequestLog {
                             ts: now_secs(),
                             method,
-                            path,
+                            path: path.clone(),
                             headers,
                             body,
                         },
                     );
                     reqs.truncate(CAP);
+                    drop(reqs);
+                    let (st, bd) = match_rule(&state.rules.lock().unwrap(), &path)
+                        .unwrap_or((state.status, state.body.clone()));
+                    let resp = build_response(st, &bd);
+                    let _ = stream.write_all(&resp);
+                    let _ = stream.flush();
+                    continue;
                 }
                 let resp = build_response(state.status, &state.body);
                 let _ = stream.write_all(&resp);
@@ -184,6 +192,7 @@ pub fn mock_server_start(port: u16, status: u16, body: String) -> Result<String,
         requests: Arc::new(Mutex::new(vec![])),
         status: if status == 0 { 200 } else { status },
         body: if body.is_empty() { "{\"ok\":true}".into() } else { body },
+        rules: Arc::new(Mutex::new(vec![])),
     });
     let cloned = state.clone();
     std::thread::spawn(move || serve_loop(listener, cloned));
@@ -243,9 +252,77 @@ pub fn mock_server_clear(port: u16) -> Result<(), String> {
         .ok_or_else(|| format!("端口 {port} 没有运行中的 Mock"))
 }
 
+
+// ---------- 路径规则响应（F23） ----------
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MockRule {
+    pub prefix: String,
+    pub status: u16,
+    pub body: String,
+}
+
+pub fn mock_rules(port: u16) -> Option<Arc<Mutex<Vec<MockRule>>>> {
+    mocks().lock().unwrap().get(&port).map(|st| st.rules.clone())
+}
+
+/// 规则匹配（纯函数）：首个 prefix 命中的 (status, body)；无命中返回 None
+pub fn match_rule(rules: &[MockRule], path: &str) -> Option<(u16, String)> {
+    rules
+        .iter()
+        .find(|r| !r.prefix.is_empty() && path.starts_with(&r.prefix))
+        .map(|r| (r.status, r.body.clone()))
+}
+
+#[tauri::command(async)]
+pub fn mock_rule_add(port: u16, prefix: String, status: u16, body: String) -> Result<(), String> {
+    if prefix.is_empty() || !prefix.starts_with('/') {
+        return Err("规则前缀需以 / 开头".into());
+    }
+    let rules = mock_rules(port).ok_or_else(|| format!("端口 {port} 没有运行中的 Mock"))?;
+    let mut r = rules.lock().unwrap();
+    if r.iter().any(|x| x.prefix == prefix) {
+        return Err(format!("前缀 {prefix} 已有规则"));
+    }
+    r.push(MockRule { prefix, status: if status == 0 { 200 } else { status }, body });
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn mock_rule_del(port: u16, prefix: String) -> Result<(), String> {
+    let rules = mock_rules(port).ok_or_else(|| format!("端口 {port} 没有运行中的 Mock"))?;
+    let mut r = rules.lock().unwrap();
+    let before = r.len();
+    r.retain(|x| x.prefix != prefix);
+    if r.len() == before {
+        return Err(format!("前缀 {prefix} 无规则"));
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn mock_rule_list(port: u16) -> Result<Vec<MockRule>, String> {
+    mock_rules(port)
+        .map(|r| r.lock().unwrap().clone())
+        .ok_or_else(|| format!("端口 {port} 没有运行中的 Mock"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_match_rule() {
+        let rules = vec![
+            MockRule { prefix: "/api/v1".into(), status: 201, body: "{\"v1\":true}".into() },
+            MockRule { prefix: "/api".into(), status: 202, body: "fallback".into() },
+        ];
+        assert_eq!(match_rule(&rules, "/api/v1/users"), Some((201, "{\"v1\":true}".into())));
+        assert_eq!(match_rule(&rules, "/api/other"), Some((202, "fallback".into())));
+        assert_eq!(match_rule(&rules, "/health"), None);
+        let r2 = vec![MockRule { prefix: "".into(), status: 200, body: "x".into() }];
+        assert_eq!(match_rule(&r2, "/anything"), None);
+    }
 
     #[test]
     fn test_parse_mock_request() {

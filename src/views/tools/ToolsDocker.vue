@@ -5,6 +5,7 @@ import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
+import { confirmDialog } from '../../composables/confirm'
 import { useCopy } from '../../composables/useCopy'
 import EmptyState from '../../components/EmptyState.vue'
 
@@ -68,6 +69,24 @@ async function pickProject(name: string) {
   }
 }
 
+// 容器操作（F22）
+const actBusy = ref('')
+
+async function containerAct(name: string, action: 'start' | 'stop' | 'restart') {
+  if (!(await confirmDialog(t('docker.actConfirm', { action, name })))) return
+  actBusy.value = name
+  try {
+    await invoke('docker_container_action', { name, action })
+    toasts.success(t('docker.actDone', { action, name }))
+    await load()
+    if (selProject.value) await pickProject(selProject.value)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    actBusy.value = ''
+  }
+}
+
 async function viewLogs(name: string) {
   selected.value = name
   logLoading.value = true
@@ -120,6 +139,7 @@ onMounted(() => {
           <span>{{ c.name }}</span>
           <span class="muted">{{ c.image }}</span>
           <button class="btn sm" style="font-size: 9px; padding: 1px 6px" @click="viewLogs(c.name)">{{ t('docker.logs') }}</button>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="containerAct(c.name, 'restart')">↻</button>
         </div>
       </div>
     </div>
@@ -147,7 +167,13 @@ onMounted(() => {
               {{ c.ports || '—' }}
             </td>
             <td class="muted" style="font-size: 10.5px">{{ c.status }}</td>
-            <td><button class="btn sm" @click="viewLogs(c.name)">{{ t('docker.logs') }}</button></td>
+            <td style="white-space: nowrap">
+              <button class="btn sm" @click="viewLogs(c.name)">{{ t('docker.logs') }}</button>
+              <button class="btn sm" :disabled="actBusy !== ''" @click="containerAct(c.name, c.state === 'running' ? 'stop' : 'start')">
+                {{ c.state === 'running' ? '■' : '▶' }}
+              </button>
+              <button class="btn sm" :disabled="actBusy !== ''" @click="containerAct(c.name, 'restart')">↻</button>
+            </td>
           </tr>
         </tbody>
       </table>

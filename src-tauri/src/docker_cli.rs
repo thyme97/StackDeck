@@ -168,9 +168,42 @@ pub fn compose_project_containers(name: &str) -> Result<Vec<ContainerInfo>, Stri
     Ok(parse_containers(&String::from_utf8_lossy(&out.stdout)))
 }
 
+
+/// 容器操作（F22）：start/stop/restart（标准 docker 命令，名字守卫同 logs）
+#[tauri::command(async)]
+pub fn docker_container_action(name: String, action: String) -> Result<String, String> {
+    if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
+        return Err(format!("非法容器名: {name}"));
+    }
+    if !matches!(action.as_str(), "start" | "stop" | "restart") {
+        return Err(format!("不支持的操作: {action}"));
+    }
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令".into());
+    };
+    let out = run_capture(&bin, &[&action, &name]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker {action} 失败: {}", stderr.trim())
+        });
+    }
+    Ok(format!("{} {}", action, name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_container_action_guard() {
+        assert!(docker_container_action("".into(), "start".into()).is_err());
+        assert!(docker_container_action("a b".into(), "start".into()).is_err());
+        assert!(docker_container_action("web".into(), "rm".into()).is_err()); // 只放行三动作
+        assert!(docker_container_action("web".into(), "dance".into()).is_err());
+    }
 
     #[test]
     fn test_parse_compose_ls() {

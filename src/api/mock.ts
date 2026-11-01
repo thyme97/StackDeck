@@ -1333,6 +1333,14 @@ export async function mockInvoke<T>(
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },
         { id: 'f6e5d4c3b2', name: 'cache', image: 'redis:7', state: 'running', status: 'Up 26 hours', ports: '0.0.0.0:6379->6379/tcp' }
       ] as T
+    case 'docker_container_action':
+      return 'restart web (mock)' as T
+    case 'mock_rule_list':
+      return [{ prefix: '/api/v1', status: 201, body: '{"v1":true}' }] as T
+    case 'mock_rule_add':
+      return undefined as T
+    case 'mock_rule_del':
+      return undefined as T
     case 'compose_projects':
       return [{ name: 'myapp', status: 'running(2)', configFiles: '/srv/myapp/docker-compose.yml' }] as T
     case 'compose_project_containers':

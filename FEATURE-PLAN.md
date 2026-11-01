@@ -259,6 +259,8 @@
 | npm 全局包升级：globals 列表行内「升级」按钮（npm install -g <pkg>@latest + 输出 tail），brew upgrade 同构 | 操作性 | P3 | 自主规划 | ✅ v0.90.0 |
 | Docker compose 项目浏览：compose ls 项目列表 → 按项目过滤容器（label 过滤复用现有解析），Docker 卡分区展示 | 功能丰富性 | P3 | F5 延伸 | ✅ v0.91.0 |
 | Mock 请求体 JSON 格式化预览：捕获列表 body 尝试 pretty-print（长体折叠行数） | 操作性 | P3 | F8 延伸 | ✅ v0.91.0 |
+| Docker 容器操作：start/stop/restart 按钮（确认弹窗 + 名字守卫 + 操作后刷新；docker start/stop/restart 标准命令） | 功能丰富性 | P3 | F5 延伸（突破只读） | ✅ v0.92.0 |
+| Mock 按路径规则响应：规则表（path 前缀 → status/body），匹配首条否则默认；规则增删 UI | 功能丰富性 | P3 | F8 延伸 | ✅ v0.92.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

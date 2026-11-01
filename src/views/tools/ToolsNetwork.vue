@@ -236,6 +236,7 @@ async function mkStart() {
     const msg = await invoke<string>('mock_server_start', { port: mkPort.value, status: mkStatus.value, body: mkBody.value })
     toasts.success(msg)
     mkRunning.value = true
+    await mkRuleLoad()
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -258,6 +259,7 @@ async function mkLoad() {
   try {
     mkReqs.value = await invoke('mock_server_requests', { port: mkPort.value })
     mkRunning.value = true
+    await mkRuleLoad()
   } catch {
     mkReqs.value = []
     mkRunning.value = false
@@ -292,6 +294,40 @@ const prettyBody = (s: string) => {
     return s
   }
 }
+// 路径规则（F23）
+const mkRulePrefix = ref('/')
+const mkRuleStatus = ref(200)
+const mkRuleBody = ref('{"rule":true}')
+const mkRules = ref<{ prefix: string; status: number; body: string }[]>([])
+
+async function mkRuleLoad() {
+  if (!mkRunning.value) { mkRules.value = []; return }
+  try {
+    mkRules.value = await invoke('mock_rule_list', { port: mkPort.value })
+  } catch {
+    mkRules.value = []
+  }
+}
+
+async function mkRuleAdd() {
+  try {
+    await invoke('mock_rule_add', { port: mkPort.value, prefix: mkRulePrefix.value, status: mkRuleStatus.value, body: mkRuleBody.value })
+    await mkRuleLoad()
+    toasts.success(t('mock.ruleAdded'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function mkRuleDel(prefix: string) {
+  try {
+    await invoke('mock_rule_del', { port: mkPort.value, prefix })
+    await mkRuleLoad()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 const mkPreview = (s: string) => {
   const t = s.length > 100 ? s.slice(0, 100) + '…' : s.replace(/\s+/g, ' ')
   return t
@@ -314,6 +350,22 @@ const pick = (k: string) => !props.sub || props.sub === k
         <input class="input mono" v-model="mkBody" :placeholder="t('mock.bodyPh')" style="flex: 1; min-width: 200px" />
         <button class="btn sm primary" :disabled="mkBusy || mkRunning" @click="mkStart">{{ t('mock.start') }}</button>
         <button class="btn sm danger" :disabled="!mkRunning" @click="mkStop">{{ t('mock.stopBtn') }}</button>
+      </div>
+      <!-- 路径规则（F23） -->
+      <div style="margin-bottom: 10px">
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('mock.rules') }} ({{ mkRules.length }})</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px">
+          <input class="input mono" v-model="mkRulePrefix" placeholder="/api/v1" style="width: 140px; font-size: 11px" />
+          <input class="input mono" type="number" v-model.number="mkRuleStatus" style="width: 76px; font-size: 11px" />
+          <input class="input mono" v-model="mkRuleBody" style="flex: 1; min-width: 160px; font-size: 11px" />
+          <button class="btn sm" :disabled="!mkRunning || !mkRulePrefix.startsWith('/')" @click="mkRuleAdd">{{ t('mock.ruleAdd') }}</button>
+        </div>
+        <div v-for="r in mkRules" :key="r.prefix" class="mono" style="display: flex; gap: 8px; font-size: 10.5px; padding: 2px 0">
+          <span class="tag" style="font-size: 9px; padding: 1px 5px">{{ r.status }}</span>
+          <span>{{ r.prefix }}</span>
+          <span class="muted" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ r.body }}</span>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" @click="mkRuleDel(r.prefix)">✕</button>
+        </div>
       </div>
       <div style="display: flex; gap: 8px; margin-bottom: 6px">
         <b style="font-size: 12px">{{ t('mock.requests') }}</b>
