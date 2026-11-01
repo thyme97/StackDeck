@@ -184,6 +184,9 @@
 | MCP stackdeck_db_backup（AI 一键备份库到 backups/ 自动命名，第 30 工具） | 功能丰富性 | P3 | MCP 生态 / DB 闭环 | ✅ v0.66.0 |
 | 诊断 checker：服务日志过大（>500MB → info 建议清理，日志路径取自 catalog） | 操作性 | P3 | 运维直觉 | ✅ v0.66.0 |
 | 文本统计增强：行排序升/降/去重（sort -u 便捷替代） | 功能丰富性 | P3 | 日常文本处理 | ✅ v0.66.0 |
+| 备份文件管理（backups/ 列表：大小/时间/Finder 直达/删除，MCP 自动命名闭环） | 操作性 | P3 | 备份闭环 | ✅ v0.67.0 |
+| MCP stackdeck_sqlite_backup（dest 省略自动命名 backups/，第 31 工具） | 功能丰富性 | P3 | MCP 生态 / DB 闭环 | ✅ v0.67.0 |
+| 服务右键复制启动命令（brew services start <formula>） | 操作性 | P3 | 日常工作流 | ✅ v0.67.0 |
 | 启动组导出 shell 脚本（组卡按钮生成 brew services 启动脚本 + 复制） | 操作性 | P3 | 服务器迁移/脚本化 | ✅ v0.64.0 |
 | 服务健康历史条带（最近 N 轮探活着色展示于详情卡，脚本实例同样生效）                                                                                  | 界面美化  | P3  | 运维直觉                                      | ✅ v0.54.0 |
 | 诊断定时自动体检（每日 run_checks 落盘 reports/，滚动保留最近 10 份）                                                                      | 操作性   | P3  | 透明度 / 团队分享                                | ✅ v0.55.0 |

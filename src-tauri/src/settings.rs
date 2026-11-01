@@ -206,6 +206,73 @@ pub fn events_to_csv(events: &[ServiceEvent]) -> String {
 }
 
 /// 导出事件时间线 CSV 到 dest，返回路径
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupEntry {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    pub mtime_ms: u64,
+}
+
+/// 备份目录（MCP 自动命名与手动导入共用）
+pub fn backups_dir() -> std::path::PathBuf {
+    crate::mcp_data_dir().join("backups")
+}
+
+/// 列出 backups/ 下的 .sql/.db 备份（mtime 倒序）
+#[tauri::command(async)]
+pub fn list_backups() -> Vec<BackupEntry> {
+    list_backups_in(&backups_dir())
+}
+
+pub fn list_backups_in(dir: &std::path::Path) -> Vec<BackupEntry> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let mut out: Vec<BackupEntry> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            if !(name.ends_with(".sql") || name.ends_with(".db")) {
+                return None;
+            }
+            let md = e.metadata().ok()?;
+            let mtime_ms = md
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            Some(BackupEntry {
+                name,
+                path: e.path().to_string_lossy().into_owned(),
+                size: md.len(),
+                mtime_ms,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.mtime_ms.cmp(&a.mtime_ms).then(b.name.cmp(&a.name)));
+    out
+}
+
+/// 删除备份（路径必须位于 backups/ 目录内，防误删任意文件）
+#[tauri::command(async)]
+pub fn delete_backup(path: String) -> Result<usize, String> {
+    let dir = backups_dir();
+    let p = std::path::Path::new(&path);
+    let canonical = p
+        .canonicalize()
+        .map_err(|e| format!("文件不存在: {e}"))?;
+    let dir_canonical = std::fs::create_dir_all(&dir)
+        .map(|_| dir.canonicalize().unwrap_or(dir.clone()))
+        .map_err(|e| e.to_string())?;
+    if !canonical.starts_with(&dir_canonical) {
+        return Err("只允许删除 backups/ 目录内的文件".into());
+    }
+    let size = std::fs::metadata(&canonical).map(|m| m.len()).unwrap_or(0);
+    std::fs::remove_file(&canonical).map_err(|e| format!("删除失败: {e}"))?;
+    Ok(size as usize)
+}
+
 #[tauri::command(async)]
 pub fn events_export(dest: String) -> Result<String, String> {
     let dir = crate::mcp_data_dir();
@@ -469,6 +536,23 @@ pub fn settings_import(src: String, app: AppHandle) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_list_and_guard_backups() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-backups-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("mydb-20261031-120000.sql"), "x").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(dir.join("app-20261101.db"), "yy").unwrap();
+        std::fs::write(dir.join("readme.txt"), "n").unwrap(); // 非备份忽略
+        let list = list_backups_in(&dir);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "app-20261101.db"); // 最新在前
+        assert_eq!(list[1].size, 1);
+        // 空目录
+        assert!(list_backups_in(&std::env::temp_dir().join("stackdeck-backups-none")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_events_to_csv() {

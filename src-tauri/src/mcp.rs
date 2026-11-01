@@ -279,6 +279,15 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_sqlite_backup",
+            "备份 SQLite 库文件（.backup 在线快照，dest 省略时自动命名到 backups/ 目录）",
+            json!({
+                "path": { "type": "string", "description": "SQLite 库文件路径" },
+                "dest": { "type": "string", "description": "目标路径（省略则自动命名 backups/<名>-<时间戳>.db）" }
+            }),
+            &["path"],
+        ),
+        tool(
             "stackdeck_db_backup",
             "一键备份数据库（mysqldump/pg_dump，dest 省略时自动命名到应用数据 backups/ 目录）",
             json!({
@@ -625,6 +634,37 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
         }
+        "stackdeck_sqlite_backup" => {
+            let Some(path) = args.get("path").and_then(|v| v.as_str()) else {
+                return Err((-32602, "path 必填".into()));
+            };
+            let dest = match args.get("dest").and_then(|v| v.as_str()) {
+                Some(d) if !d.trim().is_empty() => d.trim().to_string(),
+                _ => {
+                    let dir = crate::mcp_data_dir().join("backups");
+                    if let Err(e) = std::fs::create_dir_all(&dir) {
+                        return Ok(text_content(json!({ "ok": false, "error": format!("创建备份目录失败: {e}") })));
+                    }
+                    let base = std::path::Path::new(path)
+                        .file_stem()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("db")
+                        .to_string();
+                    let ts = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let (y, m, d, h, mi, sc) = crate::diagnostics::ymd_hms(ts);
+                    dir.join(format!("{base}-{y:04}{m:02}{d:02}-{h:02}{mi:02}{sc:02}.db"))
+                        .to_string_lossy()
+                        .into_owned()
+                }
+            };
+            match crate::sqlite_tool::backup_db(path, &dest) {
+                Ok(msg) => Ok(text_content(json!({ "ok": true, "path": path, "dest": dest, "message": msg }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
         "stackdeck_db_backup" => {
             let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
                 return Err((-32602, "serviceId 必填".into()));
@@ -717,7 +757,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 30);
+        assert_eq!(tools.len(), 31);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

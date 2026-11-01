@@ -319,6 +319,18 @@ function svcMenu(e: MouseEvent, s: ServiceInfo) {
     })
   }
   if (s.kind === 'service' && s.installed) {
+    items.push({
+      label: t('svc.copyStartCmd'),
+      action: async () => {
+        const cmd = `brew services start ${s.brewName || s.id}`
+        try {
+          await navigator.clipboard.writeText(cmd)
+        } catch {
+          await invoke('copy_text', { text: cmd })
+        }
+        toasts.success(t('common.copied'))
+      }
+    })
     items.push({ label: t('svc.start'), action: () => act(s, 'start') })
     items.push({ label: t('svc.stop'), action: () => act(s, 'stop') })
     items.push({ label: t('svc.restart'), action: () => act(s, 'restart') })

@@ -325,6 +325,8 @@ pub fn run() {
             settings::settings_import,
             settings::health_load,
             settings::events_export,
+            settings::list_backups,
+            settings::delete_backup,
             settings::events_clear,
             settings::open_data_dir,
             probe::probe_port,

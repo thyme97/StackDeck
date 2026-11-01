@@ -1134,6 +1134,13 @@ export async function mockInvoke<T>(
     case 'hosts_profile_delete':
       mockProfiles = mockProfiles.filter((p2) => p2.name !== String(args.name))
       return true as T
+    case 'list_backups':
+      return [
+        { name: 'myapp-20261101-090000.sql', path: '/mock/backups/myapp-20261101-090000.sql', size: 2048, mtimeMs: Date.now() - 3600e3 },
+        { name: 'demo-20261101-093000.db', path: '/mock/backups/demo-20261101-093000.db', size: 4096, mtimeMs: Date.now() }
+      ] as T
+    case 'delete_backup':
+      return 2048 as T
     case 'events_export':
       return `已导出到 ${args.dest}（mock 12 条）` as T
     case 'events_clear':

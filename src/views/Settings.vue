@@ -34,6 +34,33 @@ const mcpConfig = computed(() =>
 // ===== 数据迁移：设置+站点 导出/导入 =====
 const migrating = ref(false)
 
+// ---- 备份文件（backups/，MCP 自动命名 + 手动导出落盘）----
+interface BackupEntry {
+  name: string
+  path: string
+  size: number
+  mtimeMs: number
+}
+const backups = ref<BackupEntry[]>([])
+const fmtSize = (n: number) => (n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : (n / 1024).toFixed(1) + ' KB')
+async function loadBackups() {
+  try {
+    backups.value = await invoke<BackupEntry[]>('list_backups')
+  } catch {
+    backups.value = []
+  }
+}
+async function removeBackup(b: BackupEntry) {
+  if (!(await confirmDialog(t('settings.backupDeleteConfirm', { name: b.name })))) return
+  try {
+    await invoke('delete_backup', { path: b.path })
+    await loadBackups()
+    toasts.success(t('settings.backupDeleted'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function exportData() {
   const ts = new Date().toISOString().slice(0, 10).replace(/-/g, '')
   const dest = await saveFileDialog(`stackdeck-backup-${ts}.json`, [
@@ -100,6 +127,7 @@ onMounted(async () => {
   try {
     watchList.value = await invoke<string[]>('watch_targets')
   } catch { /* 非关键信息 */ }
+  loadBackups()
 })
 
 // ===== 服务自动恢复看护（watchdog）=====
@@ -322,6 +350,21 @@ const tabs: { id: Tab; label: () => string }[] = [
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
         <button class="btn sm" :disabled="migrating" @click="exportData">{{ t('settings.exportData') }}</button>
         <button class="btn sm" :disabled="migrating" @click="importData">{{ t('settings.importData') }}</button>
+      </div>
+    </div>
+
+    <!-- 备份文件（数据库/SQLite 备份落盘） -->
+    <div class="card" v-if="backups.length">
+      <h3>
+        🗄 {{ t('settings.backups') }} ({{ backups.length }})
+        <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">backups/</span>
+      </h3>
+      <div v-for="b in backups" :key="b.path" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
+        <span class="mono" style="font-weight: 600">{{ b.name }}</span>
+        <span class="muted" style="font-size: 11px">{{ fmtSize(b.size) }} · {{ new Date(b.mtimeMs).toLocaleString() }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: b.path }).catch((e) => toasts.error(String(e)))">📂</button>
+        <button class="btn sm danger" @click="removeBackup(b)">✕</button>
       </div>
     </div>
 
