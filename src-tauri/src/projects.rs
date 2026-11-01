@@ -22,6 +22,9 @@ pub struct Project {
     /// 启动命令（sh -c 执行；为空表示无 dev 脚本，仅收录展示）
     pub command: String,
     pub auto_detected: bool,
+    /// 框架徽章（G8：Next.js/Vue/Laravel…；手动收录为 None）
+    #[serde(default)]
+    pub framework: Option<String>,
 }
 
 impl Default for Project {
@@ -33,6 +36,7 @@ impl Default for Project {
             kind: "manual".into(),
             command: String::new(),
             auto_detected: false,
+            framework: None,
         }
     }
 }
@@ -115,7 +119,7 @@ fn save_projects(path: &Path, projects: &[Project]) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 
 /// 识别目录的项目类型与默认启动命令
-pub fn detect_project(dir: &Path) -> Option<(String, String)> {
+pub fn detect_project(dir: &Path) -> Option<(String, String, Option<String>)> {
     if dir.join("package.json").is_file() {
         let cmd = std::fs::read_to_string(dir.join("package.json"))
             .ok()
@@ -135,28 +139,33 @@ pub fn detect_project(dir: &Path) -> Option<(String, String)> {
             })
             .unwrap_or("")
             .to_string();
-        return Some(("node".into(), cmd));
+        let pkg = std::fs::read_to_string(dir.join("package.json")).unwrap_or_default();
+        let framework = parse_framework_from_pkgjson(&pkg);
+        return Some(("node".into(), cmd, framework));
     }
     if dir.join("artisan").is_file() {
-        return Some(("php".into(), "php artisan serve".into()));
+        let fw = std::fs::read_to_string(dir.join("composer.json"))
+            .ok()
+            .and_then(|c| parse_framework_from_composer(&c));
+        return Some(("php".into(), "php artisan serve".into(), fw));
     }
     if dir.join("docker-compose.yml").is_file() || dir.join("compose.yaml").is_file() {
-        return Some(("docker".into(), "docker compose up".into()));
+        return Some(("docker".into(), "docker compose up".into(), None));
     }
     if dir.join("Cargo.toml").is_file() {
-        return Some(("rust".into(), "cargo run".into()));
+        return Some(("rust".into(), "cargo run".into(), None));
     }
     if dir.join("go.mod").is_file() {
-        return Some(("go".into(), "go run .".into()));
+        return Some(("go".into(), "go run .".into(), None));
     }
     if dir.join(".git").exists() {
-        return Some(("git".into(), String::new()));
+        return Some(("git".into(), String::new(), None));
     }
     None
 }
 
 /// 扫描 root（最多两层深）下的项目目录
-pub fn scan_dirs(root: &Path) -> Vec<(String, PathBuf, String, String)> {
+pub fn scan_dirs(root: &Path) -> Vec<(String, PathBuf, String, String, Option<String>)> {
     let mut out = vec![];
     let Ok(rd) = std::fs::read_dir(root) else {
         return out;
@@ -168,12 +177,13 @@ pub fn scan_dirs(root: &Path) -> Vec<(String, PathBuf, String, String)> {
         .collect();
     entries.sort();
     for dir in entries {
-        if let Some((kind, cmd)) = detect_project(&dir) {
+        if let Some((kind, cmd, framework)) = detect_project(&dir) {
             out.push((
                 dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                 dir.clone(),
                 kind,
                 cmd,
+                framework,
             ));
             continue; // 项目根不再向下扫
         }
@@ -186,12 +196,13 @@ pub fn scan_dirs(root: &Path) -> Vec<(String, PathBuf, String, String)> {
                 .collect();
             subs.sort();
             for sdir in subs {
-                if let Some((kind, cmd)) = detect_project(&sdir) {
+                if let Some((kind, cmd, framework)) = detect_project(&sdir) {
                     out.push((
                         sdir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                         sdir.clone(),
                         kind,
                         cmd,
+                        framework,
                     ));
                 }
             }
@@ -254,7 +265,7 @@ pub fn scan_projects_inner(
     }
     let path = projects_path(state);
     let mut projects = load_projects(&path);
-    for (name, dir, kind, cmd) in scan_dirs(&root_path) {
+    for (name, dir, kind, cmd, framework) in scan_dirs(&root_path) {
         let dir_s = dir.to_string_lossy().into_owned();
         if projects.iter().any(|p| p.path == dir_s) {
             continue;
@@ -266,6 +277,7 @@ pub fn scan_projects_inner(
             kind,
             command: cmd,
             auto_detected: true,
+            framework,
         });
     }
     save_projects(&path, &projects)?;
@@ -546,6 +558,47 @@ pub fn project_log_inner(data_dir: &Path, id: &str, lines: Option<u32>) -> Resul
     crate::files::tail_file(log.to_string_lossy().as_ref().to_string(), lines)
 }
 
+/// 框架识别（G8，纯函数）：package.json deps → 框架名；无命中 None
+pub fn parse_framework_from_pkgjson(json_str: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json_str).ok()?;
+    let mut deps = serde_json::Map::new();
+    for key in ["dependencies", "devDependencies"] {
+        if let Some(d) = v.get(key).and_then(|x| x.as_object()) {
+            for (k, val) in d {
+                deps.insert(k.clone(), val.clone());
+            }
+        }
+    }
+    let has = |name: &str| deps.contains_key(name);
+    let framework = if has("next") {
+        "Next.js"
+    } else if has("nuxt") {
+        "Nuxt"
+    } else if has("vue") {
+        "Vue"
+    } else if has("react") {
+        "React"
+    } else if has("svelte") {
+        "Svelte"
+    } else if has("@tauri-apps/api") {
+        "Tauri"
+    } else if has("express") {
+        "Express"
+    } else if has("vite") {
+        "Vite"
+    } else {
+        return None;
+    };
+    Some(framework.to_string())
+}
+
+/// composer.json → Laravel（纯函数）
+pub fn parse_framework_from_composer(json_str: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(json_str).ok()?;
+    let req = v.get("require")?.as_object()?;
+    req.contains_key("laravel/framework").then(|| "Laravel".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -569,36 +622,36 @@ mod tests {
             r#"{"name":"web","scripts":{"dev":"vite","build":"vite build"}}"#,
         )
         .unwrap();
-        assert_eq!(detect_project(&p), Some(("node".into(), "npm run dev".into())));
+        assert_eq!(detect_project(&p), Some(("node".into(), "npm run dev".into(), None)));
         // node start only
         let p = base.join("svc");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("package.json"), r#"{"scripts":{"start":"node x.js"}}"#).unwrap();
-        assert_eq!(detect_project(&p), Some(("node".into(), "npm start".into())));
+        assert_eq!(detect_project(&p), Some(("node".into(), "npm start".into(), None)));
         // laravel
         let p = base.join("api");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("artisan"), "").unwrap();
-        assert_eq!(detect_project(&p), Some(("php".into(), "php artisan serve".into())));
+        assert_eq!(detect_project(&p), Some(("php".into(), "php artisan serve".into(), None)));
         // rust
         let p = base.join("tool");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("Cargo.toml"), "[package]\nname=\"t\"\n").unwrap();
-        assert_eq!(detect_project(&p), Some(("rust".into(), "cargo run".into())));
+        assert_eq!(detect_project(&p), Some(("rust".into(), "cargo run".into(), None)));
         // go
         let p = base.join("g");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("go.mod"), "module x\n").unwrap();
-        assert_eq!(detect_project(&p), Some(("go".into(), "go run .".into())));
+        assert_eq!(detect_project(&p), Some(("go".into(), "go run .".into(), None)));
         // docker
         let p = base.join("stack");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("docker-compose.yml"), "services: {}\n").unwrap();
-        assert_eq!(detect_project(&p), Some(("docker".into(), "docker compose up".into())));
+        assert_eq!(detect_project(&p), Some(("docker".into(), "docker compose up".into(), None)));
         // plain git repo
         let p = base.join("docs");
         fs::create_dir_all(p.join(".git")).unwrap();
-        assert_eq!(detect_project(&p), Some(("git".into(), String::new())));
+        assert_eq!(detect_project(&p), Some(("git".into(), String::new(), None)));
         // empty dir
         let p = base.join("nothing");
         fs::create_dir_all(&p).unwrap();

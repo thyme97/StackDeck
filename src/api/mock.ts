@@ -497,6 +497,7 @@ const mockProjects: ProjectWithState[] = [
     type: 'node',
     command: 'npm run dev',
     autoDetected: true,
+    framework: 'Vite',
     running: { pid: 51230, startedAt: 1793120000 }
   },
   {

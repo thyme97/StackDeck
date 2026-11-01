@@ -159,3 +159,4 @@
 | 系统负载趋势线：MetricsSample 加 load1（serde default 兼容旧数据）+ 总览第三条 Sparkline（跨重启连续） | 界面美化 | P3 | 自主规划 | ✅ 1.0.4 |
 | 站点日志直达：nginx vhost 模板加 access/error_log 行（per-domain）+ 站点右键「错误/访问日志」FileViewer | 功能丰富性 | P3 | 自主规划（排障） | ✅ 1.0.5 |
 | Crontab 下次触发列：每行表达式 cron_next 批量计算（复用 cron_expr，失败显示 —） | 操作性 | P3 | 自主规划 | ✅ 1.0.5 |
+| 项目框架识别徽章：package.json / composer.json 推断框架（Next/Nuxt/Vue/React/Svelte/Tauri/Laravel 等，deps 优先级）+ Projects 卡徽章 + MCP projects 自动携带 | 功能丰富性 | P3 | 自主规划（G8） | ✅ 1.0.6 |

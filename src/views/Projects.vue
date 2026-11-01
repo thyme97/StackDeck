@@ -237,6 +237,7 @@ onBeforeUnmount(() => {
       <span style="font-size: 15px">{{ typeIcon(p.type) }}</span>
       <span class="path" style="font-weight: 700">{{ p.name }}</span>
       <span class="tag info">{{ p.type }}</span>
+      <span v-if="p.framework" class="tag" style="background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 10px">{{ p.framework }}</span>
       <span v-if="p.autoDetected" class="tag">{{ t('projects.autoBadge') }}</span>
       <span v-if="p.running" class="tag ok">● {{ t('projects.running') }} · {{ t('projects.pid') }} {{ p.running.pid }}</span>
       <span class="muted mono" style="font-size: 11px; flex: 1; text-align: left">{{ p.path }}</span>

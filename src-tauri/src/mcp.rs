@@ -334,6 +334,14 @@ fn tool_defs() -> Vec<Value> {
             &["expr"],
         ),
         tool(
+            "stackdeck_cron_next_batch",
+            "批量计算多段 cron 表达式的下一次触发时间（无效表达式为 null）",
+            json!({
+                "exprs": { "type": "array", "items": { "type": "string" }, "description": "5 段表达式数组（可含命令部分，自动截取前 5 段）" }
+            }),
+            &["exprs"],
+        ),
+        tool(
             "stackdeck_cron_describe",
             "把 5 段 cron 表达式翻译成中文描述（如 每天 02:30）",
             json!({
@@ -823,6 +831,17 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Err((-32000, e)),
             }
         }
+        "stackdeck_cron_next_batch" => {
+            let exprs: Vec<String> = args
+                .get("exprs")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            if exprs.is_empty() {
+                return Err((-32602, "exprs 必填".into()));
+            }
+            Ok(text_content(json!({ "next": crate::crontab::cron_next_batch(exprs) })))
+        }
         "stackdeck_cron_describe" => {
             let expr = args.get("expr").and_then(|v| v.as_str()).unwrap_or("");
             if expr.is_empty() {
@@ -953,7 +972,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 39);
+        assert_eq!(tools.len(), 40);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

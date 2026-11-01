@@ -344,6 +344,7 @@ export interface Project {
   type: string
   command: string
   autoDetected: boolean
+  framework?: string | null
 }
 
 export interface RunningInfo {
