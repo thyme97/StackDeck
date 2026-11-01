@@ -279,6 +279,12 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_brew_outdated",
+            "列出可升级的 Homebrew formula/cask（当前版本 → 最新版本）",
+            json!({}),
+            &[],
+        ),
+        tool(
             "stackdeck_events",
             "读取最近事件时间线（服务启停/配置变更/自动体检等，感知环境近期动态）",
             json!({
@@ -608,6 +614,15 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
         }
+        "stackdeck_brew_outdated" => {
+            match crate::brew_maintain::brew_outdated() {
+                Ok(pkgs) => Ok(text_content(json!({
+                    "count": pkgs.len(),
+                    "outdated": pkgs
+                }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
         "stackdeck_events" => {
             let n = args.get("count").and_then(|v| v.as_u64()).unwrap_or(20).clamp(1, 200) as usize;
             let events = crate::settings::load_service_events(&crate::mcp_data_dir(), n);
@@ -657,7 +672,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 28);
+        assert_eq!(tools.len(), 29);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

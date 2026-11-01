@@ -499,9 +499,16 @@ function isCustomPort(p: number): boolean {
   )
 }
 
-// 健康历史采样（store 在每次目录轮询时记录）
+// 健康历史采样（后端每 30s 一轮；cell title 给出估算采样时间）
+const HEALTH_INTERVAL = 30
 function healthSamples(id: string): boolean[] {
   return services.health[id] ?? []
+}
+function healthCellTitle(id: string, i: number, ok: boolean): string {
+  const arr = healthSamples(id)
+  const ageSec = (arr.length - 1 - i) * HEALTH_INTERVAL
+  const t = new Date(Date.now() - ageSec * 1000).toLocaleTimeString()
+  return `${t} ${ok ? '✓' : '✕'}`
 }
 
 // 自定义端口联动：探活命中的端口优先（脚本实例接管无缝）
@@ -523,6 +530,27 @@ function noteOf(id: string): string {
 // 所属启动组（卡片徽标，多组 +N）
 function groupsOf(id: string): string[] {
   return (settings.settings.serviceGroups ?? []).filter((g) => g.services.includes(id)).map((g) => g.name)
+}
+
+// 组管理：可加入的组 / 移出 / 加入
+const allGroups = () => settings.settings.serviceGroups ?? []
+function joinableGroups(id: string) {
+  return allGroups().filter((g) => !g.services.includes(id))
+}
+async function leaveGroup(id: string, gname: string) {
+  const groups = allGroups().map((g) =>
+    g.name === gname ? { ...g, services: g.services.filter((x) => x !== id) } : g
+  )
+  await settings.save({ serviceGroups: groups.filter((g) => g.services.length) })
+  toasts.success(t('svc.groupLeft', { name: gname }))
+}
+async function joinGroup(id: string, gid: string) {
+  if (!gid) return
+  const groups = allGroups().map((g) =>
+    g.id === gid && !g.services.includes(id) ? { ...g, services: [...g.services, id] } : g
+  )
+  await settings.save({ serviceGroups: groups })
+  toasts.success(t('svc.groupJoined'))
 }
 async function saveNote(svc: ServiceInfo) {
   const map = { ...(settings.settings.serviceNotes ?? {}) }
@@ -862,12 +890,44 @@ onMounted(() => {
                 :key="i"
                 class="health-cell"
                 :class="ok ? 'up' : 'down'"
-                :title="ok ? '✓' : '✕'"
+                :title="healthCellTitle(selected.id, i, ok)"
               ></span>
             </span>
             <span class="muted" style="font-size: 10.5px">
-              {{ healthSamples(selected.id).length }} × 30s
+              {{ healthSamples(selected.id).length }} × 30s（≈{{ Math.round((healthSamples(selected.id).length * 30) / 60) }} 分钟）
             </span>
+          </span>
+        </div>
+
+        <!-- 所属启动组管理 -->
+        <div class="kv" style="grid-column: 1 / -1">
+          <span class="k">{{ t('svc.inGroups') }}</span>
+          <span class="v" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+            <template v-if="groupsOf(selected.id).length">
+              <span
+                v-for="gname in groupsOf(selected.id)"
+                :key="gname"
+                class="tag"
+                style="font-size: 10.5px; display: inline-flex; align-items: center; gap: 4px"
+              >
+                {{ gname }}
+                <button
+                  style="border: none; background: none; cursor: pointer; color: var(--text-3); padding: 0 2px; font-size: 11px"
+                  :title="t('svc.leaveGroup')"
+                  @click="leaveGroup(selected.id, gname)"
+                >✕</button>
+              </span>
+            </template>
+            <span v-else class="muted" style="font-size: 11.5px">{{ t('svc.noGroups') }}</span>
+            <select
+              v-if="joinableGroups(selected.id).length"
+              class="input"
+              style="width: auto; font-size: 11.5px; padding: 2px 6px"
+              @change="joinGroup(selected.id, ($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''"
+            >
+              <option value="">+ {{ t('svc.joinGroup') }}</option>
+              <option v-for="g in joinableGroups(selected.id)" :key="g.id" :value="g.id">{{ g.name }}</option>
+            </select>
           </span>
         </div>
 
