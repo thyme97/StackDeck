@@ -1083,6 +1083,9 @@ onMounted(() => {
               <span v-if="logLoading" class="spin"></span>
               {{ t('svc.refreshLog') }}
             </button>
+            <button class="btn sm" :title="t('common.view')" @click="viewingFile = logPath">
+              {{ t('common.view') }}
+            </button>
             <button class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: logPath }).catch((e) => toasts.error(String(e)))">
               👁
             </button>

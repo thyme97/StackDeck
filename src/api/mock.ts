@@ -1210,6 +1210,12 @@ export async function mockInvoke<T>(
       return ['Brewfile-20261031', 'Brewfile-20261030'] as T
     case 'brew_restore':
       return '恢复完成 ✓\nFormula installed (mock)' as T
+    case 'metrics_load':
+      return Array.from({ length: 40 }, (_, i) => ({
+        tsMs: Date.now() - (40 - i) * 60000,
+        cpu: 12 + Math.sin(i / 5) * 8,
+        mem: 62 + Math.cos(i / 7) * 5
+      })) as T
     case 'list_checkup_reports':
       return [
         {

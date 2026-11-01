@@ -384,6 +384,40 @@ pub fn health_load() -> std::collections::HashMap<String, Vec<bool>> {
     load_health_from(&crate::mcp_data_dir())
 }
 
+/// 系统指标历史（cpu%, mem%）：metrics.json，最新在右，cap 120（≈2h @60s）
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default)]
+#[serde(default)]
+pub struct MetricsSample {
+    pub ts_ms: u64,
+    pub cpu: Option<f64>,
+    pub mem: f64,
+}
+
+pub const METRICS_CAP: usize = 120;
+
+pub fn load_metrics_from(dir: &std::path::Path) -> Vec<MetricsSample> {
+    std::fs::read_to_string(dir.join("metrics.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_metrics_to(dir: &std::path::Path, list: &mut Vec<MetricsSample>) {
+    if list.len() > METRICS_CAP {
+        let keep = list.split_off(list.len() - METRICS_CAP);
+        *list = keep;
+    }
+    if let Ok(json) = serde_json::to_string(list) {
+        let _ = std::fs::write(dir.join("metrics.json"), json);
+    }
+}
+
+/// 系统指标历史（总览跨重启趋势）
+#[tauri::command]
+pub fn metrics_load() -> Vec<MetricsSample> {
+    load_metrics_from(&crate::mcp_data_dir())
+}
+
 /// 端口合并纯函数：def 在前，override 追加去重（单测）
 pub fn merge_ports(def_ports: &[u16], extra: &[u16]) -> Vec<u16> {
     let mut out = def_ports.to_vec();
@@ -568,6 +602,20 @@ mod tests {
         assert_eq!(list[1].size, 1);
         // 空目录
         assert!(list_backups_in(&std::env::temp_dir().join("stackdeck-backups-none")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_metrics_roundtrip_and_cap() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-metrics-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let mut list: Vec<MetricsSample> = (0..130)
+            .map(|i| MetricsSample { ts_ms: i as u64 * 60000, cpu: Some(12.5), mem: 60.0 + i as f64 / 10.0 })
+            .collect();
+        save_metrics_to(&dir, &mut list);
+        let back = load_metrics_from(&dir);
+        assert_eq!(back.len(), METRICS_CAP);
+        assert_eq!(back[0].ts_ms, 10 * 60000); // 最早的 10 条被裁掉
         let _ = std::fs::remove_dir_all(&dir);
     }
 

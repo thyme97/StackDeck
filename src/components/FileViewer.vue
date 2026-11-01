@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 通用文件查看器：文件内容 / 目录列表，支持复制与在编辑器中打开
 // 日志类内容做错误行着色（ERROR/FATAL 红、WARN 黄），行数超限退回纯文本保证性能
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
@@ -25,6 +25,41 @@ function lineClass(line: string): string {
   if (WARN_RE.test(line)) return 'log-warn'
   return ''
 }
+
+// ---- 日志实时跟随（E 批）：2s tail 轮询 + 关键字过滤 + 自动滚动 ----
+const following = ref(false)
+const followFilter = ref('')
+const logBox = ref<HTMLElement | null>(null)
+let followTimer: number | undefined
+const followable = computed(() => !!result.value && !result.value.isDir && /\.(log|txt|out|err)$/i.test(props.path))
+const filteredLines = computed(() => {
+  const f = followFilter.value.trim().toLowerCase()
+  if (!f) return contentLines.value
+  return contentLines.value.filter((l) => l.toLowerCase().includes(f))
+})
+async function pollTail() {
+  try {
+    const text = await invoke<string>('tail_file', { path: props.path, lines: 300 })
+    result.value = { isDir: false, content: text, truncated: false } as ReadResult
+    await new Promise((r) => setTimeout(r, 0))
+    if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight
+  } catch {
+    /* 文件可能被轮转，跟随继续 */
+  }
+}
+function toggleFollow() {
+  following.value = !following.value
+  if (following.value) {
+    followTimer = window.setInterval(pollTail, 2000)
+    pollTail()
+  } else if (followTimer) {
+    window.clearInterval(followTimer)
+    followTimer = undefined
+  }
+}
+onBeforeUnmount(() => {
+  if (followTimer) window.clearInterval(followTimer)
+})
 
 async function load(path: string) {
   loading.value = true
@@ -62,7 +97,19 @@ function reveal() {
 </script>
 
 <template>
-  <div class="log-box" style="max-height: 52vh; min-height: 200px">
+  <div v-if="followable" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px">
+    <button class="btn sm" :class="{ primary: following }" @click="toggleFollow">
+      {{ following ? '⏸ ' + t('common.pause') : '▶ ' + t('files.follow') }}
+    </button>
+    <input
+      v-model="followFilter"
+      class="input mono"
+      style="flex: 1; min-width: 160px; font-size: 11.5px; padding: 4px 10px"
+      :placeholder="t('files.followFilter')"
+    />
+    <span v-if="following" class="tag ok" style="font-size: 10px">LIVE</span>
+  </div>
+  <div ref="logBox" class="log-box" style="max-height: 52vh; min-height: 200px">
     <template v-if="loading"><span class="spin"></span> {{ t('common.loading') }}</template>
     <template v-else-if="error"><span style="color: var(--err)">{{ error }}</span></template>
     <template v-else-if="result">
@@ -74,7 +121,7 @@ function reveal() {
         </div>
       </template>
       <template v-else-if="highlightable">
-        <div v-for="(ln, i) in contentLines" :key="i" :class="lineClass(ln)">{{ ln }}</div>
+        <div v-for="(ln, i) in (followFilter.trim() ? filteredLines : contentLines)" :key="i" :class="lineClass(ln)">{{ ln }}</div>
       </template>
       <template v-else>{{ result.content }}</template>
       <div v-if="result.truncated" class="muted" style="margin-top: 8px">… (2MB max)</div>

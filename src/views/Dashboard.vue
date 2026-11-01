@@ -307,6 +307,16 @@ async function loadSys() {
 }
 
 onMounted(() => {
+  // 跨重启趋势：先读落盘指标历史（cap 120，取最近 40 对齐 Sparkline）
+  invoke('metrics_load')
+    .then((list) => {
+      const arr = list as { cpu: number | null; mem: number }[]
+      if (Array.isArray(arr) && arr.length) {
+        cpuHistory.value = arr.slice(-HISTORY_MAX).filter((x) => x.cpu != null).map((x) => x.cpu as number)
+        memHistory.value = arr.slice(-HISTORY_MAX).map((x) => x.mem)
+      }
+    })
+    .catch(() => {})
   loadSys()
   loadProjects()
   timer = window.setInterval(() => {

@@ -17,6 +17,7 @@ const zh: Dict = {
   'nav.settings': '设置',
 
   'common.refresh': '刷新',
+  'common.pause': '暂停',
   'common.save': '保存',
   'common.cancel': '取消',
   'common.close': '关闭',
@@ -160,6 +161,8 @@ const zh: Dict = {
   'svc.noteSaved': '备注已保存',
   'svc.inGroups': '所属启动组',
   'svc.copyStartCmd': '复制启动命令',
+  'files.follow': '跟随',
+  'files.followFilter': '关键字过滤（含匹配）',
   'svc.healthExport': '导出健康历史 CSV（复制到剪贴板）',
   'svc.healthExported': '已复制 {n} 条健康采样',
   'svc.leaveGroup': '移出该组',
@@ -839,6 +842,7 @@ const en: Dict = {
   'nav.settings': 'Settings',
 
   'common.refresh': 'Refresh',
+  'common.pause': 'Pause',
   'common.save': 'Save',
   'common.cancel': 'Cancel',
   'common.close': 'Close',
@@ -982,6 +986,8 @@ const en: Dict = {
   'svc.noteSaved': 'Note saved',
   'svc.inGroups': 'Groups',
   'svc.copyStartCmd': 'Copy start command',
+  'files.follow': 'Follow',
+  'files.followFilter': 'Keyword filter (contains)',
   'svc.healthExport': 'Export health history CSV (copies to clipboard)',
   'svc.healthExported': 'Copied {n} health samples',
   'svc.leaveGroup': 'Leave this group',

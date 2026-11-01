@@ -79,6 +79,18 @@ pub fn parse_loadavg(text: &str) -> Option<(f64, f64, f64)> {
     ))
 }
 
+/// 轻量 CPU/内存快照（metrics 采样线程用）：返回 (cpu%, mem%)
+pub fn cpu_mem_snapshot() -> (Option<f64>, f64) {
+    let cpu = read_top().map(|v| v as f64);
+    let (used, total) = read_memory();
+    let mem = if let (Some(u), Some(t)) = (used, total) {
+        if t > 0 { (u as f64 / t as f64) * 100.0 } else { 0.0 }
+    } else {
+        0.0
+    };
+    (cpu, mem)
+}
+
 fn read_top() -> Option<f32> {
     let out = std::process::Command::new("/usr/bin/top")
         .args(["-l", "1", "-n", "0"])

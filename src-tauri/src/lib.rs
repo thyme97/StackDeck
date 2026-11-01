@@ -217,10 +217,12 @@ pub fn run() {
             }
             // 「服务健康历史采样」：每 30s 后端采样 running 落盘 health.json（窗口隐藏/最小化也不断档；
             // 前端 poll 有 document.hidden 省电门槛，跨 Space 时会停摆，故采样不走前端）
+            // 同线程每第 2 轮（60s）顺带采 CPU/内存写 metrics.json（cap 120 ≈2h，总览跨重启趋势）
             {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(10));
+                    let mut tick: u64 = 0;
                     loop {
                         if let Some(state) = handle.try_state::<services::AppState>() {
                             let dir = projects::app_data_dir(&handle);
@@ -231,7 +233,21 @@ pub fn run() {
                                 }
                             }
                             let _ = settings::save_health_to(&dir, &map);
+                            if tick.is_multiple_of(2) {
+                                let (cpu, mem) = crate::sysinfo::cpu_mem_snapshot();
+                                let mut list = settings::load_metrics_from(&dir);
+                                list.push(settings::MetricsSample {
+                                    ts_ms: std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .map(|d| d.as_millis() as u64)
+                                        .unwrap_or(0),
+                                    cpu,
+                                    mem,
+                                });
+                                settings::save_metrics_to(&dir, &mut list);
+                            }
                         }
+                        tick += 1;
                         std::thread::sleep(std::time::Duration::from_secs(30));
                     }
                 });
@@ -335,6 +351,7 @@ pub fn run() {
             settings::settings_export,
             settings::settings_import,
             settings::health_load,
+            settings::metrics_load,
             settings::events_export,
             settings::list_backups,
             settings::delete_backup,
