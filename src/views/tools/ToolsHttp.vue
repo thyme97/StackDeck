@@ -6,6 +6,7 @@ import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
+import { loadHttpHistory, pushHttpHistory, type HttpHistoryItem } from '../../composables/httpHistory'
 
 const toasts = useToastStore()
 
@@ -26,6 +27,7 @@ const bodyText = ref('')
 const timeout = ref(10)
 const result = ref<HttpResult | null>(null)
 const busy = ref(false)
+const history = ref<HttpHistoryItem[]>(loadHttpHistory())
 
 const hasBody = () => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.value)
 
@@ -52,6 +54,8 @@ async function send() {
       body: hasBody() && bodyText.value ? bodyText.value : null,
       timeoutSecs: timeout.value
     })
+    pushHttpHistory(method.value, url.value.trim(), result.value?.status ?? 0)
+    history.value = loadHttpHistory()
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -69,6 +73,21 @@ function statusClass(s: number): string {
 <template>
   <div class="card" style="grid-column: 1 / -1">
     <h3>{{ t('tools.http') }}</h3>
+    <!-- 请求历史（F16） -->
+    <div v-if="history.length" style="margin-bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap">
+      <button
+        v-for="(h, i) in history.slice(0, 8)"
+        :key="i"
+        class="btn sm mono"
+        style="font-size: 10px"
+        :title="h.method + ' ' + h.url"
+        @click="method = h.method as typeof method; url = h.url"
+      >
+        <span class="tag" :class="statusClass(h.status)" style="font-size: 9px; padding: 0 4px">{{ h.status }}</span>
+        {{ h.url.length > 40 ? h.url.slice(0, 40) + '…' : h.url }}
+      </button>
+    </div>
+
     <!-- 请求行 -->
     <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px">
       <select v-model="method" class="input mono" style="width: 110px">
