@@ -144,6 +144,24 @@ const groups: CatalogGroup[] = [
         error: null
       },
       {
+        id: 'rustfs',
+        group: 'database',
+        kind: 'service',
+        brewName: 'rustfs',
+        installed: false,
+        version: null,
+        brewState: 'not_installed',
+        ports: [9000, 9001],
+        portProcesses: [],
+        running: false,
+        listeningPorts: [],
+        configs: [{ path: '/opt/homebrew/var/rustfs', isDir: true, exists: false }],
+        logs: [{ path: '/opt/homebrew/var/log/rustfs.log', isDir: false, exists: false }],
+        webUrl: 'http://127.0.0.1:9001',
+        binaries: [],
+        error: null
+      },
+      {
         id: 'minio',
         group: 'database',
         kind: 'service',

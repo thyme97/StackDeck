@@ -26,6 +26,13 @@ const SCHEMAS: Record<string, OverrideFieldSpec[]> = {
     { key: 'certsDir', ...CERTS },
     { key: 'logFile', ...LOG }
   ],
+  rustfs: [
+    { key: 'port', ...PORT },
+    { key: 'consolePort', ...CONSOLE_PORT },
+    { key: 'dataDir', ...DATA },
+    { key: 'certsDir', ...CERTS },
+    { key: 'logFile', ...LOG }
+  ],
   redis: [
     { key: 'port', ...PORT },
     { key: 'confFile', ...CONF },

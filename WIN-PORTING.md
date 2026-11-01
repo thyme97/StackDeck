@@ -1,0 +1,74 @@
+# Windows 移植盘点（方向调整批次 D1）
+
+> 目标：列出全部 macOS 专依赖与 Windows 替代方案，作为 W2（平台抽象层）/ W4（降级矩阵）的输入。
+> 基线：v0.71.0（2026-11-01），覆盖 `src-tauri/src` 全部 43 模块。
+
+## 一、外部命令依赖（按模块）
+
+| 命令 | 使用模块 | 用途 | Windows 替代 | 难度 |
+| --- | --- | --- | --- | --- |
+| `brew` / `brew services` | services, brew_maintain, catalog, db_reset | 服务安装/启停/版本/卸载 | winget / scoop / SCM(`sc.exe`) 或 Chocolatey services | ★★★ |
+| `lsof -i` | ports, probe, services | 监听端口→PID→进程 | `netstat -ano` + `tasklist /svc` / PowerShell `Get-NetTCPConnection` | ★★ |
+| `pgrep -x` | services, probe | 进程名探测 | `tasklist /FI "IMAGENAME eq x.exe"` / `Get-Process` | ★ |
+| `ps -o command= -p` | services | 进程命令行（minio/rustfs 探测、uptime） | `wmic process` / `Get-CimInstance Win32_Process` | ★ |
+| `/bin/kill` | ports, projects | 结束进程 | `taskkill /PID` | ★ |
+| `/bin/ps` | services, sysinfo | 进程枚举/CPU | PowerShell `Get-Process` | ★★ |
+| `vm_stat` / `sysctl` | sysinfo | 内存/CPU 统计 | `Get-CimInstance Win32_OperatingSystem`（FreePhysicalMemory/TotalVisibleMemorySize） | ★ |
+| `df -k` | sysinfo, diagnostics | 磁盘空间 | `Get-PSDrive` / `wmic logicaldisk` | ★ |
+| `ifconfig` | httpshare | 局域网 IP 枚举 | `Get-NetIPAddress -AddressFamily IPv4` | ★ |
+| `curl` | probe, http_tool, certs | HTTP 探测/请求/证书 | 保留（Win10 1803+ 自带 curl.exe）或用 Rust reqwest 替代 | ★ |
+| `openssl` | certs, tools | 证书解析 | 内置（Win10+ 自带 openssl? 否）→ Rust 实现（x509-parser）或 PowerShell | ★★ |
+| `osascript` | hosts, dnsmasq, mkcert 等 | 管理员提权（shell 命令） | UAC：`runas` 或 PowerShell `Start-Process -Verb RunAs` | ★★ |
+| `networksetup` | netproxy | 系统 HTTP 代理开关 | 注册表 `HKCU\...\Internet Settings`（ProxyEnable/ProxyServer） | ★★ |
+| `crontab` | crontab | 定时任务读写 | Windows 计划任务 `schtasks`（语义差异大，建议首版隐藏） | ★★★ |
+| `launchctl` | services(隐含) | LaunchAgent 管理 | SCM / 启动文件夹 / 注册表 Run 键 | ★★ |
+| `qlmanage` | files | Quick Look 预览 | 无直接等价（资源管理器预览窗格不可编程）→ 首版隐藏 | ☆ |
+| `/usr/bin/open` | files, services, sites 等 6 处 | Finder 打开/直达 | `explorer.exe /select,<path>` / `start <url>` | ★ |
+| `open -a` | sites, projects | 浏览器打开 | `cmd /c start <url>` / `explorer <url>` | ★ |
+| `sqlite3` | sqlite_tool | SQLite 查看器 | 无系统自带 → 打包 sqlite3.exe 或改用 Rust rusqlite | ★★ |
+| `mysql`/`psql`/`mysqldump`/`pg_dump` | db, db_browser, backup | DB 客户端 | 用户自行安装（winget 可装），PATH 搜索即可 | ☆ |
+| `mongosh` | （B 批规划） | Mongo 浏览 | 同上 | ☆ |
+| `mkcert` | sites | 本地证书 | mkcert 有 Windows 版 ✓ | ☆ |
+| `nginx`/`httpd`/`php` 等服务二进制 | catalog 全家桶 | 服务本体 | brew→scoop/winget 清单需重建 | ★★★ |
+| `dns_resolver_wire`/dnsmasq | dnsmasq | DNS 通配符 | dnsmasq 无 Windows 版 → AcryliaDns/自定义？首版隐藏 | ★★★ |
+| `hostname`/`whoami`/`scutil` | sysinfo/envs | 主机名/用户 | `whoami` ✓ 自带 / `hostname` ✓ 自带 / scutil→注册表 | ★ |
+
+## 二、路径与系统资源
+
+| macOS 路径 | 用途 | Windows 等价 |
+| --- | --- | --- |
+| `/etc/hosts`（7 处） | hosts 管理器/站点同步/诊断 | `C:\Windows\System32\drivers\etc\hosts`（写需管理员） |
+| `/opt/homebrew/etc/**`（redis.conf/my.cnf/php.ini/httpd…） | 服务配置探测 | scoop/winget 安装路径（`%PROGRAMDATA%`/`%LOCALAPPDATA%`），需 per-service 注册 |
+| `/opt/homebrew/var/**` | 服务数据/日志目录 | 同上 per-service |
+| `~/Library/LaunchAgents/**.plist` | LaunchAgent 探测 | 无等价（SCM 数据库不可读文本）→ 降级 |
+| `~/Library/Application Support` → `dirs::data_dir` | 应用数据（settings/sites/reports/backups） | `%APPDATA%` ✓（dirs crate 已跨平台） |
+| `/usr/bin/sqlite3` | SQLite 工具 | 随应用分发 |
+
+## 三、Rust 生态层面（已跨平台，无需改动）
+
+- Tauri 2 / WebView2（Windows 原生支持，tauri.conf 需加 `"windows"` 打包配置）
+- notify（config_watch）✓、dirs ✓、serde/tokio?（未用）✓
+- aesmodes/national/jwt/diff/json 等**纯算法模块** ✓ 零平台依赖
+- MCP stdio JSON-RPC ✓（`stackdeck.exe --mcp` 可直接用）
+
+## 四、前端（Vue3）✓ 天然跨平台
+
+- 唯一注意：⌘ 快捷键 → Windows 用 Ctrl（App.vue `e.metaKey || e.ctrlKey` 已兼容 ✓）
+
+## 五、建议实施顺序（W2-W4）
+
+1. **W2a util 层**：`find_binary` 加 `.exe`/PATHEXT；`run()` 命令抽象（`CommandBuilder` 按平台选 ps/tasklist…）；数据目录 ✓ 已跨平台
+2. **W2b services 抽象**：`ServiceBackend` trait——macOS=BrewBackend，Windows=ScmBackend（`sc query/start/stop`）+ ScoopBackend（shims 目录探测）；catalog 服务定义拆分 per-OS 清单
+3. **W2c 观测层**：ports（netstat 解析）、sysinfo（PowerShell/CIM）、hosts（路径常量+提权 runas）
+4. **W4 降级矩阵首版**：可用=服务(SCM/scoop)/端口/hosts/工具箱/MCP/DB 浏览/体检大部分；隐藏=Quick Look/DNS 通配符/crontab/LaunchAgents/mkcert CA 静默安装（弹 UAC 可留）
+5. **W3 CI**：GitHub Actions `matrix: [macos-latest, windows-latest]` + tauri-action 产出 dmg/msi
+
+## 六、工作量粗估
+
+| 阶段 | 估时 | 说明 |
+| --- | --- | --- |
+| W2a util | 1-2 轮 | 小 |
+| W2b services | 3-5 轮 | 最大头：每服务的配置/数据路径清单需要 per-OS 重写 |
+| W2c 观测 | 2-3 轮 | netstat/PowerShell 输出解析（测试用固定样例） |
+| W4 + W3 | 1-2 轮 | 文档 + CI yml |
+| 合计 | ≈8-12 轮 | 纯 Rust 侧；前端改动极少 |

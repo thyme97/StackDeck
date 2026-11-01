@@ -478,7 +478,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
 
         // minio 运行时探测：无论 brew 还是脚本启动，从进程命令行解析实际数据/证书目录
         // （脚本常自定义 DATA_DIR/日志，预设路径都是"未创建"，真实目录在这里补齐）
-        if def.id == "minio" {
+        if def.id == "minio" || def.id == "rustfs" {
             if let Some(pid) = detected_pid {
                 if let Ok(out) = run_capture("/bin/ps", &["-o", "command=", "-p", &pid.to_string()]) {
                     let (data, certs) = parse_minio_cmd(String::from_utf8_lossy(&out.stdout).trim());

@@ -248,6 +248,19 @@ pub const SERVICES: &[ServiceDef] = &[
         &["--version"],
     ),
     def(
+        "rustfs",
+        Group::Database,
+        Kind::Service,
+        &["rustfs"],
+        &["rustfs"],
+        &["rustfs"],
+        &[9000, 9001],
+        // 数据目录由脚本/brew 自定；预设路径在首次启动时生成
+        &["/opt/homebrew/var/rustfs"],
+        &["/opt/homebrew/var/log/rustfs.log"],
+        &["--version"],
+    ),
+    def(
         "consul",
         Group::Message,
         Kind::Service,
@@ -415,6 +428,13 @@ pub fn override_schema(id: &str) -> &'static [OverrideField] {
             OverrideField { key: "certsDir", kind: OverrideKind::ConfigPath },
             OverrideField { key: "logFile", kind: OverrideKind::LogPath },
         ],
+        "rustfs" => &[
+            OverrideField { key: "port", kind: OverrideKind::Port },
+            OverrideField { key: "consolePort", kind: OverrideKind::Port },
+            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "certsDir", kind: OverrideKind::ConfigPath },
+            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+        ],
         "redis" | "memcached" => &[
             OverrideField { key: "port", kind: OverrideKind::Port },
             OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
@@ -451,6 +471,7 @@ pub fn web_url(id: &str) -> Option<&'static str> {
     match id {
         "rabbitmq" => Some("http://127.0.0.1:15672"),
         "minio" => Some("http://127.0.0.1:9001"),
+        "rustfs" => Some("http://127.0.0.1:9001"),
         "mailpit" => Some("http://127.0.0.1:8025"),
         "elasticsearch" => Some("http://127.0.0.1:9200"),
         "meilisearch" => Some("http://127.0.0.1:7700"),

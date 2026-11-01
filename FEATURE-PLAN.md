@@ -214,7 +214,7 @@
 ### B 批：新服务接入（P2）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
 | --- | --- | --- | --- | --- |
-| RustFS 对象存储接入：catalog 注册 + 进程/端口探测 + 控制台链接 + 数据目录纳管（对标 minio 全套含自定义覆盖） | 功能丰富性 | P2 | 用户指定（对象存储生态） | ☐ |
+| RustFS 对象存储接入：catalog 注册 + 进程/端口探测 + 控制台链接 + 数据目录纳管（对标 minio 全套含自定义覆盖） | 功能丰富性 | P2 | 用户指定（对象存储生态） | ✅ v0.72.0 |
 | 对象浏览（只读）：桶列表/对象键分页/预签名 URL（S3 API，Rust 手写签名或零依赖子进程 curl） | 功能丰富性 | P3 | 服务深化 | ☐ |
 | MongoDB 浏览器（mongosh 只读：库/集合/文档分页） | 功能丰富性 | P3 | catalog 已列 mongodb 无浏览 | ☐ |
 | 通用自定义服务注册向导（binary/端口/健康检查自填 → 纳管 catalog，超越 generic 覆盖） | 功能丰富性 | P3 | 服务生态可扩展性 | ☐ |
@@ -230,7 +230,7 @@
 ### D 批：Windows 适配（P1 立项，分阶段推进）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
 | --- | --- | --- | --- | --- |
-| W1 平台依赖盘点：全部命令/路径/权限的 unix 专依赖清单（brew/pgrep/lsof/ifconfig/osascript/qlmanage/sqlite3/networksetup/crontab/launchctl/df）产出 WIN-PORTING.md | 文档 | P1 | 用户指示「提上日程」 | ☐ |
+| W1 平台依赖盘点：全部命令/路径/权限的 unix 专依赖清单（brew/pgrep/lsof/ifconfig/osascript/qlmanage/sqlite3/networksetup/crontab/launchctl/df）产出 WIN-PORTING.md | 文档 | P1 | 用户指示「提上日程」 | ✅ v0.72.0 |
 | W2 平台抽象层：util/services/ports/hosts 的 win 分支设计（SCM/netstat/tasklist/%APPDATA%/scoop|winget 探测），先抽接口不动实现 | 功能丰富性 | P2 | W1 产出 | ☐ |
 | W3 双平台构建通道：GitHub Actions matrix + Windows NSIS/MSI 产物 | 操作性 | P2 | 可发布前提 | ☐ |
 | W4 功能降级矩阵：Windows 首版可用/隐藏/替代方案清单（Quick Look/hosts 提权/托盘差异） | 文档 | P3 | W2 产出 | ☐ |
