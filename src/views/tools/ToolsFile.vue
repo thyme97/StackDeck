@@ -7,6 +7,7 @@ import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
+import { mdToHtml } from '../../utils/markdown'
 
 const toasts = useToastStore()
 const { copy } = useCopy()
@@ -158,11 +159,25 @@ const statsRows = computed(() => {
 
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
+// Markdown 预览（F7）
+const mdIn = ref('# 标题\n\n- 列表项 **加粗**\n- 行内 `code`\n\n[链接](https://example.com)\n\n```\ncode block\n```')
+const mdOut = computed(() => mdToHtml(mdIn.value))
+
 const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
+    <!-- Markdown 预览（F7） -->
+    <div v-if="pick('markdown')" class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('tools.markdown') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.desc.markdown') }}</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+        <textarea class="input mono" rows="14" v-model="mdIn" :placeholder="t('tools.mdPh')" style="width: 100%; font-size: 12px; resize: vertical"></textarea>
+        <div class="md-view" v-html="mdOut"></div>
+      </div>
+    </div>
+
     <div v-if="pick('regex')" class="card dropzone" style="grid-column: 1 / -1" @dragover.prevent @drop="onFileDrop">
       <h3>{{ t('tools.catFile') }}</h3>
       <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">

@@ -195,6 +195,7 @@ src/
 > v0.80.0 新增：ServiceBackend trait（服务后端抽象，macOS=BrewBackend）、Windows 降级矩阵（WIN-PORTING 第七节）、双平台 CI workflow（就绪待 remote）。
 > v0.81.0 新增（F 批自主规划）：cron 表达式解析卡（中文描述 + 未来 5 次触发）、应用内剪贴板历史（后端 1s 采样，本地仅存 30 条，工具箱新「剪贴板」类）。
 > v0.82.0 新增（F 批续）：Docker 容器只读浏览（ps -a + 日志 tail，工具箱「容器」类）、MCP 工具扩容至 37 个（cron/s3/docker 入列，AI 助手可查）。
+> v0.83.0 新增（F 批续）：端口监听变更事件流（30s 快照 diff 溯源「谁占了端口」）、Markdown 实时预览卡（零依赖渲染，XSS 先转义）。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

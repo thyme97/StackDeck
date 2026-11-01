@@ -25,6 +25,7 @@ mod s3_browser;
 mod notify;
 mod netutil;
 mod php_ext;
+mod port_watch;
 mod ports;
 mod probe;
 mod projects;
@@ -157,6 +158,8 @@ pub fn run() {
 
             // 剪贴板历史采样线程（F2，开关在设置页）
             clipboard_watch::spawn_watcher();
+            // 端口监听变更事件流（F6）
+            port_watch::spawn_watcher();
 
             // 「默认组自动启动」：应用启动 3 秒后按组成员顺序启动（可选开关，默认关）
             {

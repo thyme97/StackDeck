@@ -87,6 +87,7 @@ export const TOOL_CATS: ToolCat[] = [
     label: () => t('tools.catFile'),
     subs: [
       { key: 'regex', label: () => t('tools.regex'), desc: () => D('regex') },
+      { key: 'markdown', label: () => t('tools.markdown'), desc: () => D('markdown') },
       { key: 'fileHash', label: () => t('tools.fileHash'), desc: () => D('fileHash') },
       { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
       { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') },
