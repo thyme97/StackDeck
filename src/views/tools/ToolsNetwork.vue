@@ -284,7 +284,18 @@ function buildCurl(r: { method: string; path: string; headers: [string, string][
   return parts.join(' ')
 }
 
-const mkPreview = (s: string) => (s.length > 100 ? s.slice(0, 100) + '…' : s.replace(/\s+/g, ' '))
+// F21：JSON 体格式化预览（失败回退原文）
+const prettyBody = (s: string) => {
+  try {
+    return JSON.stringify(JSON.parse(s), null, 2)
+  } catch {
+    return s
+  }
+}
+const mkPreview = (s: string) => {
+  const t = s.length > 100 ? s.slice(0, 100) + '…' : s.replace(/\s+/g, ' ')
+  return t
+}
 
 const pick = (k: string) => !props.sub || props.sub === k
 </script>
@@ -316,7 +327,7 @@ const pick = (k: string) => !props.sub || props.sub === k
           <span class="muted" style="font-size: 10px">{{ new Date(r.ts * 1000).toLocaleTimeString() }}</span>
           <b style="font-size: 11px"> {{ r.method }} {{ r.path }}</b>
           <button class="btn sm" style="font-size: 9px; padding: 1px 6px; margin-left: 6px" :title="t('mock.copyCurl')" @click="copy(buildCurl(r, mkPort)); toasts.success(t('mock.curlCopied'))">curl</button>
-          <div v-if="r.body" class="muted" style="font-size: 10.5px; word-break: break-all">{{ mkPreview(r.body) }}</div>
+          <div v-if="r.body" class="muted" style="font-size: 10.5px; word-break: break-all; white-space: pre-wrap">{{ prettyBody(r.body).length > 600 ? prettyBody(r.body).slice(0, 600) + '…' : prettyBody(r.body) }}</div>
         </div>
       </div>
       <div v-else class="muted" style="font-size: 11px">—</div>

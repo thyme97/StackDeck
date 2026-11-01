@@ -1333,6 +1333,13 @@ export async function mockInvoke<T>(
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },
         { id: 'f6e5d4c3b2', name: 'cache', image: 'redis:7', state: 'running', status: 'Up 26 hours', ports: '0.0.0.0:6379->6379/tcp' }
       ] as T
+    case 'compose_projects':
+      return [{ name: 'myapp', status: 'running(2)', configFiles: '/srv/myapp/docker-compose.yml' }] as T
+    case 'compose_project_containers':
+      return [
+        { id: 'cc1', name: 'myapp-web-1', image: 'nginx:1.27', state: 'running', status: 'Up 3 hours', ports: '0.0.0.0:8080->80/tcp' },
+        { id: 'cc2', name: 'myapp-db-1', image: 'postgres:17', state: 'running', status: 'Up 3 hours', ports: '5432/tcp' }
+      ] as T
     case 'docker_logs':
       return '2026-11-01T08:00:00Z cache: ready to accept connections\n2026-11-01T08:00:01Z cache: Background saving started (mock)' as T
     case 's3_buckets':

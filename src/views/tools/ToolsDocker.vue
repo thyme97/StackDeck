@@ -37,6 +37,37 @@ async function load() {
   }
 }
 
+// Compose 项目浏览（F20）
+interface ComposeProject {
+  name: string
+  status: string
+  configFiles: string
+}
+const composeProjs = ref<ComposeProject[]>([])
+const selProject = ref('')
+const projContainers = ref<ContainerInfo[]>([])
+const projLoading = ref(false)
+
+async function loadCompose() {
+  try {
+    composeProjs.value = await invoke<ComposeProject[]>('compose_projects')
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function pickProject(name: string) {
+  selProject.value = name
+  projLoading.value = true
+  try {
+    projContainers.value = await invoke<ContainerInfo[]>('compose_project_containers', { name })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    projLoading.value = false
+  }
+}
+
 async function viewLogs(name: string) {
   selected.value = name
   logLoading.value = true
@@ -49,7 +80,10 @@ async function viewLogs(name: string) {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadCompose()
+})
 </script>
 
 <template>
@@ -61,6 +95,33 @@ onMounted(load)
         <span v-if="loading" class="spin"></span>
         {{ t('common.refresh') }}
       </button>
+    </div>
+
+    <!-- Compose 项目（F20） -->
+    <div v-if="composeProjs.length" style="margin-bottom: 10px">
+      <div class="muted" style="font-size: 11px; margin-bottom: 6px">{{ t('docker.composeProjects') }} ({{ composeProjs.length }})</div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <button
+          v-for="cp in composeProjs"
+          :key="cp.name"
+          class="chip"
+          :class="{ on: selProject === cp.name }"
+          style="font-size: 11px"
+          :title="cp.status"
+          @click="pickProject(cp.name)"
+        >
+          {{ cp.name }}
+        </button>
+      </div>
+      <div v-if="selProject" style="margin-top: 8px">
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ selProject }} · {{ projContainers.length }} {{ t('docker.containersOf') }}</div>
+        <div v-for="c in projContainers" :key="c.id" class="mono" style="display: flex; gap: 8px; font-size: 11px; padding: 2px 0">
+          <span class="tag" :class="c.state === 'running' ? 'ok' : ''" style="font-size: 9px; padding: 1px 5px">{{ c.state }}</span>
+          <span>{{ c.name }}</span>
+          <span class="muted">{{ c.image }}</span>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" @click="viewLogs(c.name)">{{ t('docker.logs') }}</button>
+        </div>
+      </div>
     </div>
 
     <div v-if="items.length" class="dk-tablewrap">
@@ -132,5 +193,19 @@ td {
 }
 tbody tr:hover {
   background: var(--bg-2);
+}
+.chip {
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.chip.on {
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent));
+  border-color: var(--accent);
+  color: var(--accent);
 }
 </style>

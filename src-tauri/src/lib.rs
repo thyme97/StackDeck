@@ -491,6 +491,8 @@ pub fn run() {
             clipboard_watch::clipboard_clear,
             docker_cli::docker_containers,
             docker_cli::docker_logs,
+            docker_cli::compose_projects,
+            docker_cli::compose_project_containers,
             mock_server::mock_server_start,
             mock_server::mock_server_stop,
             mock_server::mock_server_list,

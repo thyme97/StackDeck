@@ -89,9 +89,107 @@ pub fn container_logs(name: &str, tail: u32) -> Result<String, String> {
     ))
 }
 
+
+// ---------- Compose 项目浏览（F20） ----------
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ComposeProject {
+    pub name: String,
+    pub status: String,
+    pub config_files: String,
+}
+
+/// 解析 `docker compose ls --format json`（数组或逐行 JSON，纯函数）
+pub fn parse_compose_ls(text: &str) -> Vec<ComposeProject> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed == "[]" {
+        return vec![];
+    }
+    let mut out = vec![];
+    let parsed: serde_json::Value = match serde_json::from_str(trimmed) {
+        Ok(v) => v,
+        Err(_) => return vec![],
+    };
+    let arr: Vec<serde_json::Value> = match parsed {
+        serde_json::Value::Array(a) => a,
+        serde_json::Value::Object(o) => vec![serde_json::Value::Object(o)],
+        _ => vec![],
+    };
+    for v in arr {
+        out.push(ComposeProject {
+            name: v.get("Name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            status: v.get("Status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            config_files: v.get("ConfigFiles").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        });
+    }
+    out
+}
+
+/// compose 项目列表
+#[tauri::command(async)]
+pub fn compose_projects() -> Result<Vec<ComposeProject>, String> {
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令（请安装 Docker Desktop）".into());
+    };
+    let out = run_capture(&bin, &["compose", "ls", "--format", "json"]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker compose ls 失败: {}", stderr.trim())
+        });
+    }
+    Ok(parse_compose_ls(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// 某项目的容器（label 过滤；复用 parse_containers）
+#[tauri::command(async)]
+pub fn compose_project_containers(name: &str) -> Result<Vec<ContainerInfo>, String> {
+    if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
+        return Err(format!("非法项目名: {name}"));
+    }
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令".into());
+    };
+    let out = run_capture(
+        &bin,
+        &["ps", "-a", "--filter", &format!("label=com.docker.compose.project={name}"), "--format", "{{json .}}"],
+    )
+    .map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker ps 失败: {}", stderr.trim())
+        });
+    }
+    Ok(parse_containers(&String::from_utf8_lossy(&out.stdout)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_compose_ls() {
+        let text = r#"[{"Name":"myapp","Status":"running(2)","ConfigFiles":"/x/docker-compose.yml"}]"#;
+        let list = parse_compose_ls(text);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "myapp");
+        assert_eq!(list[0].status, "running(2)");
+        assert!(parse_compose_ls("[]").is_empty());
+        assert!(parse_compose_ls("").is_empty());
+        assert!(parse_compose_ls("not json").is_empty());
+    }
+
+    #[test]
+    fn test_compose_name_guard() {
+        assert!(compose_project_containers("").is_err());
+        assert!(compose_project_containers("a;b").is_err());
+        assert!(compose_project_containers("a b").is_err());
+    }
 
     #[test]
     fn test_parse_containers() {
