@@ -372,6 +372,9 @@ const zh: Dict = {
   'dash.groupScriptCopied': '启动脚本已复制',
   'dash.evExport': '导出事件 CSV',
   'dash.evClear': '清空事件时间线',
+  'dash.evSearchPh': '搜索事件（服务/动作/来源）…',
+  'dash.evMore': '+100',
+
   'dash.evClearConfirm': '清空全部事件时间线（最多 200 条）？此操作不可恢复。',
   'dash.evCleared': '已清空 {n} 条事件',
   'dash.groupFromRunning': '从运行中创建',
@@ -1342,6 +1345,9 @@ const en: Dict = {
   'dash.groupScript': 'Export as shell start script (copies to clipboard)',
   'dash.groupScriptCopied': 'Start script copied',
   'dash.evClear': 'Clear event timeline',
+  'dash.evSearchPh': 'Search events (service/action/source)…',
+  'dash.evMore': '+100',
+
   'dash.evClearConfirm': 'Clear the whole event timeline (up to 200 entries)? This cannot be undone.',
   'dash.evCleared': 'Cleared {n} events',
   'dash.groupFromRunning': 'From running',

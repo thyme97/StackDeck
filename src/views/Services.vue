@@ -36,6 +36,18 @@ const router = useRouter()
 
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
+// F25：配置内容送入 Diff（sessionStorage 中转）
+async function sendToDiff(path: string, side: 'L' | 'R') {
+  try {
+    const r = await invoke<{ content: string }>('read_path', { path })
+    sessionStorage.setItem('diffPreset' + side, r.content ?? '')
+    sessionStorage.setItem('diffPresetName' + side, path.split('/').pop() ?? path)
+    toasts.success(t('svc.diffSent', { side: side === 'L' ? '左' : '右' }))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db' | 'mongo' | 's3' | 'custom'>('info')
 const logPath = ref('')
 const logContent = ref('')
@@ -1098,6 +1110,8 @@ onMounted(() => {
           <span v-if="c.exists === false" class="chip-missing">{{ t('svc.notCreated') }}</span>
           <template v-if="c.exists !== false">
             <button class="btn sm" @click="viewingFile = c.path">{{ t('common.view') }}</button>
+            <button class="btn sm" style="font-size: 10px" :title="t('svc.diffToL')" @click="sendToDiff(c.path, 'L')">→L</button>
+            <button class="btn sm" style="font-size: 10px" :title="t('svc.diffToR')" @click="sendToDiff(c.path, 'R')">→R</button>
             <button class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: c.path }).catch((e) => toasts.error(String(e)))">
               👁
             </button>

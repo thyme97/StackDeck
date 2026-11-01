@@ -16,15 +16,27 @@ import ServiceIcon from '../components/ServiceIcon.vue'
 // 最近服务事件（启停时间线）
 const recentEvents = ref<{ timestampMs: number; service: string; action: string; source: string; ok: boolean }[]>([])
 const eventFilter = ref<'all' | 'service' | 'config'>('all')
+// F24：关键字搜索 + 加载更多
+const eventQuery = ref('')
+const eventCount = ref(8)
 const isConfigEvent = (e: { source: string }) => e.source === 'watch' || e.source === 'config'
-const filteredEvents = computed(() =>
-  eventFilter.value === 'all'
-    ? recentEvents.value
-    : recentEvents.value.filter((e) => (eventFilter.value === 'config' ? isConfigEvent(e) : !isConfigEvent(e)))
-)
+const filteredEvents = computed(() => {
+  const base =
+    eventFilter.value === 'all'
+      ? recentEvents.value
+      : recentEvents.value.filter((e) => (eventFilter.value === 'config' ? isConfigEvent(e) : !isConfigEvent(e)))
+  const q = eventQuery.value.trim().toLowerCase()
+  if (!q) return base
+  return base.filter(
+    (e) =>
+      e.service.toLowerCase().includes(q) ||
+      e.action.toLowerCase().includes(q) ||
+      e.source.toLowerCase().includes(q)
+  )
+})
 async function loadEvents() {
   try {
-    recentEvents.value = await invoke('get_recent_events', { count: 8 })
+    recentEvents.value = await invoke('get_recent_events', { count: eventCount.value })
   } catch {
     /* 无事件文件时静默 */
   }
@@ -471,6 +483,10 @@ async function toggle(id: string, running: boolean) {
         <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evClear')" @click="clearEvents">🗑</button>
       </span>
     </h3>
+    <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px">
+      <input class="input" v-model="eventQuery" :placeholder="t('dash.evSearchPh')" style="font-size: 11.5px; flex: 1" />
+      <button class="btn sm" style="font-size: 10.5px" :disabled="eventCount >= 200" @click="eventCount += 100; loadEvents()">{{ t('dash.evMore') }}</button>
+    </div>
     <div v-if="!filteredEvents.length" class="muted" style="font-size: 11.5px; padding: 6px 0">{{ t('dash.evNone') }}</div>
     <div v-for="(e, i) in filteredEvents" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
       <span class="dot" :class="e.action === 'start' ? 'ok' : ''" style="width: 7px; height: 7px"></span>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 文本 Diff（DevToys）：行级 LCS 统一视图，增删着色 + 统计
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
@@ -25,6 +25,25 @@ const lines = ref<DiffLine[]>([])
 const stats = ref<DiffStats | null>(null)
 const busy = ref(false)
 
+// F25：从服务配置一键送入的预填
+const presetNote = ref('')
+onMounted(() => {
+  const l = sessionStorage.getItem('diffPresetL')
+  const r = sessionStorage.getItem('diffPresetR')
+  if (l !== null) left.value = l
+  if (r !== null) right.value = r
+  if (l !== null || r !== null) {
+    const nameL = sessionStorage.getItem('diffPresetNameL')
+    const nameR = sessionStorage.getItem('diffPresetNameR')
+    if (nameL || nameR) presetNote.value = `${nameL || 'L'} ⇄ ${nameR || 'R'}`
+    sessionStorage.removeItem('diffPresetL')
+    sessionStorage.removeItem('diffPresetR')
+    sessionStorage.removeItem('diffPresetNameL')
+    sessionStorage.removeItem('diffPresetNameR')
+  }
+})
+
+
 async function runDiff() {
   busy.value = true
   lines.value = []
@@ -48,6 +67,7 @@ function tagMark(tag: DiffTag): string {
 <template>
   <div class="card" style="grid-column: 1 / -1">
     <h3>{{ t('tools.diff') }}</h3>
+    <div v-if="presetNote" class="muted" style="font-size: 11px; margin-bottom: 6px">{{ presetNote }}</div>
     <div class="grid-2" style="align-items: start; margin-bottom: 10px">
       <div>
         <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('tools.diffOriginal') }}</div>
