@@ -5,6 +5,7 @@ import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
+import { saveFileDialog } from '../../api/dialog'
 import { useCopy } from '../../composables/useCopy'
 
 const toasts = useToastStore()
@@ -35,6 +36,34 @@ async function toggle() {
     const s = await invoke<Record<string, unknown>>('get_settings')
     await invoke('save_settings', { settings: { ...s, clipboardWatch: enabled.value } })
     toasts.success(enabled.value ? t('clip.enabled') : t('clip.disabled'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+// F26：历史导出（JSON / 纯文本）
+async function exportClip(fmt: 'json' | 'text') {
+  const exportItems: { pinned: boolean; text: string; ts?: number }[] = [
+    ...clipPins.value.map((t) => ({ pinned: true, text: t })),
+    ...items.value.map((it) => ({ pinned: false, text: it.text, ts: it.ts }))
+  ]
+  if (!exportItems.length) {
+    toasts.error(t('clip.empty'))
+    return
+  }
+  const content =
+    fmt === 'json'
+      ? JSON.stringify(exportItems, null, 2)
+      : exportItems.map((it) => (it.pinned ? '[📌] ' : '') + it.text.replace(/\n/g, '\n    ')).join('\n---\n')
+  const name = `stackdeck-clipboard-${new Date().toISOString().slice(0, 10)}.${fmt}`
+  const target = await saveFileDialog(name, [{ name: fmt.toUpperCase(), extensions: [fmt] }])
+  if (!target) {
+    toasts.success(t('clip.exportMock'))
+    return
+  }
+  try {
+    await invoke('write_file', { path: target, content })
+    toasts.success(t('clip.exported', { path: target }))
   } catch (e) {
     toasts.error(errText(e))
   }
@@ -96,6 +125,8 @@ onMounted(async () => {
       <span style="flex: 1"></span>
       <button class="btn sm" :disabled="loading" @click="load">{{ t('common.refresh') }}</button>
       <button class="btn sm danger" :disabled="!items.length" @click="clearAll">{{ t('clip.clear') }}</button>
+      <button class="btn sm" :disabled="!items.length && !clipPins.length" @click="exportClip('json')">{{ t('clip.exportJson') }}</button>
+      <button class="btn sm" :disabled="!items.length && !clipPins.length" @click="exportClip('text')">{{ t('clip.exportText') }}</button>
     </div>
     <input class="input" v-model="clipQuery" :placeholder="t('clip.searchPh')" style="margin-bottom: 8px; font-size: 12px" />
     <!-- 置顶收藏 -->

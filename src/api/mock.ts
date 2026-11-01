@@ -1335,6 +1335,8 @@ export async function mockInvoke<T>(
       ] as T
     case 'docker_container_action':
       return 'restart web (mock)' as T
+    case 'write_file':
+      return (args as { path: string }).path as T
     case 'mock_rule_list':
       return [{ prefix: '/api/v1', status: 201, body: '{"v1":true}' }] as T
     case 'mock_rule_add':

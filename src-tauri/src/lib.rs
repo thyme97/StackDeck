@@ -356,6 +356,7 @@ pub fn run() {
             hosts::write_hosts,
             hosts::restore_hosts_backup,
             files::read_path,
+            files::write_file,
             files::tail_file,
             files::reveal_path,
             files::open_text,

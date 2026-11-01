@@ -206,6 +206,7 @@ src/
 > v0.91.0 新增（F 批续）：Docker compose 项目浏览（项目→容器分组）、Mock 请求体 JSON 格式化预览。
 > v0.92.0 新增（F 批续）：Docker 容器 start/stop/restart（确认弹窗）、Mock 按路径规则响应（规则表增删）。
 > v0.93.0 新增（F 批续）：事件时间线关键字搜索 + 加载更多、服务配置一键送入 Diff（改前改后对比）。
+> v0.94.0 新增（F 批续）：剪贴板历史导出（JSON/文本落盘）、composable 单测（localStorage stub）。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

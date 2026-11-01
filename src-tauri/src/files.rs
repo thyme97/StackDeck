@@ -112,6 +112,20 @@ pub fn quick_look(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// 写文本文件（F26 导出用；2MB 上限；父目录需已存在）
+#[tauri::command(async)]
+pub fn write_file(path: String, content: String) -> Result<String, String> {
+    if content.len() > 2 * 1024 * 1024 {
+        return Err("内容过大（>2MB）".into());
+    }
+    let p = std::path::Path::new(&path);
+    if p.exists() && !p.is_file() {
+        return Err("目标路径是目录".into());
+    }
+    std::fs::write(p, content).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path)
+}
+
 /// 在 Finder 中显示
 #[tauri::command(async)]
 pub fn reveal_path(path: String) -> Result<(), String> {

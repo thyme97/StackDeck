@@ -263,6 +263,8 @@
 | Mock 按路径规则响应：规则表（path 前缀 → status/body），匹配首条否则默认；规则增删 UI | 功能丰富性 | P3 | F8 延伸 | ✅ v0.92.0 |
 | 事件时间线搜索 + 加载更多：关键字过滤（service/action/source）+「加载 100 条」（当前仅 8 条） | 操作性 | P3 | F6 延伸 | ✅ v0.93.0 |
 | 服务配置一键送入 Diff：配置 tab 文件行「→L/→R」读取内容经 sessionStorage 预填 Diff 卡（改前改后对比） | 操作性 | P3 | 自主规划（改配置高频） | ✅ v0.93.0 |
+| 剪贴板历史导出：JSON / 纯文本 saveFileDialog 落盘（files write_file 后端 + 大小上限） | 操作性 | P3 | F2 延伸 | ✅ v0.94.0 |
+| 前端 composable 测试：sqlHistory/httpHistory（localStorage stub：cap/去重/回填语义） | 操作性 | P3 | F15 延伸 | ✅ v0.94.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
