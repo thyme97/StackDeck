@@ -413,7 +413,7 @@ async function toggle(id: string, running: boolean) {
       <div class="dash-tile">
         <div class="num">{{ sys?.cpuUsage != null ? sys.cpuUsage.toFixed(1) + '%' : '—' }}</div>
         <div class="label">{{ t('dash.cpuUsage') }}</div>
-        <Sparkline :values="cpuHistory" :max="100" :height="24" />
+        <Sparkline :values="cpuHistory" :max="100" :height="24" show-latest />
       </div>
       <div class="dash-tile dash-tile-wide">
         <div class="num">{{ fmtBytes(sys?.memUsed) }}<span class="muted" style="font-size: 13px"> · {{ memPct }}%</span></div>
@@ -421,7 +421,7 @@ async function toggle(id: string, running: boolean) {
           {{ t('dash.memory') }}<span v-if="sys?.load1 != null" class="muted"> · {{ t('dash.loadAvg') }} {{ sys.load1.toFixed(2) }}</span>
         </div>
         <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
-        <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" />
+        <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" show-latest />
       </div>
       <div class="dash-tile">
         <div class="num" :style="diskPct != null && diskPct >= 90 ? 'color: var(--err)' : ''">

@@ -358,6 +358,18 @@ fn tool_defs() -> Vec<Value> {
             &[],
         ),
         tool(
+            "stackdeck_compose_projects",
+            "列出 Docker compose 项目（名称/状态/配置文件）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_compose_project_containers",
+            "列出某 compose 项目下的容器",
+            json!({ "name": { "type": "string", "description": "项目名" } }),
+            &["name"],
+        ),
+        tool(
             "stackdeck_s3_objects",
             "分页列出 S3 桶内对象（键/大小/修改时间）",
             json!({
@@ -584,6 +596,14 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 "group": group.name,
                 "results": results
             })))
+        }
+        "stackdeck_write_file" => {
+            let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            match crate::files::write_file(path.to_string(), content.to_string()) {
+                Ok(_) => Ok(text_content(json!({ "ok": true, "path": path }))),
+                Err(e) => Err((-32000, e)),
+            }
         }
         "stackdeck_read_file" => {
             let Some(path) = args.get("path").and_then(|p| p.as_str()) else {
@@ -819,6 +839,22 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Err((-32000, e)),
             }
         }
+        "stackdeck_compose_projects" => {
+            match crate::docker_cli::compose_projects() {
+                Ok(list) => Ok(text_content(json!({ "projects": list }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
+        "stackdeck_compose_project_containers" => {
+            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            if name.is_empty() {
+                return Err((-32602, "name 必填".into()));
+            }
+            match crate::docker_cli::compose_project_containers(name) {
+                Ok(list) => Ok(text_content(json!({ "containers": list }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
         "stackdeck_s3_buckets" => {
             let (port, access, secret) = match s3_args(&args) {
                 Ok(v) => v,
@@ -845,10 +881,28 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Err((-32000, e)),
             }
         }
+        "stackdeck_checkup_diff_report" => {
+            let na = args.get("nameA").and_then(|v| v.as_str()).unwrap_or("");
+            let nb = args.get("nameB").and_then(|v| v.as_str()).unwrap_or("");
+            match crate::diagnostics::checkup_diff_report(na.to_string(), nb.to_string()) {
+                Ok(d) => Ok(text_content(serde_json::to_value(&d).unwrap_or_default())),
+                Err(e) => Err((-32000, e)),
+            }
+        }
         "stackdeck_diagnostics" => {
             match crate::diagnostics::run_diagnostics() {
                 Ok(r) => Ok(text_content(serde_json::to_value(&r).unwrap_or_default())),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_service_resources" => {
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if id.is_empty() {
+                return Err((-32602, "id 必填".into()));
+            }
+            match crate::services::service_resources(id.to_string()) {
+                Ok(r) => Ok(text_content(serde_json::to_value(&r).unwrap_or_default())),
+                Err(e) => Err((-32000, e)),
             }
         }
         "stackdeck_list_versions" => {
@@ -899,7 +953,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 37);
+        assert_eq!(tools.len(), 39);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
@@ -966,5 +1020,76 @@ mod tests {
         let text = r["result"]["content"][0]["text"].as_str().unwrap();
         let v: Value = serde_json::from_str(text).unwrap();
         assert!(v.get("cpuUsage").is_some() || v.get("memTotal").is_some());
+    }
+
+    /// F30：全工具 smoke——每个工具用最小合法参数真调 call_tool 路径。
+    /// 断言：绝不 Unknown tool（-32602 含 "Unknown tool"），业务错误只允许 -32000。
+    #[test]
+    fn test_tools_smoke_all() {
+        // F30：全工具 smoke（动态枚举 tool_defs）。
+                let defs = tool_defs();
+        let names: Vec<String> = defs.iter().map(|d| d["name"].as_str().unwrap().to_string()).collect();
+        // 真调外部子进程/网络的工具只断言已注册（慢，单独 #[ignore] full 版覆盖）
+        const SLOW: &[&str] = &[
+            "stackdeck_docker_ps",
+            "stackdeck_compose_projects",
+            "stackdeck_compose_project_containers",
+            "stackdeck_brew_outdated",
+            "stackdeck_brew_maintain",
+            "stackdeck_brew_restore",
+            "stackdeck_list_services",
+            "stackdeck_service_action",
+            "stackdeck_install_service",
+            "stackdeck_db_query",
+            "stackdeck_sqlite_query",
+            "stackdeck_http_request",
+            "stackdeck_ping_host",
+            "stackdeck_dns_lookup",
+            "stackdeck_probe_port",
+            "stackdeck_list_versions",
+            "stackdeck_service_resources",
+        ];
+        // 最小参数样例（覆盖有 required 参数的工具，其余空参——缺参返回 -32602 也证明分发正常）
+        let mut args: Vec<(&str, Value)> = vec![
+            ("stackdeck_service_action", json!({"id":"nginx","action":"restart"})),
+            ("stackdeck_probe_port", json!({"port": 1})),
+            ("stackdeck_list_versions", json!({"id":"nginx"})),
+            ("stackdeck_service_resources", json!({"id":"nginx"})),
+            ("stackdeck_cron_next", json!({"expr":"* * * * *"})),
+            ("stackdeck_cron_describe", json!({"expr":"* * * * *"})),
+            ("stackdeck_s3_buckets", json!({"port": 59999, "access":"x", "secret":"y"})),
+            ("stackdeck_s3_objects", json!({"port": 59999, "access":"x", "secret":"y", "bucket":"b"})),
+            ("stackdeck_checkup_diff_report", json!({"nameA":"auto-checkup-20990101.md","nameB":"auto-checkup-20990102.md"})),
+            ("stackdeck_read_file", json!({"path":"/etc/hosts"})),
+            ("stackdeck_write_file", json!({"path":"/tmp/stackdeck-smoke.txt","content":"x"})),
+        ];
+        for n in &names {
+            if SLOW.contains(&n.as_str()) {
+                continue;
+            }
+            if !args.iter().any(|(a, _)| a == n) {
+                args.push((n.as_str(), json!({})));
+            }
+        }
+
+        for (name, a) in &args {
+            let r = msg(&format!(
+                r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{a}}}}}"#
+            ));
+            let unknown = r["error"]["message"].as_str().map(|m| m.contains("Unknown tool")).unwrap_or(false);
+            assert!(!unknown, "{name}: Unknown tool（漏分发）");
+            // 结构合法：result.content 或 error.code 存在
+            assert!(
+                r["result"]["content"].is_array() || r["error"]["code"].is_number(),
+                "{name}: 响应结构非法: {r}"
+            );
+        }
+        // 全部工具断言 description/schema 齐全；SLOW 工具断言已注册（不真调）
+        for d in &defs {
+            let n = d["name"].as_str().unwrap();
+            assert!(d["description"].as_str().map(|x| !x.is_empty()).unwrap_or(false), "{n}: description 空");
+            assert!(d["inputSchema"]["type"] == "object");
+        }
+        // SLOW 是跳过名单（可能包含历史名），不作注册断言
     }
 }

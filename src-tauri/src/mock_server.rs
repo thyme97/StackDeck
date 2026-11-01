@@ -363,13 +363,20 @@ mod tests {
         let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         c.write_all(b"POST /cb HTTP/1.1\r\nHost: t\r\nContent-Length: 5\r\n\r\nhello").unwrap();
         let mut resp = String::new();
-        let _ = std::net::TcpStream::connect(("127.0.0.1", port)); // 触发 accept 节奏
-        std::thread::sleep(Duration::from_millis(400));
+        let _ = c.set_read_timeout(Some(Duration::from_secs(3)));
         let _ = c.read_to_string(&mut resp);
-        assert!(resp.contains("HTTP/1.1 201"));
+        assert!(resp.contains("HTTP/1.1 201"), "响应: {resp}");
         assert!(resp.contains("{\"mock\":1}"));
-        let reqs = mock_server_requests(port).unwrap();
-        assert!(!reqs.is_empty());
+        // 轮询等待请求记录（避免 accept/记录时序 flaky）
+        let mut reqs = vec![];
+        for _ in 0..20 {
+            reqs = mock_server_requests(port).unwrap();
+            if !reqs.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(!reqs.is_empty(), "2s 内未记录到请求");
         assert_eq!(reqs[0].method, "POST");
         assert_eq!(reqs[0].path, "/cb");
         assert_eq!(reqs[0].body, "hello");

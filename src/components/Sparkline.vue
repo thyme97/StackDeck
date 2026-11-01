@@ -9,8 +9,10 @@ const props = withDefaults(
     max?: number
     height?: number
     color?: string
+    /** 常显最新值（右上角小数字，F31） */
+    showLatest?: boolean
   }>(),
-  { max: 100, height: 28, color: 'var(--accent)' }
+  { max: 100, height: 28, color: 'var(--accent)', showLatest: false }
 )
 
 const N = 100
@@ -94,6 +96,14 @@ const uid = `sl${Math.random().toString(36).slice(2, 8)}`
         :style="`vector-effect: non-scaling-stroke`"
       />
     </g>
+    <!-- 常显最新值（F31） -->
+    <text
+      v-if="showLatest && values.length"
+      x="99" y="8"
+      text-anchor="end"
+      :fill="color"
+      style="font-size: 7px; font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 2.5px"
+    >{{ Math.round(values[values.length - 1] * 10) / 10 }}</text>
     <!-- hover 数值气泡：HTML 层由父级 title 承担太弱，直接画 SVG text -->
     <text
       v-if="hover"
