@@ -41,6 +41,7 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'randomKey', label: () => t('tools.randomKey'), desc: () => D('randomKey') },
       { key: 'jwt', label: () => t('tools.jwt'), desc: () => D('jwt') },
       { key: 'jasypt', label: () => t('tools.jasypt'), desc: () => D('jasypt') },
+      { key: 'jsonFields', label: () => t('tools.jsonFields'), desc: () => D('jsonFields') },
       { key: 'sm3', label: () => t('tools.sm3'), desc: () => D('sm3') },
       { key: 'sm4', label: () => t('tools.sm4'), desc: () => D('sm4') },
       { key: 'sm2', label: () => t('tools.sm2'), desc: () => D('sm2') }

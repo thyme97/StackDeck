@@ -260,6 +260,34 @@ async function jasyptDecrypt() {
   }
 }
 
+// JSON 字段级 Jasypt 加解密
+const jfJson = ref('')
+const jfPwd = ref('')
+const jfFields = ref('password,secret,token')
+const jfIter = ref(1000)
+const jfOut = ref('')
+const jfInfo = ref('')
+const jfRunning = ref(false)
+
+async function jsonFieldRun(mode: 'encrypt' | 'decrypt') {
+  jfRunning.value = true
+  jfInfo.value = ''
+  try {
+    const fields = jfFields.value.split(',').map((x) => x.trim()).filter(Boolean)
+    const r = await invoke<{ result: string; processed: number; warnings: string[] }>(
+      mode === 'encrypt' ? 'json_field_encrypt' : 'json_field_decrypt',
+      { json: jfJson.value, password: jfPwd.value, fields, iterations: jfIter.value ?? 1000 }
+    )
+    jfOut.value = r.result
+    jfInfo.value = t('tools.jfProcessed', { n: r.processed }) + (r.warnings.length ? ' · ' + r.warnings.join(' ; ') : '')
+    if (r.warnings.length) toasts.error(t('tools.jfWarnings'))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    jfRunning.value = false
+  }
+}
+
 // ---- SM3 ----
 const sm3In = ref('')
 const sm3Out = ref('')
@@ -519,6 +547,25 @@ const pick = (k: string) => !props.sub || props.sub === k
         <button v-if="jpOut" class="btn sm" @click="copy(jpOut)">{{ t('common.copy') }}</button>
       </div>
       <div class="log-box mono" style="padding: 10px; word-break: break-all">{{ jpOut || '—' }}</div>
+    </div>
+
+    <!-- JSON 字段加解密 -->
+    <div v-if="pick('jsonFields')" class="card">
+      <h3>{{ t('tools.jsonFields') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.jfHint') }}</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+        <input class="input mono" v-model="jfPwd" :placeholder="t('tools.jasyptPwd')" style="flex: 1; min-width: 140px" />
+        <input class="input mono" v-model="jfFields" :placeholder="t('tools.jfFieldsPh')" style="flex: 1; min-width: 180px" />
+        <input class="input mono" type="number" v-model.number="jfIter" min="1" style="width: 90px" :title="t('tools.jasyptIter')" />
+      </div>
+      <textarea class="input mono" rows="5" v-model="jfJson" :placeholder="t('tools.jfJsonPh')" style="width: 100%; margin-bottom: 8px; font-size: 12px"></textarea>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+        <button class="btn sm primary" :disabled="jfRunning || !jfPwd || !jfJson" @click="jsonFieldRun('encrypt')">{{ t('tools.jasyptEncrypt') }}</button>
+        <button class="btn sm" :disabled="jfRunning || !jfPwd || !jfJson" @click="jsonFieldRun('decrypt')">{{ t('tools.jasyptDecrypt') }}</button>
+        <button v-if="jfOut" class="btn sm" @click="copy(jfOut)">{{ t('common.copy') }}</button>
+      </div>
+      <div v-if="jfInfo" class="muted" style="font-size: 11px; margin-bottom: 6px">{{ jfInfo }}</div>
+      <div class="log-box mono" style="padding: 10px; white-space: pre-wrap; word-break: break-all; max-height: 280px; overflow: auto">{{ jfOut || '—' }}</div>
     </div>
 
     <!-- SM3 -->

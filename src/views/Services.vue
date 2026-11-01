@@ -18,6 +18,7 @@ import RedisBrowser from './RedisBrowser.vue'
 import PhpExtensions from './PhpExtensions.vue'
 import Databases from './Databases.vue'
 import MongoBrowser from './MongoBrowser.vue'
+import ObjectBrowser from './ObjectBrowser.vue'
 import Sparkline from '../components/Sparkline.vue'
 
 const services = useServicesStore()
@@ -35,7 +36,7 @@ const router = useRouter()
 
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
-const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db' | 'mongo' | 'custom'>('info')
+const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db' | 'mongo' | 's3' | 'custom'>('info')
 const logPath = ref('')
 const logContent = ref('')
 const logLoading = ref(false)
@@ -842,6 +843,9 @@ onMounted(() => {
         <button v-if="selected.id === 'redis'" class="tab" :class="{ active: tab === 'redis' }" @click="tab = 'redis'">
           {{ t('svc.redisBrowser') }}
         </button>
+        <button v-if="['minio', 'rustfs'].includes(selected.id)" class="tab" :class="{ active: tab === 's3' }" @click="tab = 's3'">
+          {{ t('svc.objectBrowser') }}
+        </button>
         <button v-if="selected.id === 'mongodb'" class="tab" :class="{ active: tab === 'mongo' }" @click="tab = 'mongo'">
           {{ t('svc.mongoBrowser') }}
         </button>
@@ -1115,6 +1119,11 @@ onMounted(() => {
       <!-- PHP 扩展管理 -->
       <div v-else-if="tab === 'ext'">
         <PhpExtensions />
+      </div>
+
+      <!-- S3 对象浏览器（B2，minio/rustfs 共用） -->
+      <div v-else-if="tab === 's3'">
+        <ObjectBrowser :initial-port="preferredPort" />
       </div>
 
       <!-- MongoDB 浏览器（B3） -->

@@ -20,6 +20,7 @@ pub mod mcp;
 mod national;
 mod mongo_browser;
 mod netproxy;
+mod s3_browser;
 mod notify;
 mod netutil;
 mod php_ext;
@@ -424,6 +425,8 @@ pub fn run() {
             national::sm4_cbc_decrypt,
             national::jasypt_encrypt_text,
             national::jasypt_decrypt_text,
+            national::json_field_encrypt,
+            national::json_field_decrypt,
             national::sm2_keygen,
             national::sm2_sign,
             national::sm2_verify,
@@ -483,6 +486,9 @@ pub fn run() {
             mongo_browser::mongo_collections,
             mongo_browser::mongo_count,
             mongo_browser::mongo_docs,
+            s3_browser::s3_buckets,
+            s3_browser::s3_objects,
+            s3_browser::s3_presign,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

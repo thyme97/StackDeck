@@ -190,6 +190,7 @@ src/
 - [ ] **v1.1+**：跨平台（ServiceProvider 抽象：brew → scoop/winget/apt）、插件机制
 
 > v0.77.0 新增：MongoDB 浏览（mongosh 只读：库→集合→文档分页 + 计数）、util 平台抽象起步（find_binary .exe/PATH 兜底，WIN-PORTING W2a）。
+> v0.78.0 新增：S3 对象浏览（SigV4 手写只读：桶→对象分页→预签名 URL，MinIO/RustFS 通用）、工具箱 JSON 字段加解密（KitBox 收口）。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

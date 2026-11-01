@@ -1258,6 +1258,19 @@ export async function mockInvoke<T>(
           ['2', 'Bob']
         ]
       } as T
+    case 's3_buckets':
+      return ['photos', 'docs', 'backup'] as T
+    case 's3_objects':
+      return {
+        items: [
+          { key: '2026/10/cat.jpg', size: 153200, last_modified: '2026-10-20T08:30:00.000Z' },
+          { key: '2026/10/readme.txt', size: 1204, last_modified: '2026-10-21T09:00:00.000Z' }
+        ],
+        truncated: true,
+        next_token: 'mock-token-1'
+      } as T
+    case 's3_presign':
+      return 'http://127.0.0.1:9000/photos/2026/10/cat.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=mock' as T
     case 'mongo_dbs':
       return ['admin', 'config', 'local', 'shop'] as T
     case 'mongo_collections':
@@ -1271,6 +1284,18 @@ export async function mockInvoke<T>(
           ['{"$oid":"665f1a2b3c4d5e6f7081920a"}', 'Alice', 'alice@example.com', '92'],
           ['{"$oid":"665f1a2b3c4d5e6f7081920b"}', 'Bob', 'bob@example.com', '85']
         ]
+      } as T
+    case 'json_field_encrypt':
+      return {
+        result: JSON.stringify(JSON.parse((args as { json: string }).json), null, 2).replace('s3cret', 'ENC(jasypt-mock-AAAA)'),
+        processed: 2,
+        warnings: []
+      } as T
+    case 'json_field_decrypt':
+      return {
+        result: JSON.stringify(JSON.parse((args as { json: string }).json), null, 2),
+        processed: 1,
+        warnings: []
       } as T
     case 'redis_expire':
       return true as T

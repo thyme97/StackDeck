@@ -399,9 +399,128 @@ pub fn jasypt_decrypt_text(password: String, cipher_b64: String, iterations: u32
     jasypt_decrypt(&password, &cipher_b64, if iterations == 0 { 1000 } else { iterations })
 }
 
+/// JSON 字段级 Jasypt 加解密（KitBox 收口项）：任意层级 key 命中 fields 即处理其字符串值。
+/// decrypt 单字段失败不整体失败，保留原值并记 warnings（便于混排文档）。
+#[derive(Debug, serde::Serialize)]
+pub struct JsonFieldResult {
+    pub result: String,
+    pub processed: usize,
+    pub warnings: Vec<String>,
+}
+
+struct WalkCtx<'a> {
+    fields: &'a [String],
+    password: &'a str,
+    iterations: u32,
+    encrypt: bool,
+    counter: usize,
+    warnings: Vec<String>,
+}
+
+fn walk_json_fields(v: &mut serde_json::Value, ctx: &mut WalkCtx, path: &str) {
+    match v {
+        serde_json::Value::Object(map) => {
+            for (k, val) in map.iter_mut() {
+                let child = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                if ctx.fields.iter().any(|f| f == k) {
+                    if let Some(sv) = val.as_str() {
+                        let out = if ctx.encrypt {
+                            jasypt_encrypt(ctx.password, sv, ctx.iterations)
+                        } else {
+                            jasypt_decrypt(ctx.password, sv, ctx.iterations)
+                        };
+                        match out {
+                            Ok(s) => {
+                                *val = serde_json::Value::String(s);
+                                ctx.counter += 1;
+                            }
+                            Err(e) => ctx.warnings.push(format!("{child}: {e}")),
+                        }
+                        continue;
+                    }
+                }
+                walk_json_fields(val, ctx, &child);
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for (i, val) in arr.iter_mut().enumerate() {
+                walk_json_fields(val, ctx, &format!("{path}[{i}]"));
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn json_field_process(
+    json_str: &str,
+    password: &str,
+    mode: &str,
+    fields: &[String],
+    iterations: u32,
+) -> Result<JsonFieldResult, String> {
+    if fields.is_empty() {
+        return Err("请至少指定一个字段名".into());
+    }
+    let encrypt = match mode {
+        "encrypt" => true,
+        "decrypt" => false,
+        other => return Err(format!("未知模式: {other}")),
+    };
+    let mut v: serde_json::Value = serde_json::from_str(json_str).map_err(|e| format!("JSON 解析失败: {e}"))?;
+    let mut ctx = WalkCtx {
+        fields,
+        password,
+        iterations,
+        encrypt,
+        counter: 0,
+        warnings: vec![],
+    };
+    walk_json_fields(&mut v, &mut ctx, "");
+    Ok(JsonFieldResult {
+        result: serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()),
+        processed: ctx.counter,
+        warnings: ctx.warnings,
+    })
+}
+
+#[tauri::command(async)]
+pub fn json_field_encrypt(json: String, password: String, fields: Vec<String>, iterations: u32) -> Result<JsonFieldResult, String> {
+    json_field_process(&json, &password, "encrypt", &fields, iterations)
+}
+
+#[tauri::command(async)]
+pub fn json_field_decrypt(json: String, password: String, fields: Vec<String>, iterations: u32) -> Result<JsonFieldResult, String> {
+    json_field_process(&json, &password, "decrypt", &fields, iterations)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_json_field_process_roundtrip() {
+        let json = r#"{"user":{"name":"alice","password":"s3cret","tags":["a"]},"db":{"password":"pw2","port":5432}}"#;
+        let fields = vec!["password".to_string()];
+        let enc = json_field_process(json, "pw", "encrypt", &fields, 100).unwrap();
+        assert_eq!(enc.processed, 2);
+        assert!(enc.warnings.is_empty());
+        assert!(!enc.result.contains("s3cret"));
+        assert!(enc.result.contains("alice")); // 未命中字段不动
+        // 混排：一个字段故意解不开（未加密值）→ warning 但成功
+        let mixed = r#"{"password":"not-a-jasypt-blob"}"#;
+        let dec = json_field_process(mixed, "pw", "decrypt", &fields, 100).unwrap();
+        assert_eq!(dec.processed, 0);
+        assert_eq!(dec.warnings.len(), 1);
+        assert!(dec.result.contains("not-a-jasypt-blob")); // 保留原值
+        // 解密回原文
+        let dec2 = json_field_process(&enc.result, "pw", "decrypt", &fields, 100).unwrap();
+        assert_eq!(dec2.processed, 2);
+        let back: serde_json::Value = serde_json::from_str(&dec2.result).unwrap();
+        assert_eq!(back["user"]["password"], "s3cret");
+        assert_eq!(back["user"]["name"], "alice");
+        assert!(json_field_process("{}", "pw", "encrypt", &[], 100).is_err());
+        assert!(json_field_process("{bad", "pw", "encrypt", &fields, 100).is_err());
+    }
 
     #[test]
     fn test_sm3_standard_vectors() {
