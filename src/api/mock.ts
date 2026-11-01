@@ -1344,6 +1344,8 @@ export async function mockInvoke<T>(
       return { ok: true, output: 'nginx: the configuration file /opt/homebrew/etc/nginx/nginx.conf syntax is ok (mock)' } as T
     case 'selfheal_report_export':
       return '/Users/me/Library/Application Support/com.stackdeck.app/reports/selfheal-202611.md (mock)' as T
+    case 'cron_next_batch':
+      return [1761980400, null, 1761984000] as T
     case 'backup_file':
       return ((args as { path: string }).path + '.stackdeck.bak') as T
     case 'write_file':

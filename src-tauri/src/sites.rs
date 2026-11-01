@@ -211,6 +211,15 @@ pub fn generate_nginx_conf(site: &Site, cert: Option<&str>, key: Option<&str>) -
         c.push_str(&format!("    listen {};\n", site.port));
     }
     c.push_str(&format!("    server_name {};\n", site.domain));
+    // 站点独立日志（G7）：/opt/homebrew/var/log/nginx/{domain}.log
+    c.push_str(&format!(
+        "    access_log \"/opt/homebrew/var/log/nginx/{}.access.log\";\n",
+        site.domain
+    ));
+    c.push_str(&format!(
+        "    error_log \"/opt/homebrew/var/log/nginx/{}.error.log\";\n",
+        site.domain
+    ));
     // 反代模式：代理本机应用端口（proxy_port=0 视为非法，回退静态）
     let proxy = site.mode == "proxy" && site.proxy_port > 0;
     if !proxy {

@@ -180,11 +180,19 @@ async function del(s: Site) {
   }
 }
 
+// 站点日志（G7）：nginx vhost 约定路径
+const logFile = ref('')
+function siteLog(s: Site, kind: 'access' | 'error') {
+  logFile.value = `/opt/homebrew/var/log/nginx/${s.domain}.${kind}.log`
+}
+
 // 站点右键菜单
 function siteMenu(e: MouseEvent, s: Site) {
   const items: ContextMenuItem[] = [
     { label: t('sites.open'), action: () => openSite(s) },
     { label: t('svc.probe'), action: () => probeSite(s) },
+    { label: t('sites.errorLog'), action: () => siteLog(s, 'error') },
+    { label: t('sites.accessLog'), action: () => siteLog(s, 'access') },
     {
       label: t('svc.reveal'),
       action: () => {
@@ -312,7 +320,10 @@ onMounted(() => {
         <span class="tag info">{{ s.server }}</span>
         <span v-if="s.mode === 'proxy'" class="tag mono" style="font-size: 10px">↔ :{{ s.proxyPort }}</span>
         <span v-if="s.php" class="tag" :class="phpRunning() ? '' : 'warn'" :title="phpRunning() ? '' : t('sites.phpNotRunning')">
-          {{ t('sites.php') }}<template v-if="!phpRunning()"> ⚠</template>
+          {{ t('sites.php') }}<template v-if="!phpRunning()"> ⚠  <Modal v-if="logFile" :title="t('sites.logTitle')" :subtitle="logFile" @close="logFile = ''">
+    <FileViewer :path="logFile" />
+  </Modal>
+</template>
         </span>
         <span v-if="s.ssl" class="tag" :class="certTag(s).cls" :title="certTag(s).title">SSL</span>
         <span v-if="s.enabled" class="tag mono" :class="inHosts(s) ? 'ok' : ''" style="font-size: 10px">

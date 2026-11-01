@@ -52,7 +52,28 @@ pub fn save_crontab(content: String) -> Result<serde_json::Value, String> {
     }
 }
 
-/// 批量解析 crontab 表达式为中文语义描述（特例匹配 + 字段拼接回退）
+/// 批量下次触发（F39）：每个表达式返回下一次触发 Unix 秒（解析失败为 null）
+#[tauri::command(async)]
+pub fn cron_next_batch(exprs: Vec<String>) -> Vec<Option<u64>> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    exprs
+        .iter()
+        .map(|e| {
+            let expr = e.trim();
+            let expr = expr.split('#').next().unwrap_or("").trim();
+            let fields: Vec<&str> = expr.split_whitespace().collect();
+            if fields.len() < 5 {
+                return None;
+            }
+            let five = fields[..5].join(" ");
+            crate::cron_expr::cron_next(&five, now, 1).ok().and_then(|v| v.first().copied())
+        })
+        .collect()
+}
+
 #[tauri::command(async)]
 pub fn describe_cron(exprs: Vec<String>) -> Vec<String> {
     exprs.iter().map(|e| describe_cron_expr(e.trim())).collect()

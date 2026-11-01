@@ -11,6 +11,7 @@ const saving = ref(false)
 const loadedEmpty = ref(false)
 
 // 语义预览：对每条 cron 表达式调用后端描述器
+const nextRuns = ref<(number | null)[]>([])
 const previews = ref<{ expr: string; desc: string }[]>([])
 let previewTimer: number | undefined
 
@@ -33,6 +34,13 @@ async function runPreview() {
   try {
     const descs = await invoke<string[]>('describe_cron', { exprs })
     previews.value = exprs.map((expr, i) => ({ expr, desc: descs[i] ?? '' }))
+    // F39：下次触发时间（逐表达式，失败为 null）
+    try {
+      const nexts = await invoke<(number | null)[]>('cron_next_batch', { exprs })
+      nextRuns.value = nexts
+    } catch {
+      nextRuns.value = []
+    }
   } catch {
     previews.value = []
   }
@@ -183,7 +191,10 @@ onMounted(() => {
 
       <div v-if="previewList.length" style="margin-top: 12px">
         <div class="muted" style="font-size: 11.5px; margin-bottom: 6px">{{ t('crontab.preview') }}</div>
-        <div v-for="(p, i) in previewList" :key="i" class="path-row" style="padding: 5px 10px">
+        <div v-for="(p, i) in previewList" :key="i" class="path-row" style="padding: 5px 10px; flex-wrap: wrap">
+          <span v-if="nextRuns[i]" class="tag ok mono" style="font-size: 10px" :title="t('crontab.nextRun')">
+            {{ new Date(nextRuns[i]! * 1000).toLocaleString() }}
+          </span>
           <span class="mono" style="font-size: 11.5px; flex: none">{{ p.expr }}</span>
           <span style="flex: 1"></span>
           <span class="tag info" style="font-size: 10.5px">{{ p.desc || '—' }}</span>

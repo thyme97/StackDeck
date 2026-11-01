@@ -399,6 +399,7 @@ pub fn run() {
             crontab::get_crontab,
             crontab::save_crontab,
             crontab::describe_cron,
+            crontab::cron_next_batch,
             projects::get_projects,
             projects::scan_projects,
             projects::save_project,
