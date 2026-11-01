@@ -510,6 +510,28 @@ fn check_port_attribution(
     }
 }
 
+/// 检查 17：Docker CLI 已装但 daemon 未运行（info——容器/Compose 管理不可用）
+fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
+    let Some(bin) = crate::docker_cli::docker_bin() else {
+        return; // 未装 Docker 不提示（不算问题）
+    };
+    let ok = std::process::Command::new(&bin)
+        .args(["info", "--format", "ok"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if !ok {
+        out.push(issue(
+            "docker-daemon-down",
+            "info",
+            "Docker 已安装但 daemon 未运行".to_string(),
+            "Docker CLI 存在但守护进程未启动——容器浏览与 Compose 项目管理暂不可用。启动 Docker Desktop 后即可正常使用。".to_string(),
+            None,
+            None,
+        ));
+    }
+}
+
 pub fn run_checks(
     catalog: &[CatalogGroup],
     sites: &[Site],
@@ -536,6 +558,7 @@ pub fn run_checks(
     check_backups_size(&mut issues);
     check_port_attribution(catalog, overrides, &mut issues);
     check_reports_size(&mut issues);
+    check_docker_daemon(&mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);

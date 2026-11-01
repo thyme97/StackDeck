@@ -166,3 +166,6 @@
 | --- | --- | --- | --- | --- |
 | Docker Compose 项目级操作：restart/stop/up -d（-f ConfigFiles + -p 项目名，动词白名单 + 名称守卫）+ Compose 项目行按钮组 + MCP stackdeck_compose_action | 功能丰富性 | P2 | 自主规划（F20/F22 延伸，对标 FlyEnv Docker 管理） | ✅ 1.0.7 |
 | 站点批量探活：站点页头「全部探活」逐站 probe_port + 汇总 toast（X 正常 · Y 失败） | 操作性 | P3 | 自主规划（排障工作流） | ✅ 1.0.7 |
+| Compose 项目日志：compose -p -f logs --tail + 项目行「日志」按钮（复用日志展示区）+ MCP stackdeck_compose_logs | 功能丰富性 | P3 | 自主规划（H1 延伸） | ✅ 1.0.8 |
+| 诊断检查器 docker_daemon：CLI 已装但 daemon 未运行时 info 提示（Compose 管理不可用） | 操作性 | P3 | 自主规划（H1 配套） | ✅ 1.0.8 |
+| 站点搜索过滤：页头搜索框按域名/路径过滤 + 无匹配空态 | 操作性 | P3 | 自主规划（Ports/Services 对齐） | ✅ 1.0.8 |

@@ -1339,6 +1339,8 @@ export async function mockInvoke<T>(
       return 'restart web (mock)' as T
     case 'docker_compose_action':
       return `compose ${(args as { action: string }).action} myapp (mock)` as T
+    case 'docker_compose_logs':
+      return '2026-11-02T08:00:00Z myapp-web-1: ready (mock)\n2026-11-02T08:00:01Z myapp-db-1: database system is ready (mock)' as T
     case 'first_run_check':
       return false as T
     case 'finish_first_run':

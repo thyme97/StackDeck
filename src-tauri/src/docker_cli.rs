@@ -3,7 +3,7 @@
 
 use crate::util::{find_binary, run_capture};
 
-fn docker_bin() -> Option<String> {
+pub(crate) fn docker_bin() -> Option<String> {
     find_binary("docker", false)
         .or_else(|| {
             let p = std::path::PathBuf::from("/usr/local/bin/docker");
@@ -241,6 +241,53 @@ pub fn docker_compose_action(name: String, action: String, config_files: Option<
     compose_action_inner(&name, &action, config_files.as_deref())
 }
 
+/// Compose 项目日志（H3）：compose -p name -f cfg logs --tail N（合并 stdout+stderr）
+pub fn compose_logs_inner(name: &str, config_files: Option<&str>, tail: u32) -> Result<String, String> {
+    if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
+        return Err(format!("非法项目名: {name}"));
+    }
+    let cfgs: Vec<&str> = config_files
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if cfgs.is_empty() {
+        return Err("缺少 compose 配置文件路径（请刷新项目列表后重试）".into());
+    }
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令".into());
+    };
+    let tail = tail.clamp(1, 1000);
+    let mut args: Vec<&str> = vec!["compose", "-p", name];
+    for cfg in &cfgs {
+        args.push("-f");
+        args.push(cfg);
+    }
+    let tail_s = tail.to_string();
+    args.extend(["logs", "--tail", &tail_s]);
+    let out = run_capture(&bin, &args).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker compose logs 失败: {}", stderr.trim())
+        });
+    }
+    Ok(format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    ))
+}
+
+/// Compose 项目日志（H3）命令包装
+#[tauri::command(async)]
+pub fn docker_compose_logs(name: String, config_files: Option<String>, tail: Option<u32>) -> Result<String, String> {
+    compose_logs_inner(&name, config_files.as_deref(), tail.unwrap_or(60))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,6 +312,13 @@ mod tests {
         // 缺 ConfigFiles 拒绝
         assert!(compose_action_inner("web", "up", None).is_err());
         assert!(compose_action_inner("web", "restart", Some(" , ")).is_err());
+    }
+
+    #[test]
+    fn test_compose_logs_guard() {
+        assert!(compose_logs_inner("", Some("/x/dc.yml"), 60).is_err());
+        assert!(compose_logs_inner("a b", Some("/x/dc.yml"), 60).is_err());
+        assert!(compose_logs_inner("web", None, 60).is_err());
     }
 
     #[test]

@@ -378,6 +378,16 @@ fn tool_defs() -> Vec<Value> {
             &["name"],
         ),
         tool(
+            "stackdeck_compose_logs",
+            "查看 compose 项目日志（尾部 N 行）",
+            json!({
+                "name": { "type": "string", "description": "项目名" },
+                "config_files": { "type": "string", "description": "compose 配置文件（逗号分隔）" },
+                "tail": { "type": "integer", "description": "行数，默认 60" }
+            }),
+            &["name", "config_files"],
+        ),
+        tool(
             "stackdeck_compose_action",
             "对 compose 项目执行操作（up=启动 up -d / stop / restart）",
             json!({
@@ -874,6 +884,18 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Err((-32000, e)),
             }
         }
+        "stackdeck_compose_logs" => {
+            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let cfg = args.get("config_files").and_then(|v| v.as_str());
+            let tail = args.get("tail").and_then(|v| v.as_u64()).map(|v| v as u32);
+            if name.is_empty() {
+                return Err((-32602, "name 必填".into()));
+            }
+            match crate::docker_cli::compose_logs_inner(name, cfg, tail.unwrap_or(60)) {
+                Ok(text) => Ok(text_content(json!({ "ok": true, "logs": text }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
         "stackdeck_compose_action" => {
             let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("");
@@ -994,7 +1016,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 41);
+        assert_eq!(tools.len(), 42);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
@@ -1076,6 +1098,7 @@ mod tests {
             "stackdeck_compose_projects",
             "stackdeck_compose_project_containers",
             "stackdeck_compose_action",
+            "stackdeck_compose_logs",
             "stackdeck_brew_outdated",
             "stackdeck_brew_maintain",
             "stackdeck_brew_restore",

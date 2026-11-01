@@ -26,6 +26,7 @@ const selected = ref('')
 const logs = ref('')
 const loading = ref(false)
 const logLoading = ref(false)
+const logsOfLabel = ref('')
 
 async function load() {
   loading.value = true
@@ -107,8 +108,24 @@ async function composeAct(name: string, action: 'start' | 'stop' | 'restart') {
 async function viewLogs(name: string) {
   selected.value = name
   logLoading.value = true
+  logsOfLabel.value = t('docker.logsOf', { name })
   try {
     logs.value = await invoke<string>('docker_logs', { name, tail: 60 })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    logLoading.value = false
+  }
+}
+
+// Compose 项目日志（H3）
+async function composeViewLogs(name: string) {
+  const cfg = composeProjs.value.find((p) => p.name === name)?.configFiles ?? ''
+  selected.value = name
+  logLoading.value = true
+  logsOfLabel.value = t('docker.composeLogsOf', { name })
+  try {
+    logs.value = await invoke<string>('docker_compose_logs', { name, configFiles: cfg, tail: 60 })
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -155,6 +172,7 @@ onMounted(() => {
           <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="composeAct(selProject, 'start')">▶ start</button>
           <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="composeAct(selProject, 'restart')">↻</button>
           <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="composeAct(selProject, 'stop')">■</button>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="composeViewLogs(selProject)">{{ t('docker.logs') }}</button>
         </div>
         <div v-for="c in projContainers" :key="c.id" class="mono" style="display: flex; gap: 8px; font-size: 11px; padding: 2px 0">
           <span class="tag" :class="c.state === 'running' ? 'ok' : ''" style="font-size: 9px; padding: 1px 5px">{{ c.state }}</span>
@@ -204,7 +222,7 @@ onMounted(() => {
 
     <template v-if="selected">
       <div class="muted" style="font-size: 11px; margin: 10px 0 4px">
-        {{ t('docker.logsOf', { name: selected }) }}
+        {{ logsOfLabel }}
         <button class="btn sm" style="margin-left: 8px" @click="copy(logs)">{{ t('common.copy') }}</button>
       </div>
       <div class="log-box mono" style="padding: 10px; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-all">

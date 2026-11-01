@@ -98,6 +98,14 @@ async function probeSite(s: Site) {
 
 // 站点批量探活（H2）：逐站 probe_port，徽章随 probeMap 实时更新，结束汇总 toast
 const probingAll = ref(false)
+
+// 站点搜索过滤（H5）：域名/路径匹配
+const query = ref('')
+const filteredSites = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return sites.sites
+  return sites.sites.filter((s) => s.domain.toLowerCase().includes(q) || s.root.toLowerCase().includes(q))
+})
 async function probeAll() {
   if (probingAll.value) return
   probingAll.value = true
@@ -317,6 +325,7 @@ onMounted(() => {
   <div class="page-head">
     <h1>{{ t('nav.sites') }}</h1>
     <span class="spacer"></span>
+    <input class="input" :placeholder="t('sites.search')" v-model="query" style="width: 180px" />
     <button class="btn sm" :disabled="probingAll" @click="probeAll">
       <span v-if="probingAll" class="spin"></span>
       {{ t('sites.probeAll') }}
@@ -329,9 +338,9 @@ onMounted(() => {
     <button class="btn primary sm" @click="add">{{ t('sites.add') }}</button>
   </div>
 
-  <div class="site-grid" v-if="sites.sites.length">
+  <div class="site-grid" v-if="filteredSites.length">
     <div
-      v-for="s in sites.sites"
+      v-for="s in filteredSites"
       :key="s.id"
       class="site-card"
       :class="{ off: !s.enabled, dragging: dragId === s.id, over: overId === s.id && dragId !== s.id }"
@@ -381,11 +390,14 @@ onMounted(() => {
       </div>
     </div>
   </div>
-  <div class="card" v-else style="margin-bottom: 14px">
+  <div class="card" v-else-if="!query.trim()" style="margin-bottom: 14px">
     <EmptyState kind="globe" :title="t('sites.empty')">
       <button class="btn sm primary" @click="add">{{ t('sites.add') }}</button>
       <button class="btn sm" @click="syncHostsNow">{{ t('sites.syncHostsNow') }}</button>
     </EmptyState>
+  </div>
+  <div v-else class="muted" style="text-align: center; padding: 28px 0; font-size: 12.5px">
+    {{ t('sites.noMatch') }}
   </div>
 
   <div class="grid-2" style="align-items: start">
