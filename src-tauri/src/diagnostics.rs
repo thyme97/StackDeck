@@ -510,6 +510,31 @@ fn check_port_attribution(
     }
 }
 
+/// 检查 18：crontab 5 段表达式语法错误（warn，复用 cron_expr::parse_cron）
+fn check_crontab_syntax(cron_raw: &str, out: &mut Vec<DiagnosticIssue>) {
+    for (i, line) in cron_raw.lines().enumerate() {
+        let l = line.trim();
+        if l.is_empty() || l.starts_with('#') || l.starts_with('@') {
+            continue;
+        }
+        let fields: Vec<&str> = l.split_whitespace().collect();
+        if fields.len() < 5 {
+            continue; // 环境变量行/残缺行不在此判定
+        }
+        let expr = fields[..5].join(" ");
+        if crate::cron_expr::parse_cron(&expr).is_err() {
+            out.push(issue(
+                &format!("crontab-syntax-{}", i + 1),
+                "warn",
+                format!("crontab 第 {} 行表达式无法解析", i + 1),
+                format!("表达式「{expr}」不是合法的 5 段 cron 表达式，对应任务可能不会按预期触发。可在「计划任务」页核对。").to_string(),
+                None,
+                None,
+            ));
+        }
+    }
+}
+
 /// 检查 17：Docker CLI 已装但 daemon 未运行（info——容器/Compose 管理不可用）
 fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
     let Some(bin) = crate::docker_cli::docker_bin() else {
@@ -532,6 +557,7 @@ fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // 诊断聚合入口，参数各表一域（同 catalog 先例）
 pub fn run_checks(
     catalog: &[CatalogGroup],
     sites: &[Site],
@@ -540,6 +566,7 @@ pub fn run_checks(
     hosts_raw: &str,
     disk_free_bytes: Option<u64>,
     overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    cron_raw: &str,
 ) -> DiagnosticReport {
     let mut issues: Vec<DiagnosticIssue> = vec![];
     check_service_errors(catalog, &mut issues);
@@ -559,6 +586,7 @@ pub fn run_checks(
     check_port_attribution(catalog, overrides, &mut issues);
     check_reports_size(&mut issues);
     check_docker_daemon(&mut issues);
+    check_crontab_syntax(cron_raw, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -574,6 +602,13 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
     let hosts_raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
     let disk_free = disk_free_bytes("/");
     let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
+    let cron_raw = std::process::Command::new(crate::crontab::crontab_bin())
+        .args(["-l"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
     Ok(run_checks(
         &catalog,
         &sites,
@@ -582,6 +617,7 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
         &hosts_raw,
         disk_free,
         &overrides,
+        &cron_raw,
     ))
 }
 
@@ -870,6 +906,20 @@ mod tests {
     }
 
     #[test]
+    fn test_crontab_syntax() {
+        let mut out: Vec<DiagnosticIssue> = vec![];
+        let raw = "# comment\n*/5 * * * * echo ok\n99 * * * * echo bad\nMAILTO=a@b.c\n0 25 * * * echo bad2\n@daily echo at\n";
+        check_crontab_syntax(raw, &mut out);
+        assert_eq!(out.len(), 2, "99 分与 25 时两行应报错");
+        assert!(out[0].id.starts_with("crontab-syntax-"));
+        assert_eq!(out[0].severity, "warn");
+        // 全合法 → 空
+        let mut out2: Vec<DiagnosticIssue> = vec![];
+        check_crontab_syntax("*/5 * * * * ok\n0 3 * * 1-5 weekly\n", &mut out2);
+        assert!(out2.is_empty());
+    }
+
+    #[test]
     fn test_score_math() {
         // 0 问题 → 100
         let report = run_checks(
@@ -883,6 +933,7 @@ mod tests {
             "",
             None,
             &std::collections::HashMap::new(),
+            "",
         );
         assert_eq!(report.score, 100);
     }

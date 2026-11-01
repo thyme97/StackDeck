@@ -203,6 +203,13 @@ async function viewLog(p: ProjectWithState) {
 const typeIcon = (kind: string) =>
   ({ node: '⬢', php: '🐘', docker: '🐳', rust: '🦀', go: '🐹', git: '📦' }[kind] ?? '📁')
 
+// 框架过滤（H7）：徽章集合 → chips 一键过滤
+const fwFilter = ref('')
+const fwOptions = computed(() => [...new Set(projects.value.map((p) => p.framework).filter((f): f is string => !!f))])
+const filteredProjects = computed(() =>
+  fwFilter.value ? projects.value.filter((p) => p.framework === fwFilter.value) : projects.value
+)
+
 onMounted(() => {
   load()
   pollTimer = window.setInterval(load, 5000)
@@ -232,8 +239,13 @@ onBeforeUnmount(() => {
 
   <div class="muted" style="font-size: 11.5px; margin-bottom: 14px">{{ t('projects.scanHint') }}</div>
 
-  <div class="card" v-if="projects.length" style="padding: 6px 12px">
-    <div v-for="p in projects" :key="p.id" class="path-row" @contextmenu="projectMenu($event, p)">
+  <div v-if="fwOptions.length" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center">
+    <button class="fw-chip" :class="{ on: fwFilter === '' }" @click="fwFilter = ''">{{ t('common.all') }}</button>
+    <button v-for="fw in fwOptions" :key="fw" class="fw-chip" :class="{ on: fwFilter === fw }" @click="fwFilter = fw">{{ fw }}</button>
+  </div>
+
+  <div class="card" v-if="filteredProjects.length" style="padding: 6px 12px">
+    <div v-for="p in filteredProjects" :key="p.id" class="path-row" @contextmenu="projectMenu($event, p)">
       <span style="font-size: 15px">{{ typeIcon(p.type) }}</span>
       <span class="path" style="font-weight: 700">{{ p.name }}</span>
       <span class="tag info">{{ p.type }}</span>
@@ -330,3 +342,20 @@ onBeforeUnmount(() => {
     </template>
   </Modal>
 </template>
+
+<style scoped>
+.fw-chip {
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.fw-chip.on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+</style>

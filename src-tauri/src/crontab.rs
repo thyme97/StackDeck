@@ -1,7 +1,7 @@
 //! 用户 crontab 读写（crontab 命令本身无需 sudo）。
 
 /// 解析/校验交给前端即可；这里只负责读写。
-fn crontab_bin() -> &'static str {
+pub(crate) fn crontab_bin() -> &'static str {
     "/usr/bin/crontab"
 }
 

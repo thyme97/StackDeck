@@ -234,6 +234,7 @@ src/
 > **1.0.6**（2026-11-02）：项目框架识别徽章（package.json / composer.json 推断）+ MCP cron_next_batch（40 工具）。
 > **1.0.7**（2026-11-02）：Docker Compose 项目级操作（start/stop/restart + MCP 41 工具）、站点批量探活；修复 macOS 下 Mock/目录分享偶发空读断连（accept 继承 O_NONBLOCK）。
 > **1.0.8**（2026-11-02）：Compose 项目日志（MCP 42 工具）、诊断新增 Docker daemon 检查器、站点搜索过滤。
+> **1.0.9**（2026-11-02）：诊断 crontab 语法检查器、项目框架过滤 chips。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

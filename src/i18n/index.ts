@@ -991,6 +991,7 @@ const zh: Dict = {
   'projects.deleted': '项目已删除',
   'projects.started': '已启动',
   'projects.stopped': '已停止',
+  'common.all': '全部',
   'projects.autoBadge': '自动发现',
 
   // ===== 环境变量 =====
@@ -2011,6 +2012,7 @@ const en: Dict = {
   'projects.deleted': 'Project deleted',
   'projects.started': 'Started',
   'projects.stopped': 'Stopped',
+  'common.all': 'All',
   'projects.autoBadge': 'auto',
 
   // ===== Environment =====

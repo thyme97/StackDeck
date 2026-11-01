@@ -169,3 +169,5 @@
 | Compose 项目日志：compose -p -f logs --tail + 项目行「日志」按钮（复用日志展示区）+ MCP stackdeck_compose_logs | 功能丰富性 | P3 | 自主规划（H1 延伸） | ✅ 1.0.8 |
 | 诊断检查器 docker_daemon：CLI 已装但 daemon 未运行时 info 提示（Compose 管理不可用） | 操作性 | P3 | 自主规划（H1 配套） | ✅ 1.0.8 |
 | 站点搜索过滤：页头搜索框按域名/路径过滤 + 无匹配空态 | 操作性 | P3 | 自主规划（Ports/Services 对齐） | ✅ 1.0.8 |
+| 诊断检查器 crontab 语法：逐行 parse_cron 校验 5 段表达式，非法行 warn（复用 cron_expr） | 操作性 | P3 | 自主规划（F1 延伸） | ✅ 1.0.9 |
+| 项目框架过滤：Projects 页框架 chips 一键过滤（G8 延伸） | 界面美化 | P3 | 自主规划（G8 延伸） | ✅ 1.0.9 |
