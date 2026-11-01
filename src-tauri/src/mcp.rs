@@ -324,7 +324,73 @@ fn tool_defs() -> Vec<Value> {
             json!({}),
             &[],
         ),
+        tool(
+            "stackdeck_cron_next",
+            "解析 5 段 cron 表达式，返回未来 N 次触发时间（Unix 秒）",
+            json!({
+                "expr": { "type": "string", "description": "5 段表达式，如 */15 9-17 * * 1-5" },
+                "count": { "type": "integer", "description": "次数，默认 5，最大 20" }
+            }),
+            &["expr"],
+        ),
+        tool(
+            "stackdeck_cron_describe",
+            "把 5 段 cron 表达式翻译成中文描述（如 每天 02:30）",
+            json!({
+                "expr": { "type": "string", "description": "5 段表达式" }
+            }),
+            &["expr"],
+        ),
+        tool(
+            "stackdeck_s3_buckets",
+            "列出本地 S3 兼容对象存储（MinIO/RustFS）的桶",
+            json!({
+                "port": { "type": "integer", "description": "S3 API 端口，如 9000" },
+                "access": { "type": "string", "description": "Access Key" },
+                "secret": { "type": "string", "description": "Secret Key" }
+            }),
+            &["port", "access", "secret"],
+        ),
+        tool(
+            "stackdeck_docker_ps",
+            "列出本机全部 Docker 容器（名称/镜像/状态/端口，含已停止）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_s3_objects",
+            "分页列出 S3 桶内对象（键/大小/修改时间）",
+            json!({
+                "port": { "type": "integer", "description": "S3 API 端口" },
+                "access": { "type": "string" },
+                "secret": { "type": "string" },
+                "bucket": { "type": "string", "description": "桶名" },
+                "prefix": { "type": "string", "description": "前缀过滤，可为空" },
+                "maxKeys": { "type": "integer", "description": "每页数量，默认 50" }
+            }),
+            &["port", "access", "secret", "bucket"],
+        ),
     ]
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn s3_args(args: &Value) -> Result<(u16, String, String), String> {
+    let port = args.get("port").and_then(|v| v.as_u64()).unwrap_or(0);
+    if port == 0 || port > 65535 {
+        return Err("port 必填（1-65535）".into());
+    }
+    let access = args.get("access").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let secret = args.get("secret").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if access.is_empty() || secret.is_empty() {
+        return Err("access/secret 必填".into());
+    }
+    Ok((port as u16, access, secret))
 }
 
 fn text_content(v: Value) -> Value {
@@ -726,6 +792,59 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 "events": events
             })))
         }
+        "stackdeck_cron_next" => {
+            let expr = args.get("expr").and_then(|v| v.as_str()).unwrap_or("");
+            if expr.is_empty() {
+                return Err((-32602, "expr 必填".into()));
+            }
+            let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(5) as u32;
+            match crate::cron_expr::cron_next(expr, now_secs(), count) {
+                Ok(list) => Ok(text_content(json!({ "next": list }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
+        "stackdeck_cron_describe" => {
+            let expr = args.get("expr").and_then(|v| v.as_str()).unwrap_or("");
+            if expr.is_empty() {
+                return Err((-32602, "expr 必填".into()));
+            }
+            match crate::cron_expr::cron_describe(expr) {
+                Ok(desc) => Ok(text_content(json!({ "description": desc }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
+        "stackdeck_docker_ps" => {
+            match crate::docker_cli::list_containers() {
+                Ok(list) => Ok(text_content(json!({ "containers": list }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
+        "stackdeck_s3_buckets" => {
+            let (port, access, secret) = match s3_args(&args) {
+                Ok(v) => v,
+                Err(e) => return Err((-32602, e)),
+            };
+            match crate::s3_browser::list_buckets(port, &access, &secret) {
+                Ok(b) => Ok(text_content(json!({ "buckets": b }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
+        "stackdeck_s3_objects" => {
+            let (port, access, secret) = match s3_args(&args) {
+                Ok(v) => v,
+                Err(e) => return Err((-32602, e)),
+            };
+            let bucket = args.get("bucket").and_then(|v| v.as_str()).unwrap_or("");
+            if bucket.is_empty() {
+                return Err((-32602, "bucket 必填".into()));
+            }
+            let prefix = args.get("prefix").and_then(|v| v.as_str()).unwrap_or("");
+            let max_keys = args.get("maxKeys").and_then(|v| v.as_u64()).unwrap_or(50) as u32;
+            match crate::s3_browser::list_objects(port, &access, &secret, bucket, prefix, "", max_keys) {
+                Ok(page) => Ok(text_content(json!({ "items": page.items, "truncated": page.truncated }))),
+                Err(e) => Err((-32000, e)),
+            }
+        }
         "stackdeck_diagnostics" => {
             match crate::diagnostics::run_diagnostics() {
                 Ok(r) => Ok(text_content(serde_json::to_value(&r).unwrap_or_default())),
@@ -764,10 +883,23 @@ mod tests {
     }
 
     #[test]
+    fn test_call_cron_describe() {
+        let r = msg(r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"stackdeck_cron_describe","arguments":{"expr":"30 2 * * *"}}}"#);
+        let text = r["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("每天 02:30"));
+        let r2 = msg(r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"stackdeck_cron_next","arguments":{"expr":"* * * * *","count":2}}}"#);
+        let t2 = r2["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(t2.contains("next"));
+        // 非法表达式 → -32000
+        let r3 = msg(r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"stackdeck_cron_describe","arguments":{"expr":"bad"}}}"#);
+        assert_eq!(r3["error"]["code"], -32000);
+    }
+
+    #[test]
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 32);
+        assert_eq!(tools.len(), 37);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

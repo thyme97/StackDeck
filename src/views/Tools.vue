@@ -15,6 +15,7 @@ import ToolsEnv from './tools/ToolsEnv.vue'
 import ToolsDotenv from './tools/ToolsDotenv.vue'
 import ToolsBrew from './tools/ToolsBrew.vue'
 import ToolsClipboard from './tools/ToolsClipboard.vue'
+import ToolsDocker from './tools/ToolsDocker.vue'
 import ToolsHttp from './tools/ToolsHttp.vue'
 import ToolsDiff from './tools/ToolsDiff.vue'
 import ToolsJsonYaml from './tools/ToolsJsonYaml.vue'
@@ -41,7 +42,8 @@ const COMP: Record<string, unknown> = {
   network: markRaw(ToolsNetwork),
   file: markRaw(ToolsFile),
   env: markRaw(ToolsEnv),
-  clipboard: markRaw(ToolsClipboard)
+  clipboard: markRaw(ToolsClipboard),
+  containers: markRaw(ToolsDocker)
 }
 const cats = TOOL_CATS.map((c) => ({ ...c, comp: COMP[c.id] ?? ToolsEncode }))
 

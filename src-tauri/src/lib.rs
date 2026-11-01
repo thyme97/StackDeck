@@ -40,6 +40,7 @@ mod http_tool;
 mod jwt_tool;
 mod config_watch;
 mod diff_tool;
+mod docker_cli;
 mod cron_expr;
 mod db_browser;
 mod yamltoml_tool;
@@ -480,6 +481,8 @@ pub fn run() {
             cron_expr::cron_next_times,
             clipboard_watch::clipboard_list,
             clipboard_watch::clipboard_clear,
+            docker_cli::docker_containers,
+            docker_cli::docker_logs,
             cron_expr::cron_describe_expr,
             config_watch::watch_targets,
             httpshare::http_share_start,

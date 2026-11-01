@@ -1289,6 +1289,13 @@ export async function mockInvoke<T>(
       ] as T
     case 'clipboard_clear':
       return undefined as T
+    case 'docker_containers':
+      return [
+        { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },
+        { id: 'f6e5d4c3b2', name: 'cache', image: 'redis:7', state: 'running', status: 'Up 26 hours', ports: '0.0.0.0:6379->6379/tcp' }
+      ] as T
+    case 'docker_logs':
+      return '2026-11-01T08:00:00Z cache: ready to accept connections\n2026-11-01T08:00:01Z cache: Background saving started (mock)' as T
     case 's3_buckets':
       return ['photos', 'docs', 'backup'] as T
     case 's3_objects':

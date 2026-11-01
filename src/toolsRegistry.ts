@@ -111,6 +111,11 @@ export const TOOL_CATS: ToolCat[] = [
     id: 'clipboard',
     label: () => t('tools.catClipboard'),
     subs: [{ key: 'clipboard', label: () => t('clip.title'), desc: () => D('clipboard') }]
+  },
+  {
+    id: 'containers',
+    label: () => t('tools.catContainers'),
+    subs: [{ key: 'docker', label: () => t('docker.title'), desc: () => D('docker') }]
   }
 ]
 

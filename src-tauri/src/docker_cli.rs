@@ -1,0 +1,127 @@
+//! Docker 只读浏览（F5）：docker ps -a 容器表 + 容器日志 tail。零写操作。
+//! daemon 未运行时给出可操作提示（对标 FlyEnv 容器管理）。
+
+use crate::util::{find_binary, run_capture};
+
+fn docker_bin() -> Option<String> {
+    find_binary("docker", false)
+        .or_else(|| {
+            let p = std::path::PathBuf::from("/usr/local/bin/docker");
+            if p.is_file() {
+                Some(p)
+            } else {
+                None
+            }
+        })
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+fn is_daemon_down(msg: &str) -> bool {
+    msg.contains("Cannot connect") || msg.contains("no such file or directory") || msg.contains("docker.sock")
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ContainerInfo {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    pub state: String,
+    pub status: String,
+    pub ports: String,
+}
+
+/// 解析 docker ps --format '{{json .}}' 逐行 JSON（纯函数）
+pub fn parse_containers(text: &str) -> Vec<ContainerInfo> {
+    text.lines()
+        .filter_map(|l| {
+            let v: serde_json::Value = serde_json::from_str(l.trim()).ok()?;
+            Some(ContainerInfo {
+                id: v.get("ID").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                name: v.get("Names").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                image: v.get("Image").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                state: v.get("State").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                status: v.get("Status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                ports: v.get("Ports").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            })
+        })
+        .collect()
+}
+
+/// 容器列表（含已停止；daemon 未运行报友好错误）
+pub fn list_containers() -> Result<Vec<ContainerInfo>, String> {
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令（请安装 Docker Desktop）".into());
+    };
+    let out = run_capture(&bin, &["ps", "-a", "--format", "{{json .}}"]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker ps 失败: {}", stderr.trim())
+        });
+    }
+    Ok(parse_containers(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// 容器日志（--tail，只读）
+pub fn container_logs(name: &str, tail: u32) -> Result<String, String> {
+    if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
+        return Err(format!("非法容器名: {name}"));
+    }
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令".into());
+    };
+    let tail = tail.clamp(1, 1000);
+    let out = run_capture(&bin, &["logs", "--tail", &tail.to_string(), name]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker logs 失败: {}", stderr.trim())
+        });
+    }
+    Ok(format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_containers() {
+        let text = r#"{"Command":"\"nginx -g 'daemon…'\"","CreatedAt":"2026-10-30 10:00:00 +0800 CST","ID":"a1b2c3d4e5","Image":"nginx:1.27","Labels":"","LocalVolumes":"0","Mounts":"","Names":"web","Networks":"bridge","Ports":"0.0.0.0:8080->80/tcp","RunningFor":"2 days","State":"exited","Status":"Exited (0) 2 days ago"}
+{"Command":"\"redis-server\"","CreatedAt":"2026-10-31 09:00:00 +0800 CST","ID":"f6e5d4c3b2","Image":"redis:7","Labels":"","LocalVolumes":"1","Mounts":"","Names":"cache","Networks":"bridge","Ports":"0.0.0.0:6379->6379/tcp","RunningFor":"26 hours","State":"running","Status":"Up 26 hours"}
+"#;
+        let list = parse_containers(text);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "web");
+        assert_eq!(list[0].state, "exited");
+        assert_eq!(list[1].image, "redis:7");
+        assert!(list[1].ports.contains("6379"));
+        assert!(parse_containers("").is_empty());
+        assert!(parse_containers("not json\n").is_empty());
+    }
+
+    #[test]
+    fn test_container_logs_name_guard() {
+        assert!(container_logs("", 50).is_err());
+        assert!(container_logs("a;b", 50).is_err());
+        assert!(container_logs("a b", 50).is_err());
+    }
+}
+
+#[tauri::command(async)]
+pub fn docker_containers() -> Result<Vec<ContainerInfo>, String> {
+    list_containers()
+}
+
+#[tauri::command(async)]
+pub fn docker_logs(name: String, tail: u32) -> Result<String, String> {
+    container_logs(&name, tail)
+}

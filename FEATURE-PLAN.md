@@ -241,6 +241,8 @@
 | cron 表达式解析卡：5 段表达式 → 中文描述 + 未来 5 次触发时间（手写纯函数零新依赖，对标 crontab.guru/DevToys） | 操作性 | P2 | 自主规划（crontab 页配套） | ✅ v0.81.0 |
 | 应用内剪贴板历史：后端 1s 采样（pbpaste）ring buffer cap30 + 工具箱剪贴板类（点击复制/清空/开关），Maccy 精简版 | 功能丰富性 | P2 | 自主规划（Maccy 对标） | ✅ v0.81.0 |
 | 服务自动拉起策略：per-service 开关（默认关），watchdog 崩溃时自动 start + 事件记录 + 通知「已自动拉起」 | 操作性 | P2 | 自主规划（夜间场景） | ✅ 已实现（watchdog + 设置页开关，本轮核查确认；立项时未查重） |
+| MCP 工具扩容：cron_next/cron_describe/s3_buckets/s3_objects 入 MCP（32→36，AI 助手可查 cron 与对象存储） | 操作性 | P3 | 自主规划（AI 工作流） | ✅ v0.82.0（含 docker_ps，共 37 个） |
+| Docker 只读浏览：docker ps 容器表（名称/镜像/状态/端口）+ 容器日志 tail，daemon 未运行时友好提示（对标 FlyEnv Docker 管理） | 功能丰富性 | P2 | 自主规划（容器场景） | ✅ v0.82.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
