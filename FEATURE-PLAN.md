@@ -265,6 +265,7 @@
 | 服务配置一键送入 Diff：配置 tab 文件行「→L/→R」读取内容经 sessionStorage 预填 Diff 卡（改前改后对比） | 操作性 | P3 | 自主规划（改配置高频） | ✅ v0.93.0 |
 | 剪贴板历史导出：JSON / 纯文本 saveFileDialog 落盘（files write_file 后端 + 大小上限） | 操作性 | P3 | F2 延伸 | ✅ v0.94.0 |
 | 前端 composable 测试：sqlHistory/httpHistory（localStorage stub：cap/去重/回填语义） | 操作性 | P3 | F15 延伸 | ✅ v0.94.0 |
+| 全站 UI 巡检：IAB 遍历 9 类工具卡 + 全部主页面，断言无键名字面量/空白卡/渲染异常（发现问题即修） | 操作性 | P2 | 自主规划（质量轮） | ✅ v0.95.0（巡检全干净，唯一命中为 hosts.stackdeck.bak 真实文件名误报） |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

@@ -56,6 +56,14 @@ async function applyFix(issue: DiagnosticIssue) {
       case 'sync-hosts':
         await invoke('sync_sites_hosts_cmd')
         break
+      case 'copy-path-hint': {
+        // 从 issue.detail 提取失效目录，生成 sed 风格排查命令复制
+        const dirs = (issue.detail.match(/以下目录已不存在：([^。]+)。/) ?? [])[1] ?? ''
+        const cmd = `grep -rn -- "$(echo '${dirs.split(', ')[0].replace(/'/g, "\'")}') " ~/.zshrc ~/.zprofile ~/.bash_profile 2>/dev/null || echo '目录在 PATH 缓存或系统级配置中'`
+        await invoke('copy_text', { text: cmd })
+        toasts.success(t('checkup.pathHintCopied'))
+        break
+      }
       default:
         toasts.error(`未知修复动作: ${issue.fixId}`)
     }

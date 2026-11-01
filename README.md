@@ -207,6 +207,7 @@ src/
 > v0.92.0 新增（F 批续）：Docker 容器 start/stop/restart（确认弹窗）、Mock 按路径规则响应（规则表增删）。
 > v0.93.0 新增（F 批续）：事件时间线关键字搜索 + 加载更多、服务配置一键送入 Diff（改前改后对比）。
 > v0.94.0 新增（F 批续）：剪贴板历史导出（JSON/文本落盘）、composable 单测（localStorage stub）。
+> v0.95.0 新增（F 批续）：全站 UI 巡检通过（9 类卡+9 主页面零缺键零空卡）、PATH 失效目录一键复制排查命令。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

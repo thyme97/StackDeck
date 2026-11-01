@@ -198,7 +198,7 @@ fn check_path(env: &EnvInfo, out: &mut Vec<DiagnosticIssue>) {
             "info",
             format!("PATH 中有 {} 个失效目录", missing.len()),
             format!("以下目录已不存在：{}。建议从 shell 配置中移除。", missing.join(", ")),
-            None,
+            Some("copy-path-hint"),
             None,
         ));
     }
