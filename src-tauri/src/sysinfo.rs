@@ -114,7 +114,7 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
     parse_memory(&stat, memsize)
 }
 
-fn read_loadavg() -> Option<(f64, f64, f64)> {
+pub fn read_loadavg() -> Option<(f64, f64, f64)> {
     let out = std::process::Command::new("/usr/sbin/sysctl")
         .args(["-n", "vm.loadavg"])
         .output()

@@ -319,15 +319,20 @@ const sys = ref<SysInfo | null>(null)
 // CPU / 内存历史（40 点，约 3.5 分钟趋势）
 const cpuHistory = ref<number[]>([])
 const memHistory = ref<number[]>([])
+const loadHistory = ref<number[]>([])
 const HISTORY_MAX = 40
 
-function pushHistory(cpu: number | null, mem: number) {
+function pushHistory(cpu: number | null, mem: number, load1: number | null) {
   if (cpu != null) {
     cpuHistory.value.push(cpu)
     if (cpuHistory.value.length > HISTORY_MAX) cpuHistory.value.shift()
   }
   memHistory.value.push(mem)
   if (memHistory.value.length > HISTORY_MAX) memHistory.value.shift()
+  if (load1 != null) {
+    loadHistory.value.push(load1)
+    if (loadHistory.value.length > HISTORY_MAX) loadHistory.value.shift()
+  }
 }
 let timer: number | undefined
 
@@ -336,9 +341,8 @@ async function loadSys() {
     sys.value = await invoke<SysInfo>('get_sysinfo')
     pushHistory(
       sys.value?.cpuUsage ?? null,
-      sys.value?.memTotal && sys.value?.memUsed != null
-        ? (sys.value.memUsed / sys.value.memTotal) * 100
-        : 0
+      sys.value?.memTotal && sys.value?.memUsed != null ? (sys.value.memUsed / sys.value.memTotal) * 100 : 0,
+      sys.value?.load1 ?? null
     )
   } catch {
     /* ignore */
@@ -349,10 +353,11 @@ onMounted(() => {
   // 跨重启趋势：先读落盘指标历史（cap 120，取最近 40 对齐 Sparkline）
   invoke('metrics_load')
     .then((list) => {
-      const arr = list as { cpu: number | null; mem: number }[]
+      const arr = list as { cpu: number | null; mem: number; load1?: number | null }[]
       if (Array.isArray(arr) && arr.length) {
         cpuHistory.value = arr.slice(-HISTORY_MAX).filter((x) => x.cpu != null).map((x) => x.cpu as number)
         memHistory.value = arr.slice(-HISTORY_MAX).map((x) => x.mem)
+        loadHistory.value = arr.slice(-HISTORY_MAX).filter((x) => x.load1 != null).map((x) => x.load1 as number)
       }
     })
     .catch(() => {})
@@ -449,6 +454,7 @@ async function toggle(id: string, running: boolean) {
         </div>
         <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
         <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" show-latest />
+        <Sparkline v-if="loadHistory.length >= 2" :values="loadHistory" :max="8" :height="24" color="#d98a1f" show-latest />
       </div>
       <div class="dash-tile">
         <div class="num" :style="diskPct != null && diskPct >= 90 ? 'color: var(--err)' : ''">

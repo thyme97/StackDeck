@@ -250,6 +250,7 @@ pub fn run() {
                             let _ = settings::save_health_to(&dir, &map);
                             if tick.is_multiple_of(2) {
                                 let (cpu, mem) = crate::sysinfo::cpu_mem_snapshot();
+                                let load1 = crate::sysinfo::read_loadavg().map(|l| l.0);
                                 let mut list = settings::load_metrics_from(&dir);
                                 list.push(settings::MetricsSample {
                                     ts_ms: std::time::SystemTime::now()
@@ -258,6 +259,7 @@ pub fn run() {
                                         .unwrap_or(0),
                                     cpu,
                                     mem,
+                                    load1,
                                 });
                                 settings::save_metrics_to(&dir, &mut list);
                             }

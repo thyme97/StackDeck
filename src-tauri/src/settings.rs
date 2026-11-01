@@ -412,6 +412,9 @@ pub struct MetricsSample {
     pub ts_ms: u64,
     pub cpu: Option<f64>,
     pub mem: f64,
+    /// 系统负载 1 分钟（G6，旧数据缺省）
+    #[serde(default)]
+    pub load1: Option<f64>,
 }
 
 pub const METRICS_CAP: usize = 120;
@@ -670,7 +673,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("stackdeck-metrics-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let mut list: Vec<MetricsSample> = (0..130)
-            .map(|i| MetricsSample { ts_ms: i as u64 * 60000, cpu: Some(12.5), mem: 60.0 + i as f64 / 10.0 })
+            .map(|i| MetricsSample { ts_ms: i as u64 * 60000, cpu: Some(12.5), mem: 60.0 + i as f64 / 10.0, load1: Some(2.0 + i as f64 / 50.0) })
             .collect();
         save_metrics_to(&dir, &mut list);
         let back = load_metrics_from(&dir);
