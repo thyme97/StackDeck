@@ -1,0 +1,88 @@
+//! 告警外送（E 批）：webhook 推送，飞书/钉钉/Slack 三格式。
+//! 零新依赖：curl 子进程 POST（5s 超时，失败静默——通知不阻塞主流程）。
+
+/// 构造 webhook 请求体（纯函数，单测覆盖三格式）
+pub fn build_payload(kind: &str, title: &str, text: &str) -> String {
+    let esc = |v: &str| {
+        let mut out = String::with_capacity(v.len() + 8);
+        for c in v.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\n' => out.push_str("\\n"),
+                '\r' => {}
+                c => out.push(c),
+            }
+        }
+        out
+    };
+    let (t, x) = (esc(title), esc(text));
+    match kind {
+        "dingtalk" => format!("{{\"msgtype\":\"text\",\"text\":{{\"content\":\"{t}\\n{x}\"}}}}"),
+        "slack" => format!("{{\"text\":\"{t}\\n{x}\"}}"),
+        // 默认飞书
+        _ => format!("{{\"msg_type\":\"text\",\"content\":{{\"text\":\"{t}\\n{x}\"}}}}"),
+    }
+}
+
+/// POST webhook（curl 子进程；失败返回 Err 但调用方一般静默）
+pub fn post_webhook(url: &str, kind: &str, title: &str, text: &str) -> Result<(), String> {
+    if url.is_empty() {
+        return Ok(());
+    }
+    let body = build_payload(kind, title, text);
+    let out = std::process::Command::new("/usr/bin/curl")
+        .args([
+            "-sS",
+            "-m",
+            "5",
+            "-X",
+            "POST",
+            "-H",
+            "Content-Type: application/json",
+            "-d",
+            &body,
+            url,
+        ])
+        .output()
+        .map_err(|e| format!("curl 启动失败: {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+/// 组合：从设置读配置并发送（异步线程调用；全部失败静默）
+pub fn notify_async(data_dir: &std::path::Path, title: &str, text: &str) {
+    let (url, kind) = crate::settings::load_notify(data_dir);
+    if url.is_empty() {
+        return;
+    }
+    let title = title.to_string();
+    let text = text.to_string();
+    std::thread::spawn(move || {
+        let _ = post_webhook(&url, &kind, &title, &text);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_build_payload() {
+        let p = build_payload("feishu", "自动体检告警", "健康分 80\n第二行");
+        assert!(p.contains("\"msg_type\":\"text\""));
+        assert!(p.contains("自动体检告警\\n健康分 80\\n第二行"));
+        let d = build_payload("dingtalk", "t", "x");
+        assert!(d.contains("\"msgtype\":\"text\""));
+        let s = build_payload("slack", "t", "x");
+        assert!(s.starts_with("{\"text\":"));
+        // 引号转义
+        let q = build_payload("slack", "a\"b", "x");
+        assert!(q.contains("a\\\"b"));
+        // 未知 kind 回退飞书
+        assert!(build_payload("other", "t", "x").contains("msg_type"));
+    }
+}

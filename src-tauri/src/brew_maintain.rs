@@ -196,3 +196,52 @@ pub fn brew_cleanup_dry() -> Result<(Vec<String>, f64), String> {
 pub fn brew_cleanup_run() -> Result<String, String> {
     cleanup_run()
 }
+
+// ---------------------------------------------------------------------------
+// 环境快照恢复（E 批）：Brewfile-* 一键 bundle install
+// ---------------------------------------------------------------------------
+
+/// 列出 reports/ 下的 Brewfile 快照（文件名倒序）
+#[tauri::command(async)]
+pub fn list_env_snapshots() -> Vec<String> {
+    let dir = crate::mcp_data_dir().join("reports");
+    let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
+    let mut names: Vec<String> = rd
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with("Brewfile-") && !n.ends_with(".md"))
+        .collect();
+    names.sort();
+    names.reverse();
+    names
+}
+
+/// brew bundle install 恢复（同步执行，可能数分钟；校验文件名防路径注入）
+#[tauri::command(async)]
+pub fn brew_restore(file: String) -> Result<String, String> {
+    if !file.starts_with("Brewfile-") || file.contains('/') || file.contains("..") {
+        return Err("非法快照名".into());
+    }
+    let path = crate::mcp_data_dir().join("reports").join(&file);
+    if !path.is_file() {
+        return Err(format!("快照不存在: {file}"));
+    }
+    let brew = crate::util::brew_path().ok_or("未找到 Homebrew")?;
+    let out = std::process::Command::new(&brew)
+        .args(["bundle", "install", "--file", &path.to_string_lossy()])
+        .output()
+        .map_err(|e| format!("brew bundle 启动失败: {e}"))?;
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // 输出尾部（进度行多，取最后 40 行足够）
+    let tail: Vec<&str> = text.lines().collect();
+    let start = tail.len().saturating_sub(40);
+    if out.status.success() {
+        Ok(format!("恢复完成 ✓\n{}", tail[start..].join("\n")))
+    } else {
+        Err(format!("恢复失败（部分包可能已装/名称变更）：\n{}", tail[start..].join("\n")))
+    }
+}

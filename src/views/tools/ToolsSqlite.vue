@@ -4,6 +4,7 @@
 import { ref } from 'vue'
 import { invoke } from '../../api/client'
 import { pickFile, saveFileDialog } from '../../api/dialog'
+import { loadSqlHistory, pushSqlHistory, type SqlHistoryItem } from '../../composables/sqlHistory'
 import { useToastStore } from '../../stores/services'
 import { errText, toCsv } from '../../utils'
 import { t } from '../../i18n'
@@ -94,6 +95,8 @@ interface SqlRows {
 const sqlText = ref('')
 const sqlResult = ref<SqlRows | null>(null)
 const sqlRunning = ref(false)
+const sqlHistory = ref<SqlHistoryItem[]>([])
+sqlHistory.value = loadSqlHistory()
 async function runSql() {
   if (!dbPath.value || !sqlText.value.trim()) return
   sqlRunning.value = true
@@ -101,6 +104,8 @@ async function runSql() {
     sqlResult.value = await invoke<SqlRows>('sqlite_query', {
       path: dbPath.value, sql: sqlText.value
     })
+    pushSqlHistory(sqlText.value, dbPath.value)
+    sqlHistory.value = loadSqlHistory()
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -216,6 +221,15 @@ function cellText(v: unknown): string {
         <button class="btn sm primary" :disabled="sqlRunning || !sqlText.trim()" @click="runSql">
           <span v-if="sqlRunning" class="spin"></span>{{ t('db.run') }}
         </button>
+        <select
+          v-if="sqlHistory.length"
+          class="input"
+          style="width: auto; font-size: 11.5px; padding: 2px 6px; max-width: 200px"
+          @change="sqlText = ($event.target as HTMLSelectElement).value; ($event.target as HTMLSelectElement).selectedIndex = 0"
+        >
+          <option value="">🕘 {{ t('db.sqlHistory') }} ({{ sqlHistory.length }})</option>
+          <option v-for="(h, i) in sqlHistory" :key="i" :value="h.sql">{{ h.sql.slice(0, 40) }}（{{ h.target }}）</option>
+        </select>
         <button v-if="sqlResult && sqlResult.rows.length" class="btn sm" @click="copySqlCsv">📋 {{ t('common.copyCsv') }}</button>
         <span v-if="sqlResult" class="muted" style="font-size: 11px">{{ sqlResult.rows.length }} 行</span>
       </div>

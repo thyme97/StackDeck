@@ -230,6 +230,10 @@ export interface AppSettings {
   serviceOverrides?: Record<string, Record<string, string>>
   /** 服务备注（id → 文本，详情信息 tab 编辑） */
   serviceNotes?: Record<string, string>
+  /** 通知 webhook URL（空 = 关闭） */
+  notifyWebhook?: string
+  /** webhook 格式：feishu | dingtalk | slack */
+  notifyWebhookKind?: string
 }
 
 export interface EnvVar {

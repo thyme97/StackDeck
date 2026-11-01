@@ -7,6 +7,7 @@ import { useToastStore } from '../stores/services'
 import { errText, toCsv } from '../utils'
 import { t } from '../i18n'
 import { confirmDialog } from '../composables/confirm'
+import { loadSqlHistory, pushSqlHistory, type SqlHistoryItem } from '../composables/sqlHistory'
 import type { DbEntry } from '../types'
 
 const props = defineProps<{ serviceId: string; port: number }>()
@@ -204,6 +205,10 @@ const sqlOpen = ref(false)
 const sqlText = ref('')
 const sqlResult = ref<TableRows | null>(null)
 const sqlRunning = ref(false)
+const sqlHistory = ref<SqlHistoryItem[]>([])
+onMounted(() => {
+  sqlHistory.value = loadSqlHistory()
+})
 async function runSql() {
   if (!browseDb.value || !sqlText.value.trim()) return
   sqlRunning.value = true
@@ -211,6 +216,8 @@ async function runSql() {
     sqlResult.value = await invoke<TableRows>('db_query', {
       serviceId: props.serviceId, port: props.port, name: browseDb.value, sql: sqlText.value
     })
+    pushSqlHistory(sqlText.value, `${props.serviceId}:${browseDb.value}`)
+    sqlHistory.value = loadSqlHistory()
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -335,6 +342,15 @@ async function copyCsv(columns: string[], rows: string[][]) {
             <button v-if="sqlResult && sqlResult.rows.length" class="btn sm" @click="copyCsv(sqlResult.columns, sqlResult.rows)">
               📋 {{ t('common.copyCsv') }}
             </button>
+            <select
+              v-if="sqlHistory.length"
+              class="input"
+              style="width: auto; font-size: 11.5px; padding: 2px 6px; max-width: 200px"
+              @change="sqlText = ($event.target as HTMLSelectElement).value; ($event.target as HTMLSelectElement).selectedIndex = 0"
+            >
+              <option value="">🕘 {{ t('db.sqlHistory') }} ({{ sqlHistory.length }})</option>
+              <option v-for="(h, i) in sqlHistory" :key="i" :value="h.sql">{{ h.sql.slice(0, 40) }}（{{ h.target }}）</option>
+            </select>
             <span v-if="sqlResult" class="muted" style="font-size: 11px">{{ sqlResult.rows.length }} {{ t('db.rowsUnit') }}</span>
           </div>
           <div v-if="sqlResult" style="overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px; margin-top: 8px">

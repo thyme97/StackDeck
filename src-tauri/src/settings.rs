@@ -55,6 +55,12 @@ pub struct Settings {
     /// 服务备注（id → 文本；详情信息 tab 编辑）
     #[serde(default)]
     pub service_notes: std::collections::HashMap<String, String>,
+    /// 通知 webhook URL（空 = 关闭；告警外送）
+    #[serde(default)]
+    pub notify_webhook: String,
+    /// webhook 消息格式：feishu | dingtalk | slack
+    #[serde(default)]
+    pub notify_webhook_kind: String,
 }
 
 fn default_true_watch() -> bool {
@@ -93,6 +99,8 @@ impl Default for Settings {
             share_dir: String::new(),
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::new(),
+            notify_webhook: String::new(),
+            notify_webhook_kind: "feishu".into(),
         }
     }
 }
@@ -404,6 +412,15 @@ pub fn load_service_order(data_dir: &std::path::Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// 读通知配置（webhook URL + 格式；URL 空 = 关闭）
+pub fn load_notify(dir: &std::path::Path) -> (String, String) {
+    std::fs::read_to_string(dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| (s.notify_webhook, if s.notify_webhook_kind.is_empty() { "feishu".into() } else { s.notify_webhook_kind }))
+        .unwrap_or_default()
+}
+
 /// 从数据目录读看护名单（watchdog 线程每轮从盘上读，改设置即时生效）
 pub fn load_auto_restart(data_dir: &std::path::Path) -> Vec<String> {
     std::fs::read_to_string(data_dir.join("settings.json"))
@@ -615,6 +632,8 @@ mod tests {
             share_dir: "/tmp/share".into(),
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::from([("redis".to_string(), "主缓存".to_string())]),
+            notify_webhook: "https://open.feishu.cn/open-apis/bot/v2/hook/xxx".into(),
+            notify_webhook_kind: "feishu".into(),
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
@@ -627,6 +646,7 @@ mod tests {
         assert_eq!(back.service_order, vec!["redis", "mysql"]);
         assert_eq!(back.share_dir, "/tmp/share");
         assert_eq!(back.service_notes.get("redis").map(String::as_str), Some("主缓存"));
+        assert_eq!(back.notify_webhook_kind, "feishu");
         // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
         let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
         assert!(!legacy.auto_start_group);

@@ -31,6 +31,48 @@ const mcpConfig = computed(() =>
   )
 )
 
+// ===== 通知外送（webhook）=====
+const webhookUrl = ref('')
+const webhookKind = ref('feishu')
+const webhookSaving = ref(false)
+async function saveWebhook() {
+  webhookSaving.value = true
+  try {
+    await settings.save({ notifyWebhook: webhookUrl.value.trim(), notifyWebhookKind: webhookKind.value })
+    toasts.success(t('settings.webhookSaved'))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    webhookSaving.value = false
+  }
+}
+
+// ===== 环境快照（Brewfile-* 恢复）=====
+const snapshots = ref<string[]>([])
+const restoring = ref(false)
+const restoreMsg = ref('')
+async function loadSnapshots() {
+  try {
+    snapshots.value = await invoke<string[]>('list_env_snapshots')
+  } catch {
+    snapshots.value = []
+  }
+}
+async function restoreSnapshot(file: string) {
+  if (!(await confirmDialog(t('settings.restoreConfirm', { file })))) return
+  restoring.value = true
+  restoreMsg.value = ''
+  try {
+    restoreMsg.value = await invoke<string>('brew_restore', { file })
+    toasts.success(t('settings.restoreDone'))
+  } catch (e) {
+    restoreMsg.value = errText(e)
+    toasts.error(errText(e))
+  } finally {
+    restoring.value = false
+  }
+}
+
 // ===== 数据迁移：设置+站点 导出/导入 =====
 const migrating = ref(false)
 
@@ -128,7 +170,10 @@ onMounted(async () => {
     watchList.value = await invoke<string[]>('watch_targets')
   } catch { /* 非关键信息 */ }
   loadBackups()
-})
+
+  webhookUrl.value = settings.settings.notifyWebhook ?? ''
+  webhookKind.value = settings.settings.notifyWebhookKind || 'feishu'
+  loadSnapshots()})
 
 // ===== 服务自动恢复看护（watchdog）=====
 // 仅常驻服务可看护（运行时没有启停语义）；空名单 = 关闭
@@ -342,6 +387,33 @@ const tabs: { id: Tab; label: () => string }[] = [
         {{ t('settings.watching').replace('{n}', String(watchList.length)) }}：
         <span class="mono">{{ watchList.slice(0, 6).map((p) => p.split('/').pop()).join('、') }}{{ watchList.length > 6 ? ' …' : '' }}</span>
       </div>    </div>
+
+    <!-- 通知外送 -->
+    <div class="card">
+      <h3>🔔 {{ t('settings.webhook') }}</h3>
+      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.webhookHint') }}</p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+        <select class="input" v-model="webhookKind" style="width: 110px">
+          <option value="feishu">飞书</option>
+          <option value="dingtalk">钉钉</option>
+          <option value="slack">Slack</option>
+        </select>
+        <input class="input mono" v-model="webhookUrl" :placeholder="t('settings.webhookPh')" style="flex: 1; min-width: 240px" />
+        <button class="btn sm primary" :disabled="webhookSaving" @click="saveWebhook">{{ t('common.save') }}</button>
+      </div>
+    </div>
+
+    <!-- 环境快照恢复 -->
+    <div class="card" v-if="snapshots.length">
+      <h3>📦 {{ t('settings.snapshots') }} ({{ snapshots.length }})</h3>
+      <div v-for="f in snapshots" :key="f" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
+        <span class="mono" style="font-weight: 600">{{ f }}</span>
+        <span class="muted" style="font-size: 11px">brew bundle install</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" :disabled="restoring" @click="restoreSnapshot(f)">{{ t('settings.restore') }}</button>
+      </div>
+      <pre v-if="restoreMsg" class="log-box mono" style="padding: 10px; max-height: 200px; margin-top: 8px">{{ restoreMsg }}</pre>
+    </div>
 
     <!-- 数据迁移：设置+站点 导出/导入 -->
     <div class="card">

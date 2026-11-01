@@ -19,6 +19,7 @@ mod hosts;
 pub mod mcp;
 mod national;
 mod netproxy;
+mod notify;
 mod netutil;
 mod php_ext;
 mod ports;
@@ -194,6 +195,9 @@ pub fn run() {
                                     "checkup://alert",
                                     serde_json::json!({ "score": score, "errors": errors, "path": path }),
                                 );
+                                let dir2 = dir.clone();
+                                let text = format!("健康分 {score}，{errors} 个 error\n报告：{path}");
+                                notify::notify_async(&dir2, "StackDeck 自动体检告警", &text);
                             }
                         }
                         // 环境快照：每日导出 Brewfile（重装/迁移重建环境用）；与上次 diff 有增减则入时间线
@@ -290,6 +294,12 @@ pub fn run() {
                                 let _ = handle.emit(
                                     "watchdog://restart",
                                     serde_json::json!({ "id": svc.id, "ok": ok }),
+                                );
+
+                                notify::notify_async(
+                                    &dir,
+                                    "StackDeck 看护自动恢复",
+                                    &format!("服务 {} 已自动重启（{}）", svc.id, if ok { "成功" } else { "失败" }),
                                 );
                             }
                         }
@@ -422,6 +432,8 @@ pub fn run() {
             env_tool::env_parse_text,
             env_tool::env_file_save,
             brew_maintain::brew_outdated,
+            brew_maintain::list_env_snapshots,
+            brew_maintain::brew_restore,
             brew_maintain::brew_upgrade,
             brew_maintain::brew_cleanup_dry,
             brew_maintain::brew_cleanup_run,

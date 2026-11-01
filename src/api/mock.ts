@@ -1206,6 +1206,10 @@ export async function mockInvoke<T>(
       return 'c2FsdGl2Y2lwaGVydGV4dGFtcGxl ZASYPTMOCK==' as T
     case 'jasypt_decrypt_text':
       return 'mock 解密结果' as T
+    case 'list_env_snapshots':
+      return ['Brewfile-20261031', 'Brewfile-20261030'] as T
+    case 'brew_restore':
+      return '恢复完成 ✓\nFormula installed (mock)' as T
     case 'list_checkup_reports':
       return [
         {
