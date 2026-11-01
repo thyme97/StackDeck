@@ -302,6 +302,53 @@ fn check_override_paths(
     }
 }
 
+/// 检查 11：跨服务自定义端口登记冲突（声明层面，与运行时监听冲突检查互补）
+fn check_override_port_conflicts(
+    overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    out: &mut Vec<DiagnosticIssue>,
+) {
+    use std::collections::HashMap;
+    // 端口 → 登记它的服务列表（值统一 "kind:name" 与 catalog schema 对照，只看 Port kind 字段）
+    let mut port_owners: HashMap<u16, Vec<String>> = HashMap::new();
+    for (svc, fields) in overrides {
+        let schema = crate::catalog::override_schema(svc);
+        for (key, value) in fields {
+            let is_port = schema.iter().any(|f| f.key == key && matches!(f.kind, crate::catalog::OverrideKind::Port))
+                || key.to_lowercase().contains("port");
+            if !is_port {
+                continue;
+            }
+            for part in value.split(',') {
+                if let Ok(p) = part.trim().parse::<u16>() {
+                    if p > 0 {
+                        let owners = port_owners.entry(p).or_default();
+                        if !owners.iter().any(|o| o == svc) {
+                            owners.push(svc.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (port, owners) in port_owners {
+        if owners.len() < 2 {
+            continue;
+        }
+        out.push(issue(
+            &format!("override-port-conflict-{port}"),
+            "warn",
+            format!("端口 {} 被多个服务登记", port),
+            format!(
+                "{} 均在自定义覆盖中登记了端口 {}——探活归属可能混淆，请确认是否为预期配置。",
+                owners.join("、"),
+                port
+            ),
+            None,
+            None,
+        ));
+    }
+}
+
 pub fn run_checks(
     catalog: &[CatalogGroup],
     sites: &[Site],
@@ -322,6 +369,7 @@ pub fn run_checks(
     check_host_duplicates(hosts_raw, &mut issues);
     check_server_missing(sites, catalog, &mut issues);
     check_override_paths(overrides, &mut issues);
+    check_override_port_conflicts(overrides, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -583,6 +631,36 @@ mod tests {
         assert_eq!(parse_score_line("健康分：**87 / 100**"), Some(87));
         assert_eq!(parse_score_line("没有分数"), None);
         assert_eq!(parse_score_line(""), None);
+    }
+
+    #[test]
+    fn test_override_port_conflict() {
+        let mut o1 = std::collections::HashMap::new();
+        o1.insert("port".to_string(), "6380, 6381".to_string());
+        let mut o2 = std::collections::HashMap::new();
+        o2.insert("port".to_string(), "6380".to_string());
+        let mut overrides = std::collections::HashMap::new();
+        overrides.insert("redis".to_string(), o1.clone());
+        overrides.insert("memcached".to_string(), o2);
+        let mut out = vec![];
+        check_override_port_conflicts(&overrides, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, "override-port-conflict-6380");
+        assert!(out[0].detail.contains("redis") && out[0].detail.contains("memcached"));
+        // 单服务多端口不告警
+        let mut m = std::collections::HashMap::new();
+        m.insert("redis".to_string(), o1.clone());
+        let mut out2 = vec![];
+        check_override_port_conflicts(&m, &mut out2);
+        assert!(out2.is_empty());
+        // 端口 0 / 非数字忽略
+        let mut bad = std::collections::HashMap::new();
+        bad.insert("port".to_string(), "0, abc".to_string());
+        let mut m2 = std::collections::HashMap::new();
+        m2.insert("redis".to_string(), bad);
+        let mut out3 = vec![];
+        check_override_port_conflicts(&m2, &mut out3);
+        assert!(out3.is_empty());
     }
 
     #[test]

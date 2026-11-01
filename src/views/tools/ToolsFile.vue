@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 文件：哈希 / Base64（原生文件选择器）
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { invoke } from '../../api/client'
 import { pickFile } from '../../api/dialog'
 import { useToastStore } from '../../stores/services'
@@ -123,6 +123,31 @@ function fmtSize(n: number): string {
   return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'
 }
 
+// ---- 文本统计：字数/行数/字节/最长行/词频 ----
+const statsIn = ref('')
+const statsLines = computed(() => (statsIn.value ? statsIn.value.split('\n') : []))
+const statsWords = computed(() => {
+  const freq = new Map<string, number>()
+  for (const w of statsIn.value.toLowerCase().match(/[a-z\u4e00-\u9fa5][a-z0-9\u4e00-\u9fa5_-]*/g) ?? []) {
+    if (w.length < 2) continue
+    freq.set(w, (freq.get(w) ?? 0) + 1)
+  }
+  return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+})
+const statsRows = computed(() => {
+  if (!statsIn.value) return []
+  const bytes = new TextEncoder().encode(statsIn.value).length
+  const longest = statsLines.value.reduce((m, l) => Math.max(m, l.length), 0)
+  return [
+    { k: t('tools.stChars'), v: String(statsIn.value.length) },
+    { k: t('tools.stWords'), v: String((statsIn.value.match(/\S+/g) ?? []).length) },
+    { k: t('tools.stLines'), v: String(statsLines.value.length) },
+    { k: t('tools.stNonEmpty'), v: String(statsLines.value.filter((l) => l.trim()).length) },
+    { k: t('tools.stLongest'), v: String(longest) },
+    { k: t('tools.stBytes'), v: String(bytes) }
+  ]
+})
+
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
@@ -203,4 +228,30 @@ const pick = (k: string) => !props.sub || props.sub === k
       </div>
     </div>
   </div>
+    <!-- 文本统计 -->
+    <div v-if="pick('textStats')" class="card">
+      <h3>{{ t('tools.textStats') }}</h3>
+      <textarea
+        v-model="statsIn"
+        class="input mono"
+        rows="6"
+        style="width: 100%; font-size: 12px; resize: vertical; margin-bottom: 10px"
+        :placeholder="t('tools.stPh')"
+      ></textarea>
+      <template v-if="statsRows.length">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px">
+          <span v-for="r in statsRows" :key="r.k" class="mono" style="font-size: 11.5px; padding: 4px 10px; border: 1px solid var(--border-soft); border-radius: 8px">
+            {{ r.k }} <b>{{ r.v }}</b>
+          </span>
+        </div>
+        <div v-if="statsWords.length">
+          <div class="muted" style="font-size: 11.5px; margin-bottom: 4px">{{ t('tools.stTop') }}</div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <span v-for="[w, n] in statsWords" :key="w" class="mono" style="font-size: 11.5px; padding: 3px 9px; background: var(--panel-2); border-radius: 7px">
+              {{ w }} × {{ n }}
+            </span>
+          </div>
+        </div>
+      </template>
+    </div>
 </template>

@@ -519,6 +519,11 @@ function loadNote(svc: ServiceInfo) {
 function noteOf(id: string): string {
   return settings.settings.serviceNotes?.[id] ?? ''
 }
+
+// 所属启动组（卡片徽标，多组 +N）
+function groupsOf(id: string): string[] {
+  return (settings.settings.serviceGroups ?? []).filter((g) => g.services.includes(id)).map((g) => g.name)
+}
 async function saveNote(svc: ServiceInfo) {
   const map = { ...(settings.settings.serviceNotes ?? {}) }
   const v = svcNote.value.trim()
@@ -714,6 +719,11 @@ onMounted(() => {
             class="svc-note-mark"
             :title="noteOf(s.id)"
           >📝</span>
+          <span
+            v-if="groupsOf(s.id).length"
+            class="tag svc-group-mark"
+            :title="t('svc.inGroups') + ': ' + groupsOf(s.id).join('、')"
+          >{{ groupsOf(s.id)[0] }}<template v-if="groupsOf(s.id).length > 1">+{{ groupsOf(s.id).length - 1 }}</template></span>
           <span class="dot" :class="statusOf(s).cls"></span>
           <span class="meta">{{ s.version ?? '' }}</span>
         </button>

@@ -997,3 +997,14 @@ textarea.input:focus {
   border-color: var(--accent);
   border-style: dashed;
 }
+
+/* 服务卡片启动组徽标 */
+.svc-group-mark {
+  font-size: 9px;
+  padding: 1px 6px;
+  flex: none;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

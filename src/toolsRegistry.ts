@@ -85,7 +85,8 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') },
       { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') },
       { key: 'diff', label: () => t('tools.diff'), desc: () => D('diff') },
-      { key: 'share', label: () => t('tools.share'), desc: () => D('share') }
+      { key: 'share', label: () => t('tools.share'), desc: () => D('share') },
+      { key: 'textStats', label: () => t('tools.textStats'), desc: () => D('textStats') }
     ]
   },
   {
