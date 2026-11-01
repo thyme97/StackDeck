@@ -213,6 +213,19 @@ src/
 > v0.98.0 新增（F 批续）：.bak 一键回滚（配置编辑闭环）、编辑器 Cmd+S、健康分趋势常显最新值。
 > v0.99.0 新增（F 批续）：服务配置校验按钮（nginx -t / mysqld --validate-config）、看护自愈月度统计徽章。
 
+## 🎉 v1.0.0 — 首个稳定里程碑（2026-11-02）
+
+**149 轮迭代**，从 v0.1 到 1.0：
+
+| 维度 | 交付 |
+| --- | --- |
+| 服务 | 21+ 服务/运行时，启停/版本/配置编辑（自动备份+回滚）/校验/多版本/资源/自愈看护 |
+| 存储 | MySQL/PG/Redis/MongoDB/SQLite 浏览 + S3 对象存储（MinIO/RustFS）+ Docker/Compose |
+| 工具箱 | 9 类 50+ 卡（加密国密全套/Jasypt/cron/Diff/Markdown/磁盘扫描/剪贴板/HTTP Mock…） |
+| 看护 | 体检 16 项 + 健康分 + 修复动作 + watchdog 自动恢复 + webhook 外送 |
+| 质量 | cargo test 244 + vitest 12 + MCP smoke（39 工具）+ 全站 UI 巡检，clippy 零告警 |
+| 平台 | macOS arm64 DMG + Windows 适配立项（WIN-PORTING.md）+ CI workflow 就绪 |
+
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
 - 写入 hosts 时 macOS 会弹出管理员密码窗口（经 osascript），旧文件自动备份
