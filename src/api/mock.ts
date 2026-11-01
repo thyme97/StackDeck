@@ -1016,6 +1016,7 @@ export async function mockInvoke<T>(
     case 'get_recent_events':
       return [
         { timestampMs: Date.now() - 60000, service: 'mysql', action: 'start', source: 'app', ok: true },
+        { timestampMs: Date.now() - 3600000, service: 'nginx', action: 'auto restart', source: 'watchdog', ok: true },
         { timestampMs: Date.now() - 90000, service: 'sites', action: 'save apache-test.local', source: 'config', ok: true },
         { timestampMs: Date.now() - 120000, service: 'redis', action: 'stop', source: 'tray', ok: true },
         { timestampMs: Date.now() - 180000, service: 'hosts', action: 'save', source: 'config', ok: true }
@@ -1335,6 +1336,8 @@ export async function mockInvoke<T>(
       ] as T
     case 'docker_container_action':
       return 'restart web (mock)' as T
+    case 'service_config_check':
+      return { ok: true, output: 'nginx: the configuration file /opt/homebrew/etc/nginx/nginx.conf syntax is ok (mock)' } as T
     case 'backup_file':
       return ((args as { path: string }).path + '.stackdeck.bak') as T
     case 'write_file':

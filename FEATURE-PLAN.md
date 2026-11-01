@@ -271,6 +271,8 @@
 | 服务配置在线编辑：配置 tab「✎ 编辑」Modal（textarea）→ 保存前自动 .stackdeck.bak 副本（backup_file 命令）→ write_file 落盘；仅 configs 开放，logs 保持只读 | 功能丰富性 | P2 | 自主规划（FlyEnv 对标） | ✅ v0.97.0 |
 | .bak 一键回滚：EditFile 检测同目录 .stackdeck.bak → 「从备份还原」按钮（确认后写回主文件并刷新） | 操作性 | P3 | F32 闭环 | ✅ v0.98.0 |
 | 编辑器 Cmd+S 保存快捷键 + Checkup 健康分趋势开 showLatest | 界面美化 | P3 | F32/F31 延伸 | ✅ v0.98.0 |
+| 服务配置校验：configs tab「✓ 校验」按钮（nginx -t / mysqld --validate-config，find_binary 兜底，输出 tail） | 功能丰富性 | P3 | F32 配套（改完即验） | ✅ v0.99.0 |
+| 看护自愈统计：Dashboard 事件区顶部本月 auto restart 次数 + 最常恢复服务徽章（事件数据已有） | 操作性 | P3 | 自主规划（洞察） | ✅ v0.99.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

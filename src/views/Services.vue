@@ -38,6 +38,27 @@ const router = useRouter()
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
 // F25：配置内容送入 Diff（sessionStorage 中转）
+// 配置校验（F35）
+const cfgCheckOut = ref('')
+const cfgCheckBusy = ref(false)
+const cfgCheckOk = ref<boolean | null>(null)
+
+async function cfgCheck() {
+  if (!selected.value) return
+  cfgCheckBusy.value = true
+  cfgCheckOut.value = ''
+  try {
+    const r = await invoke<{ ok: boolean; output: string }>('service_config_check', { id: selected.value.id })
+    cfgCheckOut.value = r.output
+    cfgCheckOk.value = r.ok
+    toasts[r.ok ? 'success' : 'error'](r.ok ? t('svc.cfgOk') : t('svc.cfgBad'))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    cfgCheckBusy.value = false
+  }
+}
+
 async function sendToDiff(path: string, side: 'L' | 'R') {
   try {
     const r = await invoke<{ content: string }>('read_path', { path })
@@ -1105,6 +1126,14 @@ onMounted(() => {
 
       <!-- 配置 -->
       <div v-else-if="tab === 'configs'">
+        <div v-if="['nginx', 'mysql', 'mariadb'].includes(selected.id)" style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+          <button class="btn sm" :disabled="cfgCheckBusy" @click="cfgCheck">
+            <span v-if="cfgCheckBusy" class="spin"></span>
+            ✓ {{ t('svc.cfgCheck') }}
+          </button>
+          <span v-if="cfgCheckOk !== null" class="tag" :class="cfgCheckOk ? 'ok' : 'danger'" style="font-size: 10px">{{ cfgCheckOk ? t('svc.cfgOk') : t('svc.cfgBad') }}</span>
+        </div>
+        <div v-if="cfgCheckOut" class="log-box mono" style="padding: 8px 10px; font-size: 11px; margin-bottom: 10px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto">{{ cfgCheckOut }}</div>
         <div v-if="!selected.configs.length" class="empty">{{ t('svc.noConfig') }}</div>
         <div v-for="c in selected.configs" :key="c.path" class="path-row" :class="{ 'path-missing': c.exists === false }">
           <span>{{ c.isDir ? '📁' : '📄' }}</span>

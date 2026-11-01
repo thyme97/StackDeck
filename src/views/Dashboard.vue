@@ -19,6 +19,20 @@ const eventFilter = ref<'all' | 'service' | 'config'>('all')
 // F24：关键字搜索 + 加载更多
 const eventQuery = ref('')
 const eventCount = ref(8)
+// F36：看护自愈统计（本月 auto restart 事件）
+const selfHeal = computed(() => {
+  const monthStart = new Date()
+  monthStart.setDate(1)
+  monthStart.setHours(0, 0, 0, 0)
+  const events = recentEvents.value.filter(
+    (e) => e.source === 'watchdog' && e.action.includes('auto restart') && e.timestampMs >= monthStart.getTime()
+  )
+  const byService = new Map<string, number>()
+  for (const e of events) byService.set(e.service, (byService.get(e.service) ?? 0) + 1)
+  const top = [...byService.entries()].sort((a, b) => b[1] - a[1])[0]
+  return { count: events.length, topService: top?.[0], topCount: top?.[1] ?? 0 }
+})
+
 const isConfigEvent = (e: { source: string }) => e.source === 'watch' || e.source === 'config'
 const filteredEvents = computed(() => {
   const base =
@@ -468,6 +482,10 @@ async function toggle(id: string, running: boolean) {
   </div>
 
   <div class="card dash-side-b" v-if="recentEvents.length" style="margin-bottom: 14px">
+    <div v-if="selfHeal.count" style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 11.5px">
+      <span class="tag ok" style="font-size: 10px">🛟 {{ t('dash.selfHeal', { n: selfHeal.count }) }}</span>
+      <span v-if="selfHeal.topService" class="muted">{{ t('dash.selfHealTop', { service: selfHeal.topService, n: selfHeal.topCount }) }}</span>
+    </div>
     <h3>
       {{ t('dash.recentEvents') }}
       <span style="margin-left: auto; display: flex; gap: 4px">

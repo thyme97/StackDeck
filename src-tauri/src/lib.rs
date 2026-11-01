@@ -41,6 +41,7 @@ mod brew_maintain;
 mod http_tool;
 mod jwt_tool;
 mod launchd_list;
+mod config_check;
 mod config_watch;
 mod diff_tool;
 mod disk_scan;
@@ -358,6 +359,7 @@ pub fn run() {
             files::read_path,
             files::write_file,
             files::backup_file,
+            config_check::service_config_check,
             files::tail_file,
             files::reveal_path,
             files::open_text,
