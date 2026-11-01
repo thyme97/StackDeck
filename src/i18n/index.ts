@@ -992,6 +992,8 @@ const zh: Dict = {
   'projects.started': '已启动',
   'projects.stopped': '已停止',
   'common.all': '全部',
+  'redis.stats': '{db}: {keys} 键 · {expires} 过期',
+  'redis.mem': '内存 {mem}',
   'projects.autoBadge': '自动发现',
 
   // ===== 环境变量 =====
@@ -2013,6 +2015,8 @@ const en: Dict = {
   'projects.started': 'Started',
   'projects.stopped': 'Stopped',
   'common.all': 'All',
+  'redis.stats': '{db}: {keys} keys · {expires} expiring',
+  'redis.mem': 'Memory {mem}',
   'projects.autoBadge': 'auto',
 
   // ===== Environment =====

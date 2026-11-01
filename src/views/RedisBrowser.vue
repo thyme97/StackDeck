@@ -33,6 +33,22 @@ async function scan() {
     toasts.error(errText(e))
   } finally {
     loading.value = false
+  }  loadKeyspace()
+}
+
+// 键空间统计（H8）：db 键数/过期数 + 内存占用
+interface KeyspaceInfo {
+  db: string
+  keys: number
+  expires: number
+  usedMemory: string
+}
+const keyspaces = ref<KeyspaceInfo[]>([])
+async function loadKeyspace() {
+  try {
+    keyspaces.value = await invoke<KeyspaceInfo[]>('redis_keyspace', { port: port.value })
+  } catch {
+    keyspaces.value = []
   }
 }
 
@@ -86,6 +102,12 @@ onMounted(scan)
         <span v-if="loading" class="spin"></span>
         {{ t('common.search') }}
       </button>
+    </div>
+    <div v-if="keyspaces.length" class="muted mono" style="font-size: 10.5px; margin-bottom: 8px">
+      <span v-for="ks in keyspaces" :key="ks.db" style="margin-right: 12px">
+        {{ t('redis.stats', { db: ks.db, keys: ks.keys, expires: ks.expires }) }}
+      </span>
+      <span>{{ t('redis.mem', { mem: keyspaces[0]?.usedMemory ?? '?' }) }}</span>
     </div>
 
     <div class="rb-body">

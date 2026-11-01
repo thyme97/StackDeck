@@ -44,6 +44,73 @@ pub struct RedisValue {
     pub value: String,
 }
 
+/// 键空间统计（H8）：db → 键数/过期数（`info keyspace` 行如 db0:keys=4,expires=0,avg_ttl=0）
+pub fn parse_keyspace(text: &str) -> Vec<(String, u64, u64)> {
+    text.lines()
+        .filter_map(|l| {
+            let (db, rest) = l.trim().split_once(':')?;
+            if !db.starts_with("db") {
+                return None;
+            }
+            let mut keys = 0u64;
+            let mut expires = 0u64;
+            for part in rest.split(',') {
+                if let Some((k, v)) = part.split_once('=') {
+                    match k {
+                        "keys" => keys = v.parse().unwrap_or(0),
+                        "expires" => expires = v.parse().unwrap_or(0),
+                        _ => {}
+                    }
+                }
+            }
+            Some((db.to_string(), keys, expires))
+        })
+        .collect()
+}
+
+/// 从 `info memory` 输出取 used_memory_human（取不到回退 "?"）
+pub fn parse_used_memory(text: &str) -> String {
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix("used_memory_human:"))
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .unwrap_or("?")
+        .to_string()
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedisKeyspace {
+    pub db: String,
+    pub keys: u64,
+    pub expires: u64,
+    pub used_memory: String,
+}
+
+/// 键空间统计（H8）：各 db 键数/过期数 + 内存占用
+#[tauri::command(async)]
+pub fn redis_keyspace(port: u16) -> Result<Vec<RedisKeyspace>, String> {
+    let bin = redis_cli()?;
+    let port_str = port.to_string();
+    let cmd = |args: &[&str]| -> Result<String, String> {
+        let out = Command::new(&bin)
+            .args(["--raw", "-p", &port_str])
+            .args(args)
+            .output()
+            .map_err(|e| format!("redis-cli 执行失败: {e}"))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    };
+    let ks = cmd(&["info", "keyspace"])?;
+    let mem = parse_used_memory(&cmd(&["info", "memory"]).unwrap_or_default());
+    Ok(parse_keyspace(&ks)
+        .into_iter()
+        .map(|(db, keys, expires)| RedisKeyspace { db, keys, expires, used_memory: mem.clone() })
+        .collect())
+}
+
 /// 扫描匹配模式的键（最多 200 个），返回键名/类型/TTL
 #[tauri::command(async)]
 pub fn redis_scan(port: u16, db: u8, pattern: String) -> Result<Vec<RedisKeyInfo>, String> {
@@ -211,5 +278,21 @@ mod tests {
         };
         assert_eq!(formatted("a\n1\nb\n2", "hash"), "a: 1\nb: 2");
         assert_eq!(formatted("x\ny\nz", "list"), "1. x\n2. y\n3. z");
+    }
+
+    #[test]
+    fn test_parse_keyspace() {
+        let ks = parse_keyspace("# Keyspace\ndb0:keys=4,expires=1,avg_ttl=123\ndb1:keys=10,expires=0,avg_ttl=0\n");
+        assert_eq!(ks.len(), 2);
+        assert_eq!(ks[0], ("db0".to_string(), 4, 1));
+        assert_eq!(ks[1], ("db1".to_string(), 10, 0));
+        assert!(parse_keyspace("").is_empty());
+        assert!(parse_keyspace("# Keyspace\n").is_empty());
+    }
+
+    #[test]
+    fn test_parse_used_memory() {
+        assert_eq!(parse_used_memory("# Memory\nused_memory:1069128\nused_memory_human:1.02M\n"), "1.02M");
+        assert_eq!(parse_used_memory("# Memory\n"), "?");
     }
 }

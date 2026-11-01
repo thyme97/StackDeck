@@ -21,5 +21,5 @@ Ping / DNS / HTTP 请求（历史回填）/ 系统代理 / DNS 通配符（dnsma
 ## 剪贴板 / 容器 / 环境
 
 - 剪贴板历史：1s 采样（可关）、搜索、📌 置顶、导出
-- Docker：容器表 + 日志 + start/stop/restart、Compose 项目
+- Docker：容器表 + 日志 + start/stop/restart、Compose 项目（浏览 / start·stop·restart 项目级操作 / 项目日志，v1.0.7-1.0.8）
 - 环境：npm/Composer 全局包（行内升级）、**LaunchAgents 自启动清单**
