@@ -7,10 +7,11 @@
 use aes_gcm::aes::cipher::generic_array::typenum::U16;
 use aes_gcm::aes::cipher::{generic_array::GenericArray, BlockDecrypt, BlockEncrypt, KeyInit};
 use base64::engine::general_purpose::STANDARD as B64;
+pub(crate) use base64::engine::general_purpose::STANDARD as B64_SHARED;
 use base64::Engine;
 
 /// hex 解码（容忍大小写、空格、0x 前缀）
-pub fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
     let clean: String = s.chars().filter(|c| !c.is_whitespace()).collect();
     let clean = clean
         .strip_prefix("0x")

@@ -17,6 +17,7 @@ mod files;
 mod hostprofile;
 mod hosts;
 pub mod mcp;
+mod national;
 mod netproxy;
 mod netutil;
 mod php_ext;
@@ -390,6 +391,11 @@ pub fn run() {
             aesmodes::aes_cbc_encrypt,
             aesmodes::aes_cbc_decrypt,
             aesmodes::aes_ecb_encrypt,
+            national::sm3_text,
+            national::sm4_cbc_encrypt,
+            national::sm4_cbc_decrypt,
+            national::jasypt_encrypt_text,
+            national::jasypt_decrypt_text,
             aesmodes::aes_ecb_decrypt,
             aesmodes::random_key_hex,
             rsa_tool::rsa_generate,

@@ -39,7 +39,10 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'rsa', label: () => t('tools.rsa'), desc: () => D('rsa') },
       { key: 'password', label: () => t('tools.password'), desc: () => D('password') },
       { key: 'randomKey', label: () => t('tools.randomKey'), desc: () => D('randomKey') },
-      { key: 'jwt', label: () => t('tools.jwt'), desc: () => D('jwt') }
+      { key: 'jwt', label: () => t('tools.jwt'), desc: () => D('jwt') },
+      { key: 'jasypt', label: () => t('tools.jasypt'), desc: () => D('jasypt') },
+      { key: 'sm3', label: () => t('tools.sm3'), desc: () => D('sm3') },
+      { key: 'sm4', label: () => t('tools.sm4'), desc: () => D('sm4') }
     ]
   },
   {

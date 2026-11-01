@@ -23,6 +23,15 @@ type Cat = string
 const cat = ref<Cat>('encode')
 const sub = ref('')
 
+// 密度偏好（UI 层面，localStorage 即可；wide=单列全宽，comfort=双栏）
+const density = ref<'wide' | 'comfort'>(
+  (localStorage.getItem('toolsDensity') as 'wide' | 'comfort') || 'wide'
+)
+function toggleDensity() {
+  density.value = density.value === 'wide' ? 'comfort' : 'wide'
+  localStorage.setItem('toolsDensity', density.value)
+}
+
 const COMP: Record<string, unknown> = {
   encode: markRaw(ToolsEncode),
   crypto: markRaw(ToolsCrypto),
@@ -123,8 +132,11 @@ watch(query, (q) => {
     </aside>
 
     <!-- 右侧工作区 -->
-    <div class="tools-main">
+    <div class="tools-main" :class="`density-${density}`">
       <div class="tools-crumb">
+        <button class="btn sm" style="margin-right: 8px; font-size: 10.5px" :title="t('tools.densityTitle')" @click="toggleDensity">
+          {{ density === 'wide' ? '◻ 1×' : '▦ 2×' }}
+        </button>
         <span>{{ current().label() }}</span>
         <span class="tools-crumb-sep">/</span>
         <b>{{ activeSubLabel() }}</b>
@@ -143,6 +155,13 @@ watch(query, (q) => {
 </template>
 
 <style scoped>
+.tools-main.density-wide :deep(.grid-2) {
+  grid-template-columns: 1fr;
+}
+.tools-main.density-wide :deep(.grid-2 > .card) {
+  max-width: none;
+}
+
 .tools-layout {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);

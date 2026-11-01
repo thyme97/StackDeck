@@ -1178,6 +1178,16 @@ export async function mockInvoke<T>(
         { date: '20261030', score: 87 },
         { date: '20261031', score: 92 }
       ] as T
+    case 'sm3_text':
+      return '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0' as T
+    case 'sm4_cbc_encrypt':
+      return 'fedcba98765432100123456789abcdef MOCKSM4CIPHERTEXT==' as T
+    case 'sm4_cbc_decrypt':
+      return 'mock 解密结果' as T
+    case 'jasypt_encrypt_text':
+      return 'c2FsdGl2Y2lwaGVydGV4dGFtcGxl ZASYPTMOCK==' as T
+    case 'jasypt_decrypt_text':
+      return 'mock 解密结果' as T
     case 'list_checkup_reports':
       return [
         {

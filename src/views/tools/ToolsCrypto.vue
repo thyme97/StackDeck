@@ -229,6 +229,64 @@ async function doJwt() {
 }
 
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
+// ---- Jasypt（PBEWITHHMACSHA512ANDAES_256 兼容）----
+const jpPwd = ref('')
+const jpIter = ref<number | null>(1000)
+const jpPlain = ref('')
+const jpOut = ref('')
+const jpRunning = ref(false)
+async function jasyptEncrypt() {
+  jpRunning.value = true
+  try {
+    jpOut.value = await invoke<string>('jasypt_encrypt_text', {
+      password: jpPwd.value, plain: jpPlain.value, iterations: jpIter.value ?? 1000
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    jpRunning.value = false
+  }
+}
+async function jasyptDecrypt() {
+  jpRunning.value = true
+  try {
+    jpPlain.value = await invoke<string>('jasypt_decrypt_text', {
+      password: jpPwd.value, cipherB64: jpOut.value, iterations: jpIter.value ?? 1000
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    jpRunning.value = false
+  }
+}
+
+// ---- SM3 ----
+const sm3In = ref('')
+const sm3Out = ref('')
+async function sm3Hash() {
+  sm3Out.value = await invoke<string>('sm3_text', { text: sm3In.value })
+}
+
+// ---- SM4-CBC（IV 前缀 base64，与 AES-CBC 卡同风格）----
+const sm4Key = ref('')
+const sm4Iv = ref('')
+const sm4Text = ref('')
+const sm4Out = ref('')
+async function sm4Enc() {
+  try {
+    sm4Out.value = await invoke<string>('sm4_cbc_encrypt', { text: sm4Text.value, keyHex: sm4Key.value, ivHex: sm4Iv.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function sm4Dec() {
+  try {
+    sm4Text.value = await invoke<string>('sm4_cbc_decrypt', { cipherB64: sm4Out.value, keyHex: sm4Key.value, ivHex: sm4Iv.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
 </script>
@@ -408,4 +466,51 @@ const pick = (k: string) => !props.sub || props.sub === k
       </template>
     </div>
   </div>
+
+    <!-- Jasypt -->
+    <div v-if="pick('jasypt')" class="card">
+      <h3>{{ t('tools.jasypt') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.jasyptHint') }}</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+        <input class="input mono" v-model="jpPwd" :placeholder="t('tools.jasyptPwd')" style="flex: 1; min-width: 160px" />
+        <input class="input mono" type="number" v-model.number="jpIter" min="1" style="width: 90px" :title="t('tools.jasyptIter')" />
+      </div>
+      <textarea class="input mono" rows="2" v-model="jpPlain" :placeholder="t('tools.jasyptPlainPh')" style="width: 100%; margin-bottom: 8px; font-size: 12px"></textarea>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+        <button class="btn sm primary" :disabled="jpRunning || !jpPwd || !jpPlain" @click="jasyptEncrypt">{{ t('tools.jasyptEncrypt') }}</button>
+        <button class="btn sm" :disabled="jpRunning || !jpPwd || !jpOut" @click="jasyptDecrypt">{{ t('tools.jasyptDecrypt') }}</button>
+        <button v-if="jpOut" class="btn sm" @click="copy(jpOut)">{{ t('common.copy') }}</button>
+      </div>
+      <div class="log-box mono" style="padding: 10px; word-break: break-all">{{ jpOut || '—' }}</div>
+    </div>
+
+    <!-- SM3 -->
+    <div v-if="pick('sm3')" class="card">
+      <h3>{{ t('tools.sm3') }}</h3>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <input class="input mono" v-model="sm3In" :placeholder="t('tools.sm3Ph')" style="flex: 1" @keyup.enter="sm3Hash" />
+        <button class="btn sm primary" :disabled="!sm3In" @click="sm3Hash">{{ t('tools.generate') }}</button>
+      </div>
+      <div class="log-box mono" style="padding: 10px; word-break: break-all">{{ sm3Out || '—' }}</div>
+      <div v-if="sm3Out" class="btn-group" style="margin-top: 8px">
+        <button class="btn sm" @click="copy(sm3Out)">{{ t('common.copy') }}</button>
+      </div>
+    </div>
+
+    <!-- SM4 -->
+    <div v-if="pick('sm4')" class="card">
+      <h3>{{ t('tools.sm4') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.sm4Hint') }}</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+        <input class="input mono" v-model="sm4Key" style="flex: 1; min-width: 220px" :placeholder="t('tools.sm4Key')" />
+        <input class="input mono" v-model="sm4Iv" style="flex: 1; min-width: 220px" :placeholder="t('tools.sm4Iv')" />
+      </div>
+      <textarea class="input mono" rows="2" v-model="sm4Text" :placeholder="t('tools.sm4PlainPh')" style="width: 100%; margin-bottom: 8px; font-size: 12px"></textarea>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+        <button class="btn sm primary" :disabled="!sm4Key || !sm4Iv || !sm4Text" @click="sm4Enc">{{ t('tools.sm4Encrypt') }}</button>
+        <button class="btn sm" :disabled="!sm4Key || !sm4Iv || !sm4Out" @click="sm4Dec">{{ t('tools.sm4Decrypt') }}</button>
+        <button v-if="sm4Out" class="btn sm" @click="copy(sm4Out)">{{ t('common.copy') }}</button>
+      </div>
+      <div class="log-box mono" style="padding: 10px; word-break: break-all">{{ sm4Out || '—' }}</div>
+    </div>
 </template>
