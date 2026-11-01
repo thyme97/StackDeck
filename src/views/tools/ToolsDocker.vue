@@ -87,6 +87,23 @@ async function containerAct(name: string, action: 'start' | 'stop' | 'restart') 
   }
 }
 
+// Compose 项目级操作（H1）：start=up -d / stop / restart；stop/restart 需确认
+async function composeAct(name: string, action: 'start' | 'stop' | 'restart') {
+  if (action !== 'start' && !(await confirmDialog(t('docker.composeActConfirm', { action, name })))) return
+  const cfg = composeProjs.value.find((p) => p.name === name)?.configFiles ?? ''
+  actBusy.value = name
+  try {
+    await invoke('docker_compose_action', { name, action, configFiles: cfg })
+    toasts.success(t('docker.composeActDone', { action, name }))
+    await loadCompose()
+    await pickProject(name)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    actBusy.value = ''
+  }
+}
+
 async function viewLogs(name: string) {
   selected.value = name
   logLoading.value = true
@@ -133,7 +150,12 @@ onMounted(() => {
         </button>
       </div>
       <div v-if="selProject" style="margin-top: 8px">
-        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ selProject }} · {{ projContainers.length }} {{ t('docker.containersOf') }}</div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px">
+          <span style="flex: 1">{{ selProject }} · {{ projContainers.length }} {{ t('docker.containersOf') }}</span>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="composeAct(selProject, 'start')">▶ start</button>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="composeAct(selProject, 'restart')">↻</button>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="composeAct(selProject, 'stop')">■</button>
+        </div>
         <div v-for="c in projContainers" :key="c.id" class="mono" style="display: flex; gap: 8px; font-size: 11px; padding: 2px 0">
           <span class="tag" :class="c.state === 'running' ? 'ok' : ''" style="font-size: 9px; padding: 1px 5px">{{ c.state }}</span>
           <span>{{ c.name }}</span>

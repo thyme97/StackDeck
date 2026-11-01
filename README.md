@@ -232,6 +232,7 @@ src/
 > **1.0.4**（2026-11-02）：系统负载 1 分钟趋势线（指标持久化第三维度，跨重启连续）。
 > **1.0.5**（2026-11-02）：站点独立日志（vhost access/error_log + 右键直达）、Crontab 下次触发时间列。
 > **1.0.6**（2026-11-02）：项目框架识别徽章（package.json / composer.json 推断）+ MCP cron_next_batch（40 工具）。
+> **1.0.7**（2026-11-02）：Docker Compose 项目级操作（start/stop/restart + MCP 41 工具）、站点批量探活；修复 macOS 下 Mock/目录分享偶发空读断连（accept 继承 O_NONBLOCK）。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

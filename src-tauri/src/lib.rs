@@ -504,6 +504,7 @@ pub fn run() {
             docker_cli::compose_projects,
             docker_cli::compose_project_containers,
             docker_cli::docker_container_action,
+            docker_cli::docker_compose_action,
             mock_server::mock_server_start,
             mock_server::mock_server_stop,
             mock_server::mock_server_list,

@@ -160,3 +160,9 @@
 | 站点日志直达：nginx vhost 模板加 access/error_log 行（per-domain）+ 站点右键「错误/访问日志」FileViewer | 功能丰富性 | P3 | 自主规划（排障） | ✅ 1.0.5 |
 | Crontab 下次触发列：每行表达式 cron_next 批量计算（复用 cron_expr，失败显示 —） | 操作性 | P3 | 自主规划 | ✅ 1.0.5 |
 | 项目框架识别徽章：package.json / composer.json 推断框架（Next/Nuxt/Vue/React/Svelte/Tauri/Laravel 等，deps 优先级）+ Projects 卡徽章 + MCP projects 自动携带 | 功能丰富性 | P3 | 自主规划（G8） | ✅ 1.0.6 |
+
+### H 批：1.0.6 后迭代（自主规划，按优先级滚动）
+| 条目 | 维度 | 优先级 | 来源 | 状态 |
+| --- | --- | --- | --- | --- |
+| Docker Compose 项目级操作：restart/stop/up -d（-f ConfigFiles + -p 项目名，动词白名单 + 名称守卫）+ Compose 项目行按钮组 + MCP stackdeck_compose_action | 功能丰富性 | P2 | 自主规划（F20/F22 延伸，对标 FlyEnv Docker 管理） | ✅ 1.0.7 |
+| 站点批量探活：站点页头「全部探活」逐站 probe_port + 汇总 toast（X 正常 · Y 失败） | 操作性 | P3 | 自主规划（排障工作流） | ✅ 1.0.7 |

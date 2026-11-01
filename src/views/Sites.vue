@@ -96,6 +96,33 @@ async function probeSite(s: Site) {
   }
 }
 
+// 站点批量探活（H2）：逐站 probe_port，徽章随 probeMap 实时更新，结束汇总 toast
+const probingAll = ref(false)
+async function probeAll() {
+  if (probingAll.value) return
+  probingAll.value = true
+  let ok = 0
+  let fail = 0
+  try {
+    for (const s of sites.sites) {
+      probingId.value = s.id
+      try {
+        const r = await invoke<ProbeResult>('probe_port', { port: s.port, http: true, path: '/', ssl: s.ssl })
+        probeMap.value[s.id] = r
+        if (r.ok) ok++
+        else fail++
+      } catch {
+        probeMap.value[s.id] = { ok: false, kind: 'http', latencyMs: null, status: null, error: 'probe failed' }
+        fail++
+      }
+    }
+    toasts.success(t('sites.probeAllDone', { ok, fail }))
+  } finally {
+    probingAll.value = false
+    probingId.value = ''
+  }
+}
+
 const editing = ref<Site | null>(null)
 const syncHosts = ref(true)
 const showConf = ref(false)
@@ -290,6 +317,10 @@ onMounted(() => {
   <div class="page-head">
     <h1>{{ t('nav.sites') }}</h1>
     <span class="spacer"></span>
+    <button class="btn sm" :disabled="probingAll" @click="probeAll">
+      <span v-if="probingAll" class="spin"></span>
+      {{ t('sites.probeAll') }}
+    </button>
     <button class="btn sm" :disabled="syncingHosts" @click="syncHostsNow">
       <span v-if="syncingHosts" class="spin"></span>
       {{ t('sites.syncHostsNow') }}

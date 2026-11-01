@@ -257,6 +257,8 @@ fn serve_loop(listener: TcpListener, root: PathBuf, stop: std::sync::Arc<AtomicB
         }
         match listener.accept() {
             Ok((stream, _)) => {
+                // macOS/BSD：accept 继承监听端 O_NONBLOCK，恢复阻塞防请求未到时 read_line 空读断连
+                let _ = stream.set_nonblocking(false);
                 let root = root.clone();
                 let stop2 = stop.clone();
                 std::thread::spawn(move || {

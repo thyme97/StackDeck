@@ -193,6 +193,54 @@ pub fn docker_container_action(name: String, action: String) -> Result<String, S
     Ok(format!("{} {}", action, name))
 }
 
+/// Compose 项目级操作（H1）：up -d / stop / restart
+/// 统一带 `-p 项目名` + `-f` 全部 ConfigFiles（compose ls 提供，逗号分隔）；up 映射 `compose up -d`。
+pub fn compose_action_inner(name: &str, action: &str, config_files: Option<&str>) -> Result<String, String> {
+    if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
+        return Err(format!("非法项目名: {name}"));
+    }
+    if !matches!(action, "up" | "stop" | "restart") {
+        return Err(format!("不支持的操作: {action}"));
+    }
+    let cfgs: Vec<&str> = config_files
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if cfgs.is_empty() {
+        return Err("缺少 compose 配置文件路径（请刷新项目列表后重试）".into());
+    }
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令".into());
+    };
+    let mut args: Vec<&str> = vec!["-p", name];
+    for cfg in &cfgs {
+        args.push("-f");
+        args.push(cfg);
+    }
+    match action {
+        "up" => args.extend(["up", "-d"]),
+        other => args.push(other),
+    }
+    let out = run_capture(&bin, &args).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker compose {action} 失败: {}", stderr.trim())
+        });
+    }
+    Ok(format!("compose {action} {name}"))
+}
+
+/// Compose 项目级操作（H1）命令包装
+#[tauri::command(async)]
+pub fn docker_compose_action(name: String, action: String, config_files: Option<String>) -> Result<String, String> {
+    compose_action_inner(&name, &action, config_files.as_deref())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,6 +251,20 @@ mod tests {
         assert!(docker_container_action("a b".into(), "start".into()).is_err());
         assert!(docker_container_action("web".into(), "rm".into()).is_err()); // 只放行三动作
         assert!(docker_container_action("web".into(), "dance".into()).is_err());
+    }
+
+    #[test]
+    fn test_compose_action_guard() {
+        // 项目名守卫（校验顺序在 docker_bin 之前，不需要 docker 存在）
+        assert!(compose_action_inner("", "up", Some("/x/docker-compose.yml")).is_err());
+        assert!(compose_action_inner("a b", "up", Some("/x/docker-compose.yml")).is_err());
+        assert!(compose_action_inner("a;b", "up", Some("/x/docker-compose.yml")).is_err());
+        // 动词白名单：rm/down 不放行
+        assert!(compose_action_inner("web", "rm", Some("/x/docker-compose.yml")).is_err());
+        assert!(compose_action_inner("web", "down", Some("/x/docker-compose.yml")).is_err());
+        // 缺 ConfigFiles 拒绝
+        assert!(compose_action_inner("web", "up", None).is_err());
+        assert!(compose_action_inner("web", "restart", Some(" , ")).is_err());
     }
 
     #[test]

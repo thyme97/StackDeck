@@ -140,6 +140,10 @@ fn serve_loop(listener: TcpListener, state: Arc<MockState>) {
         }
         match listener.accept() {
             Ok((mut stream, _)) => {
+                // macOS/BSD：accept 出的 socket 继承监听端 O_NONBLOCK——并行负载下客户端
+                // 尚未 write 时非阻塞 read 会立即 EAGAIN，读到空请求走默认响应。
+                // 恢复阻塞让 read_request 按 5s 超时正常等待。
+                let _ = stream.set_nonblocking(false);
                 let raw = read_request(&mut stream).unwrap_or_default();
                 if let Some((method, path, headers, body)) = parse_mock_request(&raw) {
                     let mut reqs = state.requests.lock().unwrap();
