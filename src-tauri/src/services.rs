@@ -73,6 +73,9 @@ pub struct ServiceInfo {
     pub binaries: Vec<String>,
     /// 服务自带 Web 管理界面（如 RabbitMQ 15672）
     pub web_url: Option<String>,
+    /// B4：用户自定义服务（只读纳管，无 brew 启停）
+    #[serde(default)]
+    pub custom: bool,
     pub error: Option<String>,
 }
 
@@ -440,6 +443,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                 .map(|p| p.to_string_lossy().into_owned())
                 .collect(),
             web_url: catalog::web_url(def.id).map(|s| s.to_string()),
+            custom: false,
             error: None,
         };
         // 用户自定义覆盖路径（按 schema 类型进 configs/logs；缺失也展示——用户显式意图）
@@ -507,6 +511,69 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             Some(g) => g.services.push(info),
             None => groups.push(CatalogGroup {
                 key: def.group.key().to_string(),
+                services: vec![info],
+            }),
+        }
+    }
+
+    // B4：用户自定义服务合并（只读纳管：进程探测 + 端口归属 + 版本；启停走用户脚本）
+    let customs = crate::settings::load_custom_services(&crate::mcp_data_dir());
+    for c in customs {
+        if catalog::find(&c.id).is_some() {
+            continue; // 与内建 id 冲突，跳过
+        }
+        let bin_path = if c.binary.starts_with('/') {
+            let p = std::path::PathBuf::from(&c.binary);
+            if p.is_file() { Some(p) } else { None }
+        } else {
+            find_binary(&c.binary, false)
+        };
+        let installed = bin_path.is_some();
+        let proc_name = if c.process.is_empty() { c.binary.clone() } else { c.process.clone() };
+        let running = installed
+            && run_capture("/usr/bin/pgrep", &["-x", &proc_name])
+                .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
+                .unwrap_or(false);
+        let listening: Vec<u16> = c.ports.iter().filter(|p| listen.contains_key(p)).copied().collect();
+        let port_processes: Vec<PortProcess> = listening
+            .iter()
+            .filter_map(|p| listen.get(p).map(|(n, _)| PortProcess { port: *p, process: n.clone() }))
+            .collect();
+        let version = bin_path.as_ref().and_then(|bp| {
+            run_capture(bp.to_string_lossy().as_ref(), &["--version"])
+                .ok()
+                .and_then(|o| {
+                    String::from_utf8_lossy(&o.stdout)
+                        .lines()
+                        .next()
+                        .map(String::from)
+                })
+        });
+        let exists_dir = !c.data_dir.is_empty() && std::path::Path::new(&c.data_dir).is_dir();
+        let exists_log = !c.log_file.is_empty() && std::path::Path::new(&c.log_file).is_file();
+        let info = ServiceInfo {
+            id: c.id.clone(),
+            group: "custom".into(),
+            kind: "service".into(),
+            brew_name: None,
+            installed,
+            version,
+            brew_state: if installed { "unknown".into() } else { "not_installed".into() },
+            running,
+            ports: c.ports.clone(),
+            listening_ports: listening,
+            port_processes,
+            configs: if c.data_dir.is_empty() { vec![] } else { vec![PathInfo { path: c.data_dir.clone(), is_dir: true, exists: exists_dir }] },
+            logs: if c.log_file.is_empty() { vec![] } else { vec![PathInfo { path: c.log_file.clone(), is_dir: false, exists: exists_log }] },
+            binaries: bin_path.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+            web_url: None,
+            custom: true,
+            error: None,
+        };
+        match groups.iter_mut().find(|g| g.key == "custom") {
+            Some(g) => g.services.push(info),
+            None => groups.push(CatalogGroup {
+                key: "custom".to_string(),
                 services: vec![info],
             }),
         }

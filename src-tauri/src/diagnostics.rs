@@ -824,6 +824,7 @@ mod tests {
                 logs: vec![PathInfo { path: String::new(), is_dir: false, exists: false }],
                 binaries: vec![],
                 web_url: None,
+                custom: false,
                 error: None,
             }],
         };
@@ -888,6 +889,7 @@ mod tests {
             logs,
             binaries: vec![],
             web_url: None,
+            custom: false,
             error: None,
         };
         let catalog = [crate::services::CatalogGroup {

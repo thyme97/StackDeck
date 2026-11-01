@@ -5,6 +5,19 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+/// 自定义服务定义（B4）：binary 支持绝对路径；process 空 = binary 文件名
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomServiceDef {
+    pub id: String,
+    pub name: String,
+    pub binary: String,
+    pub process: String,
+    pub ports: Vec<u16>,
+    pub data_dir: String,
+    pub log_file: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServiceGroup {
@@ -61,6 +74,9 @@ pub struct Settings {
     /// webhook 消息格式：feishu | dingtalk | slack
     #[serde(default)]
     pub notify_webhook_kind: String,
+    /// 自定义服务（B4：用户注册的任意服务，只读纳管）
+    #[serde(default)]
+    pub custom_services: Vec<CustomServiceDef>,
 }
 
 fn default_true_watch() -> bool {
@@ -101,6 +117,7 @@ impl Default for Settings {
             service_notes: std::collections::HashMap::new(),
             notify_webhook: String::new(),
             notify_webhook_kind: "feishu".into(),
+            custom_services: vec![],
         }
     }
 }
@@ -446,6 +463,15 @@ pub fn load_service_order(data_dir: &std::path::Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// 读自定义服务定义（build_catalog 合并用）
+pub fn load_custom_services(dir: &std::path::Path) -> Vec<CustomServiceDef> {
+    std::fs::read_to_string(dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| s.custom_services)
+        .unwrap_or_default()
+}
+
 /// 读通知配置（webhook URL + 格式；URL 空 = 关闭）
 pub fn load_notify(dir: &std::path::Path) -> (String, String) {
     std::fs::read_to_string(dir.join("settings.json"))
@@ -680,6 +706,15 @@ mod tests {
             share_dir: "/tmp/share".into(),
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::from([("redis".to_string(), "主缓存".to_string())]),
+            custom_services: vec![CustomServiceDef {
+                id: "myapp".into(),
+                name: "My App".into(),
+                binary: "/usr/local/bin/myapp".into(),
+                process: "myapp".into(),
+                ports: vec![8080],
+                data_dir: "/tmp/myapp".into(),
+                log_file: String::new(),
+            }],
             notify_webhook: "https://open.feishu.cn/open-apis/bot/v2/hook/xxx".into(),
             notify_webhook_kind: "feishu".into(),
         };
@@ -695,6 +730,8 @@ mod tests {
         assert_eq!(back.share_dir, "/tmp/share");
         assert_eq!(back.service_notes.get("redis").map(String::as_str), Some("主缓存"));
         assert_eq!(back.notify_webhook_kind, "feishu");
+        assert_eq!(back.custom_services.len(), 1);
+        assert_eq!(back.custom_services[0].id, "myapp");
         // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
         let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
         assert!(!legacy.auto_start_group);

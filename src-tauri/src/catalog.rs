@@ -11,6 +11,8 @@ pub enum Group {
     Cache,
     Message,
     Runtime,
+    /// B4：用户自定义服务组
+    Custom,
 }
 
 impl Group {
@@ -21,6 +23,7 @@ impl Group {
             Group::Cache => "cache",
             Group::Message => "message",
             Group::Runtime => "runtime",
+            Group::Custom => "custom",
         }
     }
 }

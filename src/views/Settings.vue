@@ -31,6 +31,66 @@ const mcpConfig = computed(() =>
   )
 )
 
+// ===== 自定义服务（B4：只读纳管）=====
+interface CustomServiceDef {
+  id: string
+  name: string
+  binary: string
+  process: string
+  ports: number[]
+  dataDir: string
+  logFile: string
+}
+const csOpen = ref(false)
+const csForm = ref<CustomServiceDef>({ id: '', name: '', binary: '', process: '', ports: [], dataDir: '', logFile: '' })
+const csPortText = ref('')
+const csSaving = ref(false)
+async function saveCustomService() {
+  const f = csForm.value
+  const id = f.id.trim()
+  if (!/^[a-z][a-z0-9-]{1,31}$/.test(id)) {
+    toasts.error(t('settings.csIdRule'))
+    return
+  }
+  if (!f.binary.trim()) {
+    toasts.error(t('settings.csBinaryRequired'))
+    return
+  }
+  const ports = csPortText.value
+    .split(',')
+    .map((x) => Number(x.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0 && n < 65536)
+  csSaving.value = true
+  try {
+    const list = (settings.settings.customServices ?? []).filter((x) => x.id !== id)
+    list.push({
+      id,
+      name: f.name.trim() || id,
+      binary: f.binary.trim(),
+      process: f.process.trim() || f.binary.trim().split('/').pop() || id,
+      ports,
+      dataDir: f.dataDir.trim(),
+      logFile: f.logFile.trim()
+    })
+    await settings.save({ customServices: list })
+    toasts.success(t('settings.csSaved', { id }))
+    csOpen.value = false
+    csForm.value = { id: '', name: '', binary: '', process: '', ports: [], dataDir: '', logFile: '' }
+    csPortText.value = ''
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    csSaving.value = false
+  }
+}
+async function removeCustomService(id: string) {
+  if (!(await confirmDialog(t('settings.csRemoveConfirm', { id })))) return
+  await settings.save({
+    customServices: (settings.settings.customServices ?? []).filter((x) => x.id !== id)
+  })
+  toasts.success(t('settings.csRemoved', { id }))
+}
+
 // ===== 通知外送（webhook）=====
 const webhookUrl = ref('')
 const webhookKind = ref('feishu')
@@ -387,6 +447,40 @@ const tabs: { id: Tab; label: () => string }[] = [
         {{ t('settings.watching').replace('{n}', String(watchList.length)) }}：
         <span class="mono">{{ watchList.slice(0, 6).map((p) => p.split('/').pop()).join('、') }}{{ watchList.length > 6 ? ' …' : '' }}</span>
       </div>    </div>
+
+    <!-- 自定义服务（只读纳管） -->
+    <div class="card">
+      <h3>
+        🧩 {{ t('settings.csTitle') }}
+        <template v-if="settings.settings.customServices?.length">({{ settings.settings.customServices.length }})</template>
+        <span style="margin-left: auto"></span>
+        <button class="btn sm primary" @click="csOpen = !csOpen">{{ csOpen ? '—' : '＋ ' + t('settings.csAdd') }}</button>
+      </h3>
+      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.csHint') }}</p>
+      <template v-if="csOpen">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+          <input class="input mono" v-model="csForm.id" :placeholder="t('settings.csId')" style="width: 140px" />
+          <input class="input" v-model="csForm.name" :placeholder="t('settings.csName')" style="width: 140px" />
+          <input class="input mono" v-model="csForm.binary" :placeholder="t('settings.csBinary')" style="flex: 1; min-width: 200px" />
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+          <input class="input mono" v-model="csPortText" :placeholder="t('settings.csPorts')" style="width: 160px" />
+          <input class="input mono" v-model="csForm.process" :placeholder="t('settings.csProcess')" style="width: 160px" />
+          <input class="input mono" v-model="csForm.dataDir" :placeholder="t('settings.csDataDir')" style="flex: 1; min-width: 180px" />
+          <input class="input mono" v-model="csForm.logFile" :placeholder="t('settings.csLogFile')" style="flex: 1; min-width: 180px" />
+        </div>
+        <div style="margin-bottom: 10px">
+          <button class="btn sm primary" :disabled="csSaving" @click="saveCustomService">{{ t('common.save') }}</button>
+        </div>
+      </template>
+      <div v-for="c in settings.settings.customServices ?? []" :key="c.id" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
+        <span class="mono" style="font-weight: 600">{{ c.id }}</span>
+        <span class="muted" style="font-size: 11px">{{ c.name }} · {{ c.binary }}<template v-if="c.ports.length"> · :{{ c.ports.join(', :') }}</template></span>
+        <span style="flex: 1"></span>
+        <button class="btn sm danger" @click="removeCustomService(c.id)">✕</button>
+      </div>
+      <div v-if="!settings.settings.customServices?.length" class="muted" style="font-size: 11.5px">{{ t('settings.csEmpty') }}</div>
+    </div>
 
     <!-- 通知外送 -->
     <div class="card">
