@@ -18,6 +18,7 @@ mod hostprofile;
 mod hosts;
 pub mod mcp;
 mod national;
+mod mongo_browser;
 mod netproxy;
 mod notify;
 mod netutil;
@@ -478,6 +479,10 @@ pub fn run() {
             db_browser::db_table_schema,
             db_browser::db_backup,
             db_browser::db_query,
+            mongo_browser::mongo_dbs,
+            mongo_browser::mongo_collections,
+            mongo_browser::mongo_count,
+            mongo_browser::mongo_docs,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,

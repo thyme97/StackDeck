@@ -189,6 +189,8 @@ src/
 - [ ] **v1.0**：签名公证、首次启动向导、文档站、前端测试
 - [ ] **v1.1+**：跨平台（ServiceProvider 抽象：brew → scoop/winget/apt）、插件机制
 
+> v0.77.0 新增：MongoDB 浏览（mongosh 只读：库→集合→文档分页 + 计数）、util 平台抽象起步（find_binary .exe/PATH 兜底，WIN-PORTING W2a）。
+
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
 - 写入 hosts 时 macOS 会弹出管理员密码窗口（经 osascript），旧文件自动备份

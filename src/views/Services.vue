@@ -17,6 +17,7 @@ import ServiceIcon from '../components/ServiceIcon.vue'
 import RedisBrowser from './RedisBrowser.vue'
 import PhpExtensions from './PhpExtensions.vue'
 import Databases from './Databases.vue'
+import MongoBrowser from './MongoBrowser.vue'
 import Sparkline from '../components/Sparkline.vue'
 
 const services = useServicesStore()
@@ -34,7 +35,7 @@ const router = useRouter()
 
 const selectedId = ref<string>('')
 const selected = computed<ServiceInfo | undefined>(() => services.byId(selectedId.value))
-const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db' | 'custom'>('info')
+const tab = ref<'info' | 'versions' | 'configs' | 'logs' | 'redis' | 'ext' | 'db' | 'mongo' | 'custom'>('info')
 const logPath = ref('')
 const logContent = ref('')
 const logLoading = ref(false)
@@ -841,6 +842,9 @@ onMounted(() => {
         <button v-if="selected.id === 'redis'" class="tab" :class="{ active: tab === 'redis' }" @click="tab = 'redis'">
           {{ t('svc.redisBrowser') }}
         </button>
+        <button v-if="selected.id === 'mongodb'" class="tab" :class="{ active: tab === 'mongo' }" @click="tab = 'mongo'">
+          {{ t('svc.mongoBrowser') }}
+        </button>
         <button v-if="selected.id === 'php'" class="tab" :class="{ active: tab === 'ext' }" @click="tab = 'ext'">
           {{ t('svc.extensions') }}
         </button>
@@ -1111,6 +1115,11 @@ onMounted(() => {
       <!-- PHP 扩展管理 -->
       <div v-else-if="tab === 'ext'">
         <PhpExtensions />
+      </div>
+
+      <!-- MongoDB 浏览器（B3） -->
+      <div v-else-if="tab === 'mongo'">
+        <MongoBrowser :initial-port="preferredPort" />
       </div>
 
       <!-- 数据库管理 -->

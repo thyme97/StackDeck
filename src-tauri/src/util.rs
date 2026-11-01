@@ -6,6 +6,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 /// 常见的二进制搜索目录（Apple Silicon 与 Intel 的 brew 前缀都覆盖）
+#[cfg(target_os = "macos")]
 const SEARCH_DIRS: &[&str] = &[
     "/opt/homebrew/bin",
     "/opt/homebrew/sbin",
@@ -19,6 +20,35 @@ const SEARCH_DIRS: &[&str] = &[
     "/opt/homebrew/opt/openjdk/bin",
     "/opt/homebrew/opt/python/bin",
 ];
+
+/// Windows 搜索目录（W2a 首批：choco/scoop/npm 常见落点；按 WIN-PORTING.md W2 扩充）
+#[cfg(windows)]
+const SEARCH_DIRS: &[&str] = &[
+    "C:\\Windows\\System32",
+    "C:\\Program Files",
+    "C:\\Program Files\\nodejs",
+    "C:\\ProgramData\\chocolatey\\bin",
+    "C:\\ProgramData\\chocolatey\\lib",
+];
+
+/// 当前平台是否为 Windows（前端/后端共享判断入口，避免散落 cfg!）
+pub fn is_windows() -> bool {
+    cfg!(windows)
+}
+
+/// 平台可执行文件后缀（Windows 为 ".exe"，其余为空）
+pub fn exe_suffix() -> &'static str {
+    if cfg!(windows) {
+        ".exe"
+    } else {
+        ""
+    }
+}
+
+/// 平台可执行文件名（name + 平台后缀）
+pub fn exe_name(name: &str) -> String {
+    format!("{name}{}", exe_suffix())
+}
 
 /// 一次会话内的 which 缓存
 static BIN_CACHE: OnceLock<std::sync::Mutex<std::collections::HashMap<String, Option<PathBuf>>>> =
@@ -38,10 +68,28 @@ pub fn find_binary(name: &str, force: bool) -> Option<PathBuf> {
     }
     let mut found = None;
     for dir in SEARCH_DIRS {
+        // Windows 先试 name.exe，再试裸名（如 .cmd/.bat 由 PATH 兜底覆盖）
+        let p = PathBuf::from(dir).join(exe_name(name));
+        if p.is_file() {
+            found = Some(p);
+            break;
+        }
         let p = PathBuf::from(dir).join(name);
         if p.is_file() {
             found = Some(p);
             break;
+        }
+    }
+    if found.is_none() && is_windows() {
+        // Windows 兜底：遍历 PATH（W2a，替代 macOS 的登录 shell 方案）
+        if let Some(paths) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&paths) {
+                let p = dir.join(exe_name(name));
+                if p.is_file() {
+                    found = Some(p);
+                    break;
+                }
+            }
         }
     }
     if found.is_none() {
@@ -122,5 +170,19 @@ mod tests {
         // /bin/ls 任何 macOS 上都存在
         assert!(find_binary("ls", false).is_some());
         assert!(find_binary("definitely-not-a-bin-xyz", false).is_none());
+    }
+
+    #[test]
+    fn test_platform_helpers() {
+        // 各平台自洽：macOS 下后缀空、分隔 ':'、is_windows=false
+        assert_eq!(exe_suffix() == ".exe", is_windows());
+        assert_eq!(exe_name("mongosh"), format!("mongosh{}", exe_suffix()));
+    }
+
+    #[test]
+    fn test_find_binary_common() {
+        // find_binary 缓存路径：常见工具命中、不存在返回 None
+        assert!(find_binary("sh", false).is_some());
+        assert!(find_binary("definitely-not-exist-xyz", false).is_none());
     }
 }

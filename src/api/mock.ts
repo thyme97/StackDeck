@@ -1258,6 +1258,20 @@ export async function mockInvoke<T>(
           ['2', 'Bob']
         ]
       } as T
+    case 'mongo_dbs':
+      return ['admin', 'config', 'local', 'shop'] as T
+    case 'mongo_collections':
+      return ['users', 'orders', 'products'] as T
+    case 'mongo_count':
+      return 42 as T
+    case 'mongo_docs':
+      return {
+        columns: ['_id', 'name', 'email', 'score'],
+        rows: [
+          ['{"$oid":"665f1a2b3c4d5e6f7081920a"}', 'Alice', 'alice@example.com', '92'],
+          ['{"$oid":"665f1a2b3c4d5e6f7081920b"}', 'Bob', 'bob@example.com', '85']
+        ]
+      } as T
     case 'redis_expire':
       return true as T
     case 'ping_host':
