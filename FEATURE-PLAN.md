@@ -231,9 +231,9 @@
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
 | --- | --- | --- | --- | --- |
 | W1 平台依赖盘点：全部命令/路径/权限的 unix 专依赖清单（brew/pgrep/lsof/ifconfig/osascript/qlmanage/sqlite3/networksetup/crontab/launchctl/df）产出 WIN-PORTING.md | 文档 | P1 | 用户指示「提上日程」 | ✅ v0.72.0 |
-| W2 平台抽象层：util/services/ports/hosts 的 win 分支设计（SCM/netstat/tasklist/%APPDATA%/scoop|winget 探测），先抽接口不动实现 | 功能丰富性 | P2 | W1 产出 | 🔶 进行中（W2a util ✅ v0.77.0；观测层 util::platform 收拢 hosts 路径/提权脚本/lsof ✅ v0.79.0；W2b ServiceBackend trait 待做） |
-| W3 双平台构建通道：GitHub Actions matrix + Windows NSIS/MSI 产物 | 操作性 | P2 | 可发布前提 | ☐ |
-| W4 功能降级矩阵：Windows 首版可用/隐藏/替代方案清单（Quick Look/hosts 提权/托盘差异） | 文档 | P3 | W2 产出 | ☐ |
+| W2 平台抽象层：util/services/ports/hosts 的 win 分支设计（SCM/netstat/tasklist/%APPDATA%/scoop|winget 探测），先抽接口不动实现 | 功能丰富性 | P2 | W1 产出 | ✅ v0.80.0（接口全部就位：W2a util 抽象 + 观测层 util::platform + W2b ServiceBackend trait；win 实现按 WIN-PORTING 排期） |
+| W3 双平台构建通道：GitHub Actions matrix + Windows NSIS/MSI 产物 | 操作性 | P2 | 可发布前提 | 🔶 v0.80.0（.github/workflows/build.yml 矩阵已就绪并通过 YAML 校验；仓库暂无 remote，push 后即可运行） |
+| W4 功能降级矩阵：Windows 首版可用/隐藏/替代方案清单（Quick Look/hosts 提权/托盘差异） | 文档 | P3 | W2 产出 | ✅ v0.80.0（WIN-PORTING.md 第七节，18 项功能 × 可用/替代/隐藏/后续） |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

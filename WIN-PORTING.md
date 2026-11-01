@@ -74,3 +74,30 @@
 | W2c 观测 | 2-3 轮 | netstat/PowerShell 输出解析（测试用固定样例） |
 | W4 + W3 | 1-2 轮 | 文档 + CI yml |
 | 合计 | ≈8-12 轮 | 纯 Rust 侧；前端改动极少 |
+
+## 七、功能降级矩阵（W4，v0.80.0）
+
+Windows 首版的功能取舍：**可用** = 直接工作；**替代** = 换实现后可用；**隐藏** = 首版关闭入口（前端 `is_windows` 判断）；**后续** = 留到 W2c 之后评估。
+
+| 功能 | macOS 现状 | Windows 首版 | 状态 | 说明 |
+| --- | --- | --- | --- | --- |
+| 服务管理（启停/重启） | brew services | `sc query/start/stop` + Scoop shims 探测 | 替代 | W2b `ServiceBackend` 已留接口，实现 ScmBackend |
+| 一键安装 | brew install | scoop install / winget install | 替代 | 安装脚本模板按包管理器分支 |
+| 端口探测 | lsof | `netstat -ano` 解析 + `tasklist` 归属 | 替代 | `platform::lsof_path()` 返回 None 处已有分支点 |
+| hosts 编辑 | osascript 提权 | Start-Process -Verb RunAs（UAC） | 替代 | `hosts_install_script` 已留 powershell 模板 |
+| 服务配置文件编辑 | 原生路径 | 同（绝对路径 per-service 清单） | 可用 | W2b 最大头：per-OS 路径清单 |
+| 版本探测 | `--version` 子进程 | 同 | 可用 | 零改动 |
+| 日志 tail / 查看 | 文件读取 | 同 | 可用 | 零改动 |
+| Quick Look（空格预览） | qlmanage | 无对应能力 | 隐藏 | 工具箱文件卡隐藏预览按钮 |
+| 开机自启 | launchd（launchctl） | 启动项注册表 / shell:startup | 替代 | `startup` 模块 W2c 实现 |
+| 计划任务 | crontab | `schtasks` | 替代 | 输出解析差异大，W2c |
+| mkcert SSL | mkcert -install | 同（scoop 装） | 可用 | 需管理员提示语差异 |
+| 通知（告警/检查完成） | osascript display | PowerShell BurntToast / win-toast | 后续 | 首版降级为应用内 toast |
+| webhook 外送 | curl | curl.exe（Win10+ 自带） | 可用 | 零改动（路径 /usr/bin/curl 需改 curl.exe） |
+| 隐藏 .env/dotfile | 语义一致 | 同 | 可用 | 零改动 |
+| PHP 扩展管理 | brew php ext | 保留：隐藏（用户方向：不深耕 PHP） | 隐藏 | 按用户方向决策 |
+| DMG 安装 | make-dmg.sh | NSIS / MSI（tauri bundle） | 替代 | W3 workflow 产物 |
+| MCP Server | stdio JSON-RPC | 同 | 可用 | 零改动 |
+| 数据目录 | ~/Library/Application Support | %APPDATA% | 可用 | dirs crate 已跨平台 ✓ |
+
+**首版原则**：替代项实现一个收一个；隐藏项在「关于/体检」页给出提示（"Windows 首版暂不支持"），不弹错误；后续项不做承诺。

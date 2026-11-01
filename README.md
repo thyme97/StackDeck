@@ -192,6 +192,7 @@ src/
 > v0.77.0 新增：MongoDB 浏览（mongosh 只读：库→集合→文档分页 + 计数）、util 平台抽象起步（find_binary .exe/PATH 兜底，WIN-PORTING W2a）。
 > v0.78.0 新增：S3 对象浏览（SigV4 手写只读：桶→对象分页→预签名 URL，MinIO/RustFS 通用）、工具箱 JSON 字段加解密（KitBox 收口）。
 > v0.79.0 新增：体检快照对比（两份报告分数 Δ + 问题增减）、util::platform 平台收拢（hosts 路径/提权脚本/lsof，W2 观测层）。
+> v0.80.0 新增：ServiceBackend trait（服务后端抽象，macOS=BrewBackend）、Windows 降级矩阵（WIN-PORTING 第七节）、双平台 CI workflow（就绪待 remote）。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

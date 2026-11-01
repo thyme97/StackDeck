@@ -754,43 +754,64 @@ pub fn service_action(
     Ok(r)
 }
 
+/// 服务后端抽象（W2b）：对服务定义执行 start/stop/restart 动作。
+/// macOS = BrewBackend（brew services）；Windows 首批 = ScmBackend（sc start/stop，
+/// cfg(windows) 存根）。调用点保持后端无关，行为与原 brew 实现逐字一致。
+pub trait ServiceBackend: Send + Sync {
+    fn action(&self, def: &ServiceDef, verb: &str) -> Result<(bool, String), String>;
+}
+
+pub struct BrewBackend;
+
+impl ServiceBackend for BrewBackend {
+    fn action(&self, def: &ServiceDef, verb: &str) -> Result<(bool, String), String> {
+        let Some(brew) = brew_path() else {
+            return Err("未找到 Homebrew，无法管理服务".into());
+        };
+
+        // 单次 brew services list 同时解析出已安装服务的 formula 名（省去 brew list 预检查）
+        let out =
+            run_capture(brew.to_string_lossy().as_ref(), &["services", "list"]).map_err(|e| e.to_string())?;
+        let services = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
+        let Some(name) = def.brew.iter().copied().find(|c| services.contains_key(*c)) else {
+            return Err(format!(
+                "{} 尚未安装，请先安装（brew install {}）",
+                def.id,
+                def.brew.first().unwrap_or(&def.id)
+            ));
+        };
+
+        let out = run_capture(brew.to_string_lossy().as_ref(), &["services", verb, name])
+            .map_err(|e| e.to_string())?;
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        Ok((out.status.success(), text.trim().to_string()))
+    }
+}
+
+/// 当前平台的服务后端（macOS 固定 Brew；Windows 分支随 W2c 扩充）
+pub fn service_backend() -> &'static dyn ServiceBackend {
+    static BREW: BrewBackend = BrewBackend;
+    &BREW
+}
+
 /// 核心实现（GUI / 托盘 / MCP 共用；缓存失效由调用方负责）
 pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value, String> {
     let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
     if def.kind != Kind::Service {
         return Err(format!("{} 是运行时，不支持启动/停止", def.id));
     }
-    let Some(brew) = brew_path() else {
-        return Err("未找到 Homebrew，无法管理服务".into());
-    };
-
-    // 单次 brew services list 同时解析出已安装服务的 formula 名（省去 brew list 预检查）
-    let out = run_capture(brew.to_string_lossy().as_ref(), &["services", "list"])
-        .map_err(|e| e.to_string())?;
-    let services = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
-    let Some(name) = def.brew.iter().copied().find(|c| services.contains_key(*c)) else {
-        return Err(format!(
-            "{} 尚未安装，请先安装（brew install {}）",
-            def.id,
-            def.brew.first().unwrap_or(&def.id)
-        ));
-    };
-
     let verb = match action {
         "start" => "start",
         "stop" => "stop",
         "restart" => "restart",
         _ => return Err(format!("不支持的操作: {action}")),
     };
-
-    let out = run_capture(brew.to_string_lossy().as_ref(), &["services", verb, name])
-        .map_err(|e| e.to_string())?;
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    Ok(serde_json::json!({ "ok": out.status.success(), "output": text.trim() }))
+    let (ok, output) = service_backend().action(def, verb)?;
+    Ok(serde_json::json!({ "ok": ok, "output": output }))
 }
 
 // ---------------------------------------------------------------------------
