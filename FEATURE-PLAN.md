@@ -208,7 +208,7 @@
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
 | --- | --- | --- | --- | --- |
 | 工具箱工作区全宽化：结果卡 flex-grow 占满剩余高度，大输入/大结果，去双栏 mini 卡片 | 界面美化 | P2 | 用户反馈「卡片太小浪费空间」 | ✅ v0.71.0 |
-| 密度切换：紧凑/舒适两档（紧凑单列全宽，舒适自适应双栏），记住选择 | 界面美化 | P3 | 同上 | ☐ |
+| 密度切换：紧凑/舒适两档（紧凑单列全宽，舒适自适应双栏），记住选择 | 界面美化 | P3 | 同上 | ✅ v0.71.0（已实现漏记录，本轮补勾） |
 | 七类 42 子项重审归类（SQL/IP/URL 等跨类挪位）+ 分类内锚点快速跳转 | 操作性 | P3 | 用户反馈「杂乱」 | ✅ v0.75.0 |
 
 ### B 批：新服务接入（P2）
@@ -231,7 +231,7 @@
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
 | --- | --- | --- | --- | --- |
 | W1 平台依赖盘点：全部命令/路径/权限的 unix 专依赖清单（brew/pgrep/lsof/ifconfig/osascript/qlmanage/sqlite3/networksetup/crontab/launchctl/df）产出 WIN-PORTING.md | 文档 | P1 | 用户指示「提上日程」 | ✅ v0.72.0 |
-| W2 平台抽象层：util/services/ports/hosts 的 win 分支设计（SCM/netstat/tasklist/%APPDATA%/scoop|winget 探测），先抽接口不动实现 | 功能丰富性 | P2 | W1 产出 | ☐ |
+| W2 平台抽象层：util/services/ports/hosts 的 win 分支设计（SCM/netstat/tasklist/%APPDATA%/scoop|winget 探测），先抽接口不动实现 | 功能丰富性 | P2 | W1 产出 | 🔶 进行中（W2a util ✅ v0.77.0；观测层 util::platform 收拢 hosts 路径/提权脚本/lsof ✅ v0.79.0；W2b ServiceBackend trait 待做） |
 | W3 双平台构建通道：GitHub Actions matrix + Windows NSIS/MSI 产物 | 操作性 | P2 | 可发布前提 | ☐ |
 | W4 功能降级矩阵：Windows 首版可用/隐藏/替代方案清单（Quick Look/hosts 提权/托盘差异） | 文档 | P3 | W2 产出 | ☐ |
 
@@ -240,7 +240,7 @@
 | --- | --- | --- | --- | --- |
 | Brewfile 一键恢复（bundle install + 进度弹窗） | 操作性 | P2 | 迁移闭环 | ✅ v0.73.0 |
 | SQL 查询历史/收藏（最近 20 条回填） | 操作性 | P3 | 数据库调试 | ✅ v0.73.0 |
-| 健康快照对比（两份 auto-checkup diff） | 操作性 | P3 | 体检闭环 | ☐ |
+| 健康快照对比（两份 auto-checkup diff） | 操作性 | P3 | 体检闭环 | ✅ v0.79.0 |
 | 通知 webhook（飞书/钉钉/Slack 机器人，告警外送） | 操作性 | P2 | 夜间场景 | ✅ v0.73.0 |
 | 日志实时跟随（tail -f + 关键字过滤 + 暂停） | 功能丰富性 | P2 | 排障高频 | ✅ v0.74.0 |
 | metrics 指标持久化（CPU/内存按小时聚合跨重启） | 功能丰富性 | P3 | 长周期观测 | ✅ v0.74.0 |

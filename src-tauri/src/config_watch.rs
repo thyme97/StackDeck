@@ -14,7 +14,7 @@ use crate::catalog::SERVICES;
 
 /// 收集看护目标（纯函数）：服务 configs 展开为存在路径 + /etc/hosts，去重
 pub fn collect_watch_targets(home: &str) -> Vec<String> {
-    let mut out = vec!["/etc/hosts".to_string()];
+    let mut out = vec![crate::util::platform::hosts_path().to_string()];
     for def in SERVICES {
         for pat in def.configs {
             let expanded = crate::util::expand_home(pat).replace('~', home);
@@ -139,7 +139,7 @@ mod tests {
     fn test_collect_watch_targets_includes_hosts_and_existing() {
         let home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned()).unwrap_or_default();
         let targets = collect_watch_targets(&home);
-        assert!(targets.contains(&"/etc/hosts".to_string()));
+        assert!(targets.contains(&crate::util::platform::hosts_path().to_string()));
         // 本机存在的配置进名单（my.cnf / redis.conf 至少其一）
         assert!(
             targets.iter().any(|t| t.ends_with("my.cnf") || t.ends_with("redis.conf")),

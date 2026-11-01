@@ -74,7 +74,7 @@ pub fn parse_hosts(text: &str) -> Vec<HostEntry> {
 
 #[tauri::command(async)]
 pub fn read_hosts() -> HostsFile {
-    let raw = std::fs::read_to_string("/etc/hosts").unwrap_or_default();
+    let raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
     HostsFile {
         entries: parse_hosts(&raw),
         writable_hint: "保存时 macOS 会弹出管理员密码确认窗口，写入前自动备份到 /etc/hosts.stackdeck.bak".into(),
@@ -90,12 +90,13 @@ pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
     let tmp = std::env::temp_dir().join(format!("stackdeck_hosts_{}.tmp", std::process::id()));
     std::fs::write(&tmp, content).map_err(|e| format!("写临时文件失败: {e}"))?;
     let tmp_s = tmp.to_string_lossy().into_owned();
-    let script = format!(
-        "do shell script \"cp /etc/hosts /etc/hosts.stackdeck.bak 2>/dev/null; install -m 0644 {} /etc/hosts\" with administrator privileges",
-        crate::util::shell_quote(&tmp_s)
-    );
-    let out = Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
+    let script = crate::util::platform::hosts_install_script(&crate::util::shell_quote(&tmp_s));
+    let Some(osa) = crate::util::platform::osascript_path() else {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("当前平台不支持 hosts 提权写入".into());
+    };
+    let out = Command::new(osa)
+        .args(["-e", script.as_str()])
         .output()
         .map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&tmp);
@@ -127,10 +128,12 @@ pub fn write_hosts(content: String) -> Result<serde_json::Value, String> {
 /// 从备份恢复
 #[tauri::command(async)]
 pub fn restore_hosts_backup() -> Result<serde_json::Value, String> {
-    let script =
-        "do shell script \"install -m 0644 /etc/hosts.stackdeck.bak /etc/hosts\" with administrator privileges";
-    let out = Command::new("/usr/bin/osascript")
-        .args(["-e", script])
+    let script = crate::util::platform::hosts_restore_script();
+    let Some(osa) = crate::util::platform::osascript_path() else {
+        return Err("当前平台不支持 hosts 提权恢复".into());
+    };
+    let out = Command::new(osa)
+        .args(["-e", script.as_str()])
         .output()
         .map_err(|e| e.to_string())?;
     if out.status.success() {

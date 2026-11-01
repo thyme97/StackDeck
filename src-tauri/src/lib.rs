@@ -471,6 +471,7 @@ pub fn run() {
             diagnostics::save_checkup_report,
             diagnostics::list_checkup_reports,
             diagnostics::checkup_scores,
+            diagnostics::checkup_diff_report,
             config_watch::watch_targets,
             httpshare::http_share_start,
             httpshare::http_share_stop,

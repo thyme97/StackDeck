@@ -186,3 +186,104 @@ mod tests {
         assert!(find_binary("definitely-not-exist-xyz", false).is_none());
     }
 }
+
+/// 平台差异收拢（W2 观测层起步）：hosts 路径/提权脚本、lsof 探测。
+/// 原则：路径与命令的「平台决策」只在这里做 cfg 分支，调用点保持平台无关。
+pub mod platform {
+    /// hosts 文件路径（Windows: System32 drivers/etc，W2c 实测后如有偏差再调）
+    pub fn hosts_path() -> &'static str {
+        if cfg!(windows) {
+            "C:\\Windows\\System32\\drivers\\etc\\hosts"
+        } else {
+            "/etc/hosts"
+        }
+    }
+
+    /// hosts 写入前备份路径（与 hosts_path 同目录）
+    pub fn hosts_backup_path() -> String {
+        if cfg!(windows) {
+            "C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak".to_string()
+        } else {
+            "/etc/hosts.stackdeck.bak".to_string()
+        }
+    }
+
+    /// 提权覆盖 hosts 的 shell 片段（osascript do shell script 模板，{} 为临时文件占位）。
+    /// Windows 首版：Start-Process -Verb RunAs 覆盖（W2c 实现，先返回占位模板避免误用）。
+    pub fn hosts_install_script(tmp_quoted: &str) -> String {
+        if cfg!(windows) {
+            format!(
+                "powershell -Command \"Copy-Item -Path '{tmp_quoted}' -Destination '{}' -Force\"",
+                hosts_path()
+            )
+        } else {
+            format!(
+                "do shell script \"cp {backup} {target} 2>/dev/null; install -m 0644 {tmp} {target}\" with administrator privileges",
+                backup = hosts_backup_path(),
+                target = hosts_path(),
+                tmp = tmp_quoted
+            )
+        }
+    }
+
+    /// 恢复 hosts 备份的提权脚本
+    pub fn hosts_restore_script() -> String {
+        format!(
+            "do shell script \"install -m 0644 {backup} {target}\" with administrator privileges",
+            backup = hosts_backup_path(),
+            target = hosts_path()
+        )
+    }
+
+    /// osascript 可执行文件路径（Windows 无）
+    pub fn osascript_path() -> Option<&'static str> {
+        if cfg!(windows) {
+            None
+        } else {
+            Some("/usr/bin/osascript")
+        }
+    }
+
+    /// lsof 可执行文件路径（macOS 固定 /usr/sbin，缺失回退 PATH；Windows 无）
+    pub fn lsof_path() -> Option<std::path::PathBuf> {
+        if cfg!(windows) {
+            return None;
+        }
+        let p = std::path::PathBuf::from("/usr/sbin/lsof");
+        if p.is_file() {
+            Some(p)
+        } else {
+            super::find_binary("lsof", false)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn test_hosts_paths_nonempty() {
+            assert!(hosts_path().contains("hosts"));
+            assert!(hosts_backup_path().ends_with(".bak"));
+            let script = hosts_install_script("'/tmp/x tmp'");
+            assert!(script.contains(hosts_path()));
+            assert!(hosts_restore_script().contains(hosts_path()));
+            if cfg!(target_os = "macos") {
+                assert_eq!(hosts_path(), "/etc/hosts");
+                assert_eq!(osascript_path(), Some("/usr/bin/osascript"));
+                assert!(script.contains("administrator privileges"));
+            }
+        }
+
+        #[test]
+        fn test_lsof_path() {
+            // macOS 必有 lsof；Windows 返回 None（分支由编译平台保证）
+            let p = lsof_path();
+            if cfg!(windows) {
+                assert!(p.is_none());
+            } else {
+                assert!(p.is_some());
+            }
+        }
+    }
+}

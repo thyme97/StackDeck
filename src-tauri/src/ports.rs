@@ -46,7 +46,10 @@ pub fn parse_lsof_entries(text: &str) -> Vec<PortEntry> {
 }
 
 fn lsof_entries() -> Vec<PortEntry> {
-    let out = Command::new("/usr/sbin/lsof")
+    let Some(lsof) = crate::util::platform::lsof_path() else {
+        return vec![];
+    };
+    let out = Command::new(lsof)
         .args(["-nP", "-iTCP", "-sTCP:LISTEN"])
         .output();
     match out {

@@ -548,7 +548,7 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
     let sites = crate::sites::load_sites(&crate::mcp_data_dir().join("sites.json"));
     let groups = crate::settings::load_groups(&crate::mcp_data_dir());
     let env = get_env_info();
-    let hosts_raw = std::fs::read_to_string("/etc/hosts").unwrap_or_default();
+    let hosts_raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
     let disk_free = disk_free_bytes("/");
     let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
     Ok(run_checks(
@@ -574,6 +574,67 @@ fn disk_free_bytes(path: &str) -> Option<u64> {
     cols.get(3)?.parse::<u64>().ok().map(|kb| kb * 1024)
 }
 
+/// 健康快照对比（E 批 243）：两份报告 markdown → 分数变化 + 问题增减（纯函数）
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct IssueLine {
+    pub severity: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CheckupDiff {
+    pub score_a: Option<u32>,
+    pub score_b: Option<u32>,
+    pub resolved: Vec<IssueLine>,
+    pub introduced: Vec<IssueLine>,
+}
+
+/// 提取报告问题行 `- **[sev] title** — detail` → (sev, title)（不含 detail，长文本不利于对比）
+pub fn parse_issue_lines(text: &str) -> Vec<IssueLine> {
+    text.lines()
+        .filter_map(|l| {
+            let body = l.trim().strip_prefix("- **")?;
+            let close = body.find("**")?;
+            let head = &body[..close];
+            let (sev, title) = head.split_once(']')?;
+            Some(IssueLine {
+                severity: sev.trim_start_matches('[').trim().to_string(),
+                title: title.trim().to_string(),
+            })
+        })
+        .collect()
+}
+
+pub fn diff_checkup_reports(md_a: &str, md_b: &str) -> CheckupDiff {
+    let a = parse_issue_lines(md_a);
+    let b = parse_issue_lines(md_b);
+    let resolved = a.iter().filter(|x| !b.contains(x)).cloned().collect();
+    let introduced = b.iter().filter(|x| !a.contains(x)).cloned().collect();
+    CheckupDiff {
+        score_a: parse_score_line(md_a),
+        score_b: parse_score_line(md_b),
+        resolved,
+        introduced,
+    }
+}
+
+/// 对比两份报告（收文件名，防任意路径读；只认 reports/ 下 checkup-*.md / auto-checkup-*.md）
+#[tauri::command(async)]
+pub fn checkup_diff_report(name_a: String, name_b: String) -> Result<CheckupDiff, String> {
+    let ok = |n: &str| {
+        (n.starts_with("checkup-") || n.starts_with("auto-checkup-")) && n.ends_with(".md") && !n.contains('/')
+    };
+    if !ok(&name_a) || !ok(&name_b) {
+        return Err("非法报告名".into());
+    }
+    let dir = crate::mcp_data_dir().join("reports");
+    let read = |n: &str| std::fs::read_to_string(dir.join(n)).map_err(|e| format!("读取 {n} 失败: {e}"));
+    let md_a = read(&name_a)?;
+    let md_b = read(&name_b)?;
+    Ok(diff_checkup_reports(&md_a, &md_b))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -595,6 +656,28 @@ mod tests {
             "listeningPorts": if running { ports } else { vec![] },
             "configs": [], "logs": [], "binaries": [], "webUrl": null, "error": null
         })
+    }
+
+    #[test]
+    fn test_checkup_diff() {
+        let old_md = "# 体检\n\n健康分：**92 / 100**\n\n问题（2）：\n\n- **[error] nginx 端口 80 未监听** — 详情A\n- **[warn] 日志过大 600MB** — 详情B\n";
+        let new_md = "# 体检\n\n健康分：**100 / 100**\n\n问题（2）：\n\n- **[warn] 日志过大 600MB** — 详情已变化但标题相同\n- **[info] PATH 中有失效目录** — 详情D\n";
+        let d = diff_checkup_reports(old_md, new_md);
+        assert_eq!(d.score_a, Some(92));
+        assert_eq!(d.score_b, Some(100));
+        assert_eq!(d.resolved.len(), 1);
+        assert_eq!(d.resolved[0].title, "nginx 端口 80 未监听");
+        assert_eq!(d.introduced.len(), 1);
+        assert_eq!(d.introduced[0].severity, "info");
+        // 无问题报告
+        let clean = "# 体检\n\n健康分：**100 / 100**\n\n未发现问题。\n";
+        let d2 = diff_checkup_reports(clean, clean);
+        assert!(d2.resolved.is_empty() && d2.introduced.is_empty());
+        // 同名问题不同 detail 只按 (sev,title) 对比——不算新增
+        let v1 = "# x\n健康分：**90 / 100**\n\n- **[warn] 日志过大** — 500MB\n";
+        let v2 = "# x\n健康分：**90 / 100**\n\n- **[warn] 日志过大** — 550MB\n";
+        let d3 = diff_checkup_reports(v1, v2);
+        assert!(d3.resolved.is_empty() && d3.introduced.is_empty());
     }
 
     #[test]

@@ -127,6 +127,53 @@ async function loadReports() {
   } catch {
     reports.value = []
   }
+  initDiffSelection()
+}
+
+// ===== 健康快照对比（E 批 243）=====
+interface IssueLine {
+  severity: string
+  title: string
+}
+interface CheckupDiff {
+  score_a: number | null
+  score_b: number | null
+  resolved: IssueLine[]
+  introduced: IssueLine[]
+}
+const diffA = ref('')
+const diffB = ref('')
+const diffResult = ref<CheckupDiff | null>(null)
+const diffLoading = ref(false)
+
+function initDiffSelection() {
+  if (reports.value.length >= 2) {
+    diffA.value = reports.value[1].name
+    diffB.value = reports.value[0].name
+  } else if (reports.value.length === 1) {
+    diffA.value = diffB.value = reports.value[0].name
+  }
+}
+
+async function runDiff() {
+  if (!diffA.value || !diffB.value) return
+  diffLoading.value = true
+  try {
+    diffResult.value = await invoke<CheckupDiff>('checkup_diff_report', {
+      nameA: diffA.value,
+      nameB: diffB.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    diffLoading.value = false
+  }
+}
+
+const scoreDelta = () => {
+  const d = diffResult.value
+  if (!d || d.score_a === null || d.score_b === null) return null
+  return d.score_b - d.score_a
 }
 
 // 健康分趋势（历史 auto-checkup 报告解析）
@@ -251,6 +298,50 @@ onMounted(() => {
       <span class="muted" style="font-size: 11px">{{ humanSize(r.size) }} · {{ new Date(r.mtimeMs).toLocaleString() }}</span>
       <span style="flex: 1"></span>
       <button class="btn sm" @click="viewingReport = r.path">{{ t('checkup.reportView') }}</button>
+    </div>
+
+    <!-- 快照对比 -->
+    <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line)">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px">
+        <b style="font-size: 13px">{{ t('checkup.diffTitle') }}</b>
+        <select class="input" v-model="diffA" style="font-size: 12px">
+          <option v-for="r in reports" :key="'a' + r.name" :value="r.name">{{ r.name }}</option>
+        </select>
+        <span class="muted">→</span>
+        <select class="input" v-model="diffB" style="font-size: 12px">
+          <option v-for="r in reports" :key="'b' + r.name" :value="r.name">{{ r.name }}</option>
+        </select>
+        <button class="btn sm primary" :disabled="diffLoading" @click="runDiff">{{ t('checkup.diffRun') }}</button>
+      </div>
+      <template v-if="diffResult">
+        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap">
+          <span class="mono" style="font-size: 13px">{{ diffResult.score_a ?? '—' }} → {{ diffResult.score_b ?? '—' }}</span>
+          <span
+            v-if="scoreDelta() !== null"
+            class="tag"
+            :class="scoreDelta()! > 0 ? 'ok' : scoreDelta()! < 0 ? 'danger' : ''"
+            style="font-size: 11px"
+          >
+            {{ scoreDelta()! > 0 ? '+' : '' }}{{ scoreDelta() }}
+          </span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+          <div>
+            <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('checkup.diffResolved') }} ({{ diffResult.resolved.length }})</div>
+            <div v-for="i in diffResult.resolved" :key="'r' + i.title" class="mono" style="font-size: 11px; color: var(--ok, #2f9d56)">
+              ✓ [{{ i.severity }}] {{ i.title }}
+            </div>
+            <div v-if="!diffResult.resolved.length" class="muted" style="font-size: 11px">—</div>
+          </div>
+          <div>
+            <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('checkup.diffIntroduced') }} ({{ diffResult.introduced.length }})</div>
+            <div v-for="i in diffResult.introduced" :key="'i' + i.title" class="mono" style="font-size: 11px; color: var(--danger, #e5484d)">
+              + [{{ i.severity }}] {{ i.title }}
+            </div>
+            <div v-if="!diffResult.introduced.length" class="muted" style="font-size: 11px">—</div>
+          </div>
+        </div>
+      </template>
     </div>
   </div>
 

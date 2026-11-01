@@ -1189,6 +1189,13 @@ export async function mockInvoke<T>(
       return `${args.dest}（mock 2048 字节）` as T
     case 'sqlite_backup':
       return `${args.dest}（mock 4096 字节）` as T
+    case 'checkup_diff_report':
+      return {
+        score_a: 92,
+        score_b: 100,
+        resolved: [{ severity: 'error', title: 'nginx 端口 80 未监听' }],
+        introduced: [{ severity: 'info', title: 'PATH 中有 4 个失效目录' }]
+      } as T
     case 'checkup_scores':
       return [
         { date: '20261028', score: 100 },

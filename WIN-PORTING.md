@@ -59,6 +59,7 @@
 
 1. **W2a util 层**：`find_binary` 加 `.exe`/PATHEXT；`run()` 命令抽象（`CommandBuilder` 按平台选 ps/tasklist…）；数据目录 ✓ 已跨平台
    - ✅ v0.77.0 W2a 首步：`util.rs` 平台抽象（`is_windows`/`exe_suffix`/`exe_name`、SEARCH_DIRS 按平台 cfg、Windows PATH 兜底扫描替代登录 shell；`find_binary` 目录探测支持 name.exe）
+   - ✅ v0.79.0 观测层收拢：`util::platform`（hosts_path/hosts_backup_path/hosts_install_script/hosts_restore_script/osascript_path/lsof_path）；hosts.rs、config_watch.rs、diagnostics.rs、ports.rs 六处调用点改走该模块（行为不变，调用点平台无关化）
 2. **W2b services 抽象**：`ServiceBackend` trait——macOS=BrewBackend，Windows=ScmBackend（`sc query/start/stop`）+ ScoopBackend（shims 目录探测）；catalog 服务定义拆分 per-OS 清单
 3. **W2c 观测层**：ports（netstat 解析）、sysinfo（PowerShell/CIM）、hosts（路径常量+提权 runas）
 4. **W4 降级矩阵首版**：可用=服务(SCM/scoop)/端口/hosts/工具箱/MCP/DB 浏览/体检大部分；隐藏=Quick Look/DNS 通配符/crontab/LaunchAgents/mkcert CA 静默安装（弹 UAC 可留）
