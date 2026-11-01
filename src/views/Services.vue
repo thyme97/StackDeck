@@ -12,6 +12,7 @@ import { withTask } from '../composables/tasks'
 import { t } from '../i18n'
 import type { InstallProgress, PortEditInfo, ProbeResult, ResourceUsage, ServiceInfo, VersionInfo } from '../types'
 import Modal from '../components/Modal.vue'
+import EditFile from '../components/EditFile.vue'
 import FileViewer from '../components/FileViewer.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
 import RedisBrowser from './RedisBrowser.vue'
@@ -287,6 +288,7 @@ function openWeb(s: ServiceInfo) {
 }
 
 const viewingFile = ref('')
+const editingFile = ref('')
 const installTarget = ref<ServiceInfo | null>(null)
 const installFormula = ref<string | null>(null)
 const installLogs = ref<string[]>([])
@@ -1112,6 +1114,7 @@ onMounted(() => {
             <button class="btn sm" @click="viewingFile = c.path">{{ t('common.view') }}</button>
             <button class="btn sm" style="font-size: 10px" :title="t('svc.diffToL')" @click="sendToDiff(c.path, 'L')">→L</button>
             <button class="btn sm" style="font-size: 10px" :title="t('svc.diffToR')" @click="sendToDiff(c.path, 'R')">→R</button>
+            <button class="btn sm" :title="t('edit.open')" @click="editingFile = c.path">✎</button>
             <button class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: c.path }).catch((e) => toasts.error(String(e)))">
               👁
             </button>
@@ -1214,6 +1217,15 @@ onMounted(() => {
   </div>
 
   <!-- 文件查看 -->
+  <Modal
+    v-if="editingFile"
+    :title="t('edit.title')"
+    :subtitle="editingFile"
+    @close="editingFile = ''"
+  >
+    <EditFile :path="editingFile" @saved="loadResources(selected?.id ?? '')" />
+  </Modal>
+
   <Modal
     v-if="viewingFile"
     :title="t('common.view')"

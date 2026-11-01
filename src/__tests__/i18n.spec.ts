@@ -52,3 +52,42 @@ describe('i18n integrity', () => {
     expect(bad, bad.join('; ')).toEqual([])
   })
 })
+
+// 升级守卫（round 147）：扫描全部 .vue/.ts 源码里的 t('key') 字面量，断言键在 ZH/EN 都存在
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+function walk(dir: string, exts: string[], out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name.startsWith('.')) continue
+    const p = join(dir, name)
+    const st = statSync(p)
+    if (st.isDirectory()) walk(p, exts, out)
+    else if (exts.some((e) => name.endsWith(e))) out.push(p)
+  }
+  return out
+}
+
+describe('i18n vue-usage guard', () => {
+  it('every t(\'key\') literal in sources exists in both locales', () => {
+    const roots = ['src/views', 'src/components', 'src/composables', 'src/api']
+    const used = new Set<string>()
+    for (const root of roots) {
+      for (const f of walk(root, ['.vue', '.ts'])) {
+        if (f.includes('__tests__')) continue
+        const text = readFileSync(f, 'utf8')
+        const re = /\bt\('([a-zA-Z0-9_.]+)'\s*\)/g
+        let m: RegExpExecArray | null
+        while ((m = re.exec(text))) {
+          // 排除动态拼接：t('prefix' + var) 形式的 prefix（后随 + 号）跳过
+          const after = text.slice(m.index + m[0].length, m.index + m[0].length + 4)
+          if (after.trimStart().startsWith('+')) continue
+          used.add(m[1])
+        }
+      }
+    }
+    expect(used.size).toBeGreaterThan(200)
+    const missing = [...used].filter((k) => !zhKeys.has(k) || !enKeys.has(k))
+    expect(missing, `missing in locales: ${missing.join(', ')}`).toEqual([])
+  })
+})

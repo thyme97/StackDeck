@@ -268,6 +268,7 @@
 | 全站 UI 巡检：IAB 遍历 9 类工具卡 + 全部主页面，断言无键名字面量/空白卡/渲染异常（发现问题即修） | 操作性 | P2 | 自主规划（质量轮） | ✅ v0.95.0（巡检全干净，唯一命中为 hosts.stackdeck.bak 真实文件名误报） |
 | MCP 工具 smoke 测试：cargo test 内逐工具最小参数调用（断言 JSON-RPC 结构合法、无 Unknown tool/panic），防漏注册/漏分发回归 | 操作性 | P2 | 质量轮延伸 | ✅ v0.96.0（上线即抓出 3 个漏分发 + 2 个缺定义并修复；MCP 现为 39 工具） |
 | Sparkline min/max/latest 数值标注：共享组件右侧文本（CPU/内存/健康分趋势可读化） | 界面美化 | P3 | 自主规划 | ✅ v0.96.0（showLatest prop，Dashboard CPU/内存启用；已有 hover 气泡保留） |
+| 服务配置在线编辑：配置 tab「✎ 编辑」Modal（textarea）→ 保存前自动 .stackdeck.bak 副本（backup_file 命令）→ write_file 落盘；仅 configs 开放，logs 保持只读 | 功能丰富性 | P2 | 自主规划（FlyEnv 对标） | ✅ v0.97.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

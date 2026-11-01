@@ -1335,6 +1335,8 @@ export async function mockInvoke<T>(
       ] as T
     case 'docker_container_action':
       return 'restart web (mock)' as T
+    case 'backup_file':
+      return ((args as { path: string }).path + '.stackdeck.bak') as T
     case 'write_file':
       return (args as { path: string }).path as T
     case 'mock_rule_list':

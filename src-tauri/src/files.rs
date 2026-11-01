@@ -126,6 +126,18 @@ pub fn write_file(path: String, content: String) -> Result<String, String> {
     Ok(path)
 }
 
+/// 配置编辑前备份（F32）：copy 为 path + ".stackdeck.bak"，返回备份路径
+#[tauri::command(async)]
+pub fn backup_file(path: String) -> Result<String, String> {
+    let src = std::path::Path::new(&path);
+    if !src.is_file() {
+        return Err(format!("源文件不存在: {path}"));
+    }
+    let backup = format!("{path}.stackdeck.bak");
+    std::fs::copy(src, &backup).map_err(|e| format!("备份失败: {e}"))?;
+    Ok(backup)
+}
+
 /// 在 Finder 中显示
 #[tauri::command(async)]
 pub fn reveal_path(path: String) -> Result<(), String> {
@@ -172,6 +184,21 @@ pub fn copy_text(text: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn test_backup_file() {
+        let dir = std::env::temp_dir().join(format!("sd_bak_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("nginx.conf");
+        std::fs::write(&src, "worker_processes 1;").unwrap();
+        let backup = backup_file(src.to_string_lossy().into_owned()).unwrap();
+        assert!(backup.ends_with("nginx.conf.stackdeck.bak"));
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "worker_processes 1;");
+        assert!(backup_file(dir.join("missing.conf").to_string_lossy().into_owned()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn test_tail_logic() {
         // tail 逻辑通过纯函数验证
