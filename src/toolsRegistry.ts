@@ -79,7 +79,8 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') },
       { key: 'dnsWild', label: () => t('tools.dnsWild'), desc: () => D('dnsWild') },
       { key: 'urlParse', label: () => t('tools.urlParse'), desc: () => D('urlParse') },
-      { key: 'ipCalc', label: () => t('tools.ipCalc'), desc: () => D('ipCalc') }
+      { key: 'ipCalc', label: () => t('tools.ipCalc'), desc: () => D('ipCalc') },
+      { key: 'mockServer', label: () => t('mock.title'), desc: () => D('mock') }
     ]
   },
   {

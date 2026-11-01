@@ -222,11 +222,94 @@ function calcIp() {
 
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
+// HTTP Mock Server（F8）
+const mkPort = ref(18080)
+const mkStatus = ref(200)
+const mkBody = ref('{"ok":true}')
+const mkBusy = ref(false)
+const mkReqs = ref<{ ts: number; method: string; path: string; headers: [string, string][]; body: string }[]>([])
+const mkRunning = ref(false)
+
+async function mkStart() {
+  mkBusy.value = true
+  try {
+    const msg = await invoke<string>('mock_server_start', { port: mkPort.value, status: mkStatus.value, body: mkBody.value })
+    toasts.success(msg)
+    mkRunning.value = true
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    mkBusy.value = false
+  }
+}
+
+async function mkStop() {
+  try {
+    await invoke('mock_server_stop', { port: mkPort.value })
+    mkRunning.value = false
+    mkReqs.value = []
+    toasts.success(t('mock.stopped', { port: mkPort.value }))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function mkLoad() {
+  try {
+    mkReqs.value = await invoke('mock_server_requests', { port: mkPort.value })
+    mkRunning.value = true
+  } catch {
+    mkReqs.value = []
+    mkRunning.value = false
+  }
+}
+
+async function mkClear() {
+  try {
+    await invoke('mock_server_clear', { port: mkPort.value })
+    await mkLoad()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+const mkPreview = (s: string) => (s.length > 100 ? s.slice(0, 100) + '…' : s.replace(/\s+/g, ' '))
+
 const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
+    <!-- HTTP Mock Server（F8） -->
+    <div v-if="pick('mockServer')" class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('mock.title') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('mock.hint') }}</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; align-items: center">
+        <input class="input mono" type="number" v-model.number="mkPort" min="1024" max="65535" style="width: 110px" />
+        <span class="muted mono" style="font-size: 11px">http://127.0.0.1:{{ mkPort }}</span>
+        <span v-if="mkRunning" class="tag ok" style="font-size: 10px">{{ t('mock.running') }}</span>
+        <input class="input mono" type="number" v-model.number="mkStatus" min="100" max="599" style="width: 90px" :title="t('mock.status')" />
+        <input class="input mono" v-model="mkBody" :placeholder="t('mock.bodyPh')" style="flex: 1; min-width: 200px" />
+        <button class="btn sm primary" :disabled="mkBusy || mkRunning" @click="mkStart">{{ t('mock.start') }}</button>
+        <button class="btn sm danger" :disabled="!mkRunning" @click="mkStop">{{ t('mock.stopBtn') }}</button>
+      </div>
+      <div style="display: flex; gap: 8px; margin-bottom: 6px">
+        <b style="font-size: 12px">{{ t('mock.requests') }}</b>
+        <span class="muted" style="font-size: 11px">{{ mkReqs.length }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" :disabled="!mkRunning" @click="mkLoad">{{ t('common.refresh') }}</button>
+        <button class="btn sm" :disabled="!mkReqs.length" @click="mkClear">{{ t('mock.clear') }}</button>
+      </div>
+      <div v-if="mkReqs.length" class="log-box mono" style="padding: 10px; max-height: 280px; overflow: auto">
+        <div v-for="(r, i) in mkReqs" :key="i" style="padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent)">
+          <span class="muted" style="font-size: 10px">{{ new Date(r.ts * 1000).toLocaleTimeString() }}</span>
+          <b style="font-size: 11px"> {{ r.method }} {{ r.path }}</b>
+          <div v-if="r.body" class="muted" style="font-size: 10.5px; word-break: break-all">{{ mkPreview(r.body) }}</div>
+        </div>
+      </div>
+      <div v-else class="muted" style="font-size: 11px">—</div>
+    </div>
+
     <div v-if="pick('ping')" class="card">
       <h3>{{ t('tools.ping') }}</h3>
       <div style="display: flex; gap: 8px">

@@ -19,6 +19,7 @@ mod hostprofile;
 mod hosts;
 pub mod mcp;
 mod national;
+mod mock_server;
 mod mongo_browser;
 mod netproxy;
 mod s3_browser;
@@ -486,6 +487,11 @@ pub fn run() {
             clipboard_watch::clipboard_clear,
             docker_cli::docker_containers,
             docker_cli::docker_logs,
+            mock_server::mock_server_start,
+            mock_server::mock_server_stop,
+            mock_server::mock_server_list,
+            mock_server::mock_server_requests,
+            mock_server::mock_server_clear,
             cron_expr::cron_describe_expr,
             config_watch::watch_targets,
             httpshare::http_share_start,

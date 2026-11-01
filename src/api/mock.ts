@@ -1289,6 +1289,19 @@ export async function mockInvoke<T>(
       ] as T
     case 'clipboard_clear':
       return undefined as T
+    case 'mock_server_start':
+      return 'Mock 已启动: http://127.0.0.1:18080 (mock)' as T
+    case 'mock_server_stop':
+      return undefined as T
+    case 'mock_server_list':
+      return [{ port: 18080, status: 200, running: true, requestCount: 2 }] as T
+    case 'mock_server_requests':
+      return [
+        { ts: 1761980400, method: 'POST', path: '/webhook', headers: [['Content-Type', 'application/json']], body: '{"event":"push","repo":"stackdeck"}' },
+        { ts: 1761980280, method: 'GET', path: '/health', headers: [], body: '' }
+      ] as T
+    case 'mock_server_clear':
+      return undefined as T
     case 'docker_containers':
       return [
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },
