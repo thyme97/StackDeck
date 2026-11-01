@@ -26,6 +26,23 @@ async function toggleWatch(port: number) {
 
 // 常见端口标注（技术名词不做 i18n）
 // 端口右键菜单
+// 监听列表导出 CSV（复制：端口/PID/用户/地址/进程）
+async function exportPortsCsv() {
+  if (!entries.value.length) return
+  const rows = ['port,pid,user,addr,command']
+  for (const e of entries.value) {
+    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+    rows.push([e.port, e.pid, e.user, e.addr, esc(e.command)].join(','))
+  }
+  const csv = rows.join('\n')
+  try {
+    await navigator.clipboard.writeText(csv)
+  } catch {
+    await invoke('copy_text', { text: csv })
+  }
+  toasts.success(t('ports.exported', { n: String(entries.value.length) }))
+}
+
 function portMenu(ev: MouseEvent, e: PortEntry) {
   const items: ContextMenuItem[] = [
     { label: t('ports.kill'), danger: true, action: () => kill(e) },
@@ -134,6 +151,7 @@ onBeforeUnmount(() => {
   <div class="page-head">
     <h1>{{ t('nav.ports') }}</h1>
     <span class="spacer"></span>
+    <button class="btn sm" :disabled="!entries.length" :title="t('ports.export')" @click="exportPortsCsv">⤓ CSV</button>
     <label class="muted" style="display: flex; align-items: center; gap: 6px; font-size: 12px">
       <input type="checkbox" v-model="autoRefresh" />
       {{ t('ports.autoRefresh') }}

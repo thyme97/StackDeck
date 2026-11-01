@@ -458,6 +458,29 @@ fn check_override_port_conflicts(
     }
 }
 
+/// 报告目录体积阈值（50MB）
+pub const REPORTS_SIZE_WARN: u64 = 50 * 1024 * 1024;
+
+/// 检查 16：体检报告目录体积过大（auto-checkup + 手动导出累积）
+fn check_reports_size(out: &mut Vec<DiagnosticIssue>) {
+    let dir = crate::mcp_data_dir().join("reports");
+    let size = dir_size(&dir);
+    if size < REPORTS_SIZE_WARN {
+        return;
+    }
+    out.push(issue(
+        "reports-size",
+        "info",
+        format!("体检报告目录过大（{} MB）", size / 1024 / 1024),
+        format!(
+            "报告目录 {} 已超过 50MB——自动体检每日一份会持续累积，可清理旧报告（保留最近几份即可）。",
+            dir.display()
+        ),
+        None,
+        None,
+    ));
+}
+
 /// 检查 15：自定义端口在监听但归属进程未知（info，提示脚本实例确认）
 fn check_port_attribution(
     catalog: &[CatalogGroup],
@@ -512,6 +535,7 @@ pub fn run_checks(
     check_log_sizes(catalog, &mut issues);
     check_backups_size(&mut issues);
     check_port_attribution(catalog, overrides, &mut issues);
+    check_reports_size(&mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);

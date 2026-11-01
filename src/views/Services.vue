@@ -523,6 +523,25 @@ function healthCellTitle(id: string, i: number, ok: boolean): string {
   return `${t} ${ok ? '✓' : '✕'}`
 }
 
+// 健康历史导出 CSV（复制：时间戳/服务/状态）
+async function exportHealthCsv(id: string) {
+  const arr = healthSamples(id)
+  if (!arr.length) return
+  const rows = ['timestamp,service,up']
+  for (let i = 0; i < arr.length; i++) {
+    const ageSec = (arr.length - 1 - i) * HEALTH_INTERVAL
+    const t = new Date(Date.now() - ageSec * 1000).toISOString().replace('T', ' ').slice(0, 19)
+    rows.push(`"${t}",${id},${arr[i] ? '1' : '0'}`)
+  }
+  const csv = rows.join('\n')
+  try {
+    await navigator.clipboard.writeText(csv)
+  } catch {
+    await invoke('copy_text', { text: csv })
+  }
+  toasts.success(t('svc.healthExported', { n: String(arr.length) }))
+}
+
 // 自定义端口联动：探活命中的端口优先（脚本实例接管无缝）
 const preferredPort = computed(() => {
   const svc = selected.value
@@ -908,6 +927,7 @@ onMounted(() => {
             <span class="muted" style="font-size: 10.5px">
               {{ healthSamples(selected.id).length }} × 30s（≈{{ Math.round((healthSamples(selected.id).length * 30) / 60) }} 分钟）
             </span>
+            <button class="btn sm" style="font-size: 10px; padding: 1px 6px" :title="t('svc.healthExport')" @click="exportHealthCsv(selected.id)">⤓</button>
           </span>
         </div>
 
