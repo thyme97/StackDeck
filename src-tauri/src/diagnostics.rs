@@ -394,18 +394,18 @@ fn check_site_roots(sites: &[Site], out: &mut Vec<DiagnosticIssue>) {
     }
 }
 
-/// 检查 11：跨服务自定义端口登记冲突（声明层面，与运行时监听冲突检查互补）
-fn check_override_port_conflicts(
+/// 各服务登记的自定义端口（Port kind 字段，逗号拆值，0 忽略）
+fn custom_ports_map(
     overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
-    out: &mut Vec<DiagnosticIssue>,
-) {
+) -> std::collections::HashMap<String, std::collections::HashSet<u16>> {
     use std::collections::HashMap;
-    // 端口 → 登记它的服务列表（值统一 "kind:name" 与 catalog schema 对照，只看 Port kind 字段）
-    let mut port_owners: HashMap<u16, Vec<String>> = HashMap::new();
+    let mut map: HashMap<String, std::collections::HashSet<u16>> = HashMap::new();
     for (svc, fields) in overrides {
         let schema = crate::catalog::override_schema(svc);
         for (key, value) in fields {
-            let is_port = schema.iter().any(|f| f.key == key && matches!(f.kind, crate::catalog::OverrideKind::Port))
+            let is_port = schema
+                .iter()
+                .any(|f| f.key == key && matches!(f.kind, crate::catalog::OverrideKind::Port))
                 || key.to_lowercase().contains("port");
             if !is_port {
                 continue;
@@ -413,12 +413,29 @@ fn check_override_port_conflicts(
             for part in value.split(',') {
                 if let Ok(p) = part.trim().parse::<u16>() {
                     if p > 0 {
-                        let owners = port_owners.entry(p).or_default();
-                        if !owners.iter().any(|o| o == svc) {
-                            owners.push(svc.clone());
-                        }
+                        map.entry(svc.clone()).or_default().insert(p);
                     }
                 }
+            }
+        }
+    }
+    map
+}
+
+/// 检查 11：跨服务自定义端口登记冲突（声明层面，与运行时监听冲突检查互补）
+fn check_override_port_conflicts(
+    overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    out: &mut Vec<DiagnosticIssue>,
+) {
+    use std::collections::HashMap;
+    let customs = custom_ports_map(overrides);
+    // 端口 → 登记它的服务列表
+    let mut port_owners: HashMap<u16, Vec<String>> = HashMap::new();
+    for (svc, ports) in &customs {
+        for p in ports {
+            let owners = port_owners.entry(*p).or_default();
+            if !owners.iter().any(|o| o == svc) {
+                owners.push(svc.clone());
             }
         }
     }
@@ -438,6 +455,35 @@ fn check_override_port_conflicts(
             None,
             None,
         ));
+    }
+}
+
+/// 检查 15：自定义端口在监听但归属进程未知（info，提示脚本实例确认）
+fn check_port_attribution(
+    catalog: &[CatalogGroup],
+    overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    out: &mut Vec<DiagnosticIssue>,
+) {
+    let customs = custom_ports_map(overrides);
+    for g in catalog {
+        for svc in &g.services {
+            let Some(ports) = customs.get(&svc.id) else { continue };
+            for pp in &svc.port_processes {
+                if !ports.contains(&pp.port) {
+                    continue;
+                }
+                if pp.process.is_empty() || pp.process == "unknown" || pp.process == "未知" {
+                    out.push(issue(
+                        &format!("port-attribution-{}-{}", svc.id, pp.port),
+                        "info",
+                        format!("{} 自定义端口 {} 在监听但归属进程未知", svc.id, pp.port),
+                        "探活发现该端口有监听但无法归属到具体进程——可能是脚本启动实例。可在服务「自定义」确认端口登记，或用 `lsof -i :端口` 核对。".to_string(),
+                        None,
+                        None,
+                    ));
+                }
+            }
+        }
     }
 }
 
@@ -465,6 +511,7 @@ pub fn run_checks(
     check_site_roots(sites, &mut issues);
     check_log_sizes(catalog, &mut issues);
     check_backups_size(&mut issues);
+    check_port_attribution(catalog, overrides, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -726,6 +773,51 @@ mod tests {
         assert_eq!(parse_score_line("健康分：**87 / 100**"), Some(87));
         assert_eq!(parse_score_line("没有分数"), None);
         assert_eq!(parse_score_line(""), None);
+    }
+
+    #[test]
+    fn test_port_attribution() {
+        use crate::services::{CatalogGroup, PathInfo, PortProcess, ServiceInfo};
+        let overrides = std::collections::HashMap::from([(
+            "redis".to_string(),
+            std::collections::HashMap::from([("port".to_string(), "9002".to_string())]),
+        )]);
+        let mk = |id: &str, pps: Vec<PortProcess>| CatalogGroup {
+            key: "g".into(),
+            services: vec![ServiceInfo {
+                id: id.into(),
+                group: "g".into(),
+                kind: "service".into(),
+                brew_name: None,
+                installed: true,
+                version: None,
+                brew_state: "started".into(),
+                running: true,
+                ports: vec![],
+                listening_ports: vec![],
+                port_processes: pps,
+                configs: vec![],
+                logs: vec![PathInfo { path: String::new(), is_dir: false, exists: false }],
+                binaries: vec![],
+                web_url: None,
+                error: None,
+            }],
+        };
+        // 归属未知 → 1 条 info
+        let catalog = [mk("redis", vec![PortProcess { port: 9002, process: String::new() }])];
+        let mut out = vec![];
+        check_port_attribution(&catalog, &overrides, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, "port-attribution-redis-9002");
+        // 归属明确 / 非登记端口 → 0
+        let catalog2 = [mk("redis", vec![PortProcess { port: 9002, process: "redis-server".into() }])];
+        let mut out2 = vec![];
+        check_port_attribution(&catalog2, &overrides, &mut out2);
+        assert!(out2.is_empty());
+        let catalog3 = [mk("redis", vec![PortProcess { port: 7777, process: String::new() }])];
+        let mut out3 = vec![];
+        check_port_attribution(&catalog3, &overrides, &mut out3);
+        assert!(out3.is_empty());
     }
 
     #[test]

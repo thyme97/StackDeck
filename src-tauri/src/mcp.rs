@@ -279,6 +279,12 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_backups_list",
+            "列出数据库备份文件（backups/ 目录，名称/大小/时间）",
+            json!({}),
+            &[],
+        ),
+        tool(
             "stackdeck_sqlite_backup",
             "备份 SQLite 库文件（.backup 在线快照，dest 省略时自动命名到 backups/ 目录）",
             json!({
@@ -634,6 +640,10 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
         }
+        "stackdeck_backups_list" => {
+            let list = crate::settings::list_backups_in(&crate::settings::backups_dir());
+            Ok(text_content(json!({ "count": list.len(), "backups": list })))
+        }
         "stackdeck_sqlite_backup" => {
             let Some(path) = args.get("path").and_then(|v| v.as_str()) else {
                 return Err((-32602, "path 必填".into()));
@@ -757,7 +767,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 31);
+        assert_eq!(tools.len(), 32);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

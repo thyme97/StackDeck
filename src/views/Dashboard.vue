@@ -623,11 +623,12 @@ async function toggle(id: string, running: boolean) {
         </button>
       </h3>
       <div
-        v-for="s in g.services"
+        v-for="(s, mi) in g.services"
         :key="s.id"
         style="display: flex; align-items: center; gap: 10px; padding: 7px 0; cursor: pointer; border-radius: 8px"
         @click="openService(s.id)"
       >
+        <span class="mono muted" style="font-size: 10px; width: 14px; flex: none; text-align: right">{{ mi + 1 }}</span>
         <span class="dot" :class="statusOf(s).cls"></span>
         <span style="font-weight: 600">{{ s.id }}</span>
         <span class="muted" style="font-size: 11.5px">{{ s.version ?? '—' }}</span>
