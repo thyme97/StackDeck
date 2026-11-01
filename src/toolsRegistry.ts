@@ -62,6 +62,7 @@ export const TOOL_CATS: ToolCat[] = [
     label: () => t('tools.catConvert'),
     subs: [
       { key: 'timestamp', label: () => t('tools.timestamp'), desc: () => D('timestamp') },
+      { key: 'cron', label: () => t('tools.cron'), desc: () => D('cron') },
       { key: 'base', label: () => t('tools.base'), desc: () => D('base') },
       { key: 'color', label: () => t('tools.color'), desc: () => D('color') },
       { key: 'case', label: () => t('tools.case'), desc: () => D('case') },
@@ -105,6 +106,11 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'brewMaintain', label: () => t('tools.brewMaintain'), desc: () => D('brewMaintain') },
       { key: 'npmGlobals', label: () => t('tools.npmGlobals'), desc: () => D('npmGlobals') }
     ]
+  },
+  {
+    id: 'clipboard',
+    label: () => t('tools.catClipboard'),
+    subs: [{ key: 'clipboard', label: () => t('clip.title'), desc: () => D('clipboard') }]
   }
 ]
 

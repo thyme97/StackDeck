@@ -2,6 +2,7 @@
 
 mod catalog;
 mod certs;
+mod clipboard_watch;
 mod aesmodes;
 mod crontab;
 mod data;
@@ -39,6 +40,7 @@ mod http_tool;
 mod jwt_tool;
 mod config_watch;
 mod diff_tool;
+mod cron_expr;
 mod db_browser;
 mod yamltoml_tool;
 mod httpshare;
@@ -151,6 +153,9 @@ pub fn run() {
                 }
             }
             setup_tray(app.handle())?;
+
+            // 剪贴板历史采样线程（F2，开关在设置页）
+            clipboard_watch::spawn_watcher();
 
             // 「默认组自动启动」：应用启动 3 秒后按组成员顺序启动（可选开关，默认关）
             {
@@ -472,6 +477,10 @@ pub fn run() {
             diagnostics::list_checkup_reports,
             diagnostics::checkup_scores,
             diagnostics::checkup_diff_report,
+            cron_expr::cron_next_times,
+            clipboard_watch::clipboard_list,
+            clipboard_watch::clipboard_clear,
+            cron_expr::cron_describe_expr,
             config_watch::watch_targets,
             httpshare::http_share_start,
             httpshare::http_share_stop,

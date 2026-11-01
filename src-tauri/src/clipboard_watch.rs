@@ -1,0 +1,144 @@
+//! 应用内剪贴板历史（F2，Maccy 精简版）：后端线程 1s 采样 pbpaste，
+//! 变化时追加 ring buffer（cap 30）落盘 clipboard.json；仅本地，明文。
+//! 隐私保护：空串跳过、>10KB 跳过、与上一条相同跳过；开关关闭时只读不采。
+
+use serde::Serialize;
+
+const CAP: usize = 30;
+const MAX_LEN: usize = 10_000;
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct ClipItem {
+    pub text: String,
+    pub ts: u64,
+}
+
+fn store_path() -> std::path::PathBuf {
+    crate::mcp_data_dir().join("clipboard.json")
+}
+
+/// 读取历史（新在前；文件损坏返回空）
+pub fn load_items() -> Vec<ClipItem> {
+    load_items_at(&store_path())
+}
+
+fn load_items_at(path: &std::path::Path) -> Vec<ClipItem> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<ClipboardStore>(&text)
+            .map(|s| s.items)
+            .unwrap_or_default(),
+        Err(_) => vec![],
+    }
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct ClipboardStore {
+    items: Vec<ClipItem>,
+}
+
+fn save_items(items: &[ClipItem]) {
+    save_items_at(&store_path(), items)
+}
+
+fn save_items_at(path: &std::path::Path, items: &[ClipItem]) {
+    if let Ok(json) = serde_json::to_string_pretty(&ClipboardStore {
+        items: items.to_vec(),
+    }) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+/// 开关（settings.json，默认开；线程每秒从盘读，改设置即时生效）
+pub fn watch_enabled() -> bool {
+    crate::settings::load_clipboard_watch(&crate::mcp_data_dir())
+}
+
+/// 采样一步（路径注入版，测试隔离用）：返回是否追加了新条目
+pub fn sample_once_at(path: &std::path::Path, text: &str, now_ts: u64) -> bool {
+    let t = text.trim_end_matches('\n');
+    if t.is_empty() || t.len() > MAX_LEN {
+        return false;
+    }
+    let mut items = load_items_at(path);
+    if items.first().map(|i| i.text.as_str()) == Some(t) {
+        return false;
+    }
+    items.insert(0, ClipItem { text: t.to_string(), ts: now_ts });
+    items.truncate(CAP);
+    save_items_at(path, &items);
+    true
+}
+
+/// 后台采样线程（setup 时启动；无 pbpaste 的平台静默退出）
+pub fn spawn_watcher() {
+    std::thread::spawn(|| {
+        // 无 pbpaste（非 macOS）则退出——Windows 用 powershell Get-Clipboard，W2c 后补
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if !watch_enabled() {
+                continue;
+            }
+            let text = match crate::util::run_capture("/usr/bin/pbpaste", &[]) {
+                Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
+                Err(_) => continue,
+            };
+            if text != last {
+                last = text.clone();
+                let ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let _ = sample_once_at(&store_path(), &text, ts);
+            }
+        }
+    });
+}
+
+// ---------- 命令 ----------
+
+#[tauri::command(async)]
+pub fn clipboard_list() -> Vec<ClipItem> {
+    load_items()
+}
+
+#[tauri::command(async)]
+pub fn clipboard_clear() -> Result<(), String> {
+    save_items(&[]);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sample_once_rules() {
+        // 临时文件隔离（不污染真实剪贴板历史）
+        let dir = std::env::temp_dir().join(format!("sd_clip_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = dir.join("clipboard.json");
+        let _ = std::fs::remove_file(&store);
+
+        assert!(sample_once_at(&store, "hello", 1000));
+        assert!(sample_once_at(&store, "world", 2000));
+        // 重复相同文本跳过
+        assert!(!sample_once_at(&store, "world", 3000));
+        // 空串跳过
+        assert!(!sample_once_at(&store, "", 4000));
+        // 超长跳过
+        let big = "x".repeat(MAX_LEN + 1);
+        assert!(!sample_once_at(&store, &big, 5000));
+        // cap 30
+        for i in 0..40 {
+            sample_once_at(&store, &format!("item-{i}"), 6000 + i);
+        }
+        let items = load_items_at(&store);
+        assert_eq!(items.len(), CAP);
+        assert_eq!(items[0].text, "item-39");
+        let _ = std::fs::remove_file(&store);
+    }
+}

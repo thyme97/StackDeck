@@ -1,0 +1,127 @@
+<script setup lang="ts">
+// 剪贴板历史（F2，Maccy 精简版）：后端 1s 采样，本地存储仅在本机
+import { onMounted, ref } from 'vue'
+import { invoke } from '../../api/client'
+import { useToastStore } from '../../stores/services'
+import { errText } from '../../utils'
+import { t } from '../../i18n'
+import { useCopy } from '../../composables/useCopy'
+
+const toasts = useToastStore()
+const { copy } = useCopy()
+
+interface ClipItem {
+  text: string
+  ts: number
+}
+
+const items = ref<ClipItem[]>([])
+const enabled = ref(true)
+const loading = ref(false)
+
+async function load() {
+  loading.value = true
+  try {
+    items.value = await invoke<ClipItem[]>('clipboard_list')
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    loading.value = false
+  }
+}
+
+async function toggle() {
+  try {
+    const s = await invoke<Record<string, unknown>>('get_settings')
+    await invoke('save_settings', { settings: { ...s, clipboardWatch: enabled.value } })
+    toasts.success(enabled.value ? t('clip.enabled') : t('clip.disabled'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+async function clearAll() {
+  try {
+    await invoke('clipboard_clear')
+    items.value = []
+    toasts.success(t('clip.cleared'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
+const preview = (text: string) => (text.length > 120 ? text.slice(0, 120) + '…' : text)
+const oneLine = (text: string) => preview(text.replace(/\s+/g, ' '))
+
+onMounted(async () => {
+  await load()
+  try {
+    const s = await invoke<{ clipboardWatch?: boolean }>('get_settings')
+    enabled.value = s.clipboardWatch ?? true
+  } catch {
+    /* mock 模式默认开 */
+  }
+})
+</script>
+
+<template>
+  <div class="card">
+    <h3>{{ t('clip.title') }}</h3>
+    <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('clip.hint') }}</div>
+    <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap">
+      <label style="display: flex; align-items: center; gap: 6px; font-size: 12px">
+        <input type="checkbox" v-model="enabled" @change="toggle" />
+        {{ t('clip.watch') }}
+      </label>
+      <span style="flex: 1"></span>
+      <button class="btn sm" :disabled="loading" @click="load">{{ t('common.refresh') }}</button>
+      <button class="btn sm danger" :disabled="!items.length" @click="clearAll">{{ t('clip.clear') }}</button>
+    </div>
+    <div v-if="items.length" class="clip-list">
+      <div v-for="(it, i) in items" :key="i" class="clip-row" @click="copy(it.text)" :title="t('common.copy')">
+        <span class="clip-time mono">{{ new Date(it.ts * 1000).toLocaleTimeString() }}</span>
+        <span class="clip-text mono">{{ oneLine(it.text) }}</span>
+        <span v-if="it.text.includes('\n')" class="tag" style="font-size: 9px; padding: 1px 5px">ML</span>
+      </div>
+    </div>
+    <div v-else class="empty" style="min-height: 120px; display: flex; align-items: center; justify-content: center">
+      {{ loading ? t('common.loading') : t('clip.empty') }}
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.clip-list {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 380px;
+  overflow-y: auto;
+  background: var(--bg-1);
+}
+.clip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  cursor: copy;
+  font-size: 12px;
+}
+.clip-row:last-child {
+  border-bottom: none;
+}
+.clip-row:hover {
+  background: var(--bg-2);
+}
+.clip-time {
+  color: var(--text-3);
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.clip-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

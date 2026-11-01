@@ -14,6 +14,7 @@ import ToolsSqlite from './tools/ToolsSqlite.vue'
 import ToolsEnv from './tools/ToolsEnv.vue'
 import ToolsDotenv from './tools/ToolsDotenv.vue'
 import ToolsBrew from './tools/ToolsBrew.vue'
+import ToolsClipboard from './tools/ToolsClipboard.vue'
 import ToolsHttp from './tools/ToolsHttp.vue'
 import ToolsDiff from './tools/ToolsDiff.vue'
 import ToolsJsonYaml from './tools/ToolsJsonYaml.vue'
@@ -39,7 +40,8 @@ const COMP: Record<string, unknown> = {
   convert: markRaw(ToolsConvert),
   network: markRaw(ToolsNetwork),
   file: markRaw(ToolsFile),
-  env: markRaw(ToolsEnv)
+  env: markRaw(ToolsEnv),
+  clipboard: markRaw(ToolsClipboard)
 }
 const cats = TOOL_CATS.map((c) => ({ ...c, comp: COMP[c.id] ?? ToolsEncode }))
 

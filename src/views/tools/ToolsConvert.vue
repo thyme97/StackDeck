@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // 转换：时间戳 / 进制 / 颜色
 import { onMounted, ref, computed } from 'vue'
+import { invoke } from '../../api/client'
+import { errText } from '../../utils'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
 import { t } from '../../i18n'
@@ -37,6 +39,25 @@ function tsNow() {
 }
 
 // 进制转换（BigInt）
+// cron 表达式解析（F1）
+const cronIn = ref('*/15 9-17 * * 1-5')
+const cronDesc = ref('')
+const cronTimes = ref<number[]>([])
+const cronRunning = ref(false)
+
+async function cronParse() {
+  cronRunning.value = true
+  try {
+    cronDesc.value = await invoke<string>('cron_describe_expr', { expr: cronIn.value })
+    const ts = await invoke<number[]>('cron_next_times', { expr: cronIn.value, count: 5 })
+    cronTimes.value = ts
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    cronRunning.value = false
+  }
+}
+
 const baseValue = ref('255')
 const baseFrom = ref(10)
 const baseTo = ref(16)
@@ -179,6 +200,26 @@ const pick = (k: string) => !props.sub || props.sub === k
 <template>
   <div class="grid-2" style="align-items: start">
     <!-- 时间戳 -->
+    <!-- cron 表达式解析（F1） -->
+    <div v-if="pick('cron')" class="card">
+      <h3>{{ t('tools.cron') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.desc.cron') }}</div>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <input class="input mono" v-model="cronIn" :placeholder="t('tools.cronPh')" style="flex: 1" @keyup.enter="cronParse" />
+        <button class="btn sm primary" :disabled="cronRunning || !cronIn.trim()" @click="cronParse">{{ t('tools.regexRun') }}</button>
+      </div>
+      <template v-if="cronDesc">
+        <div class="log-box mono" style="padding: 10px; margin-bottom: 8px; font-size: 13px">{{ cronDesc }}</div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('tools.cronNext') }}</div>
+        <div class="log-box mono" style="padding: 10px">
+          <div v-for="(ts, i) in cronTimes" :key="i" style="padding: 1px 0">
+            {{ new Date(ts * 1000).toLocaleString() }}
+            <span class="muted" style="font-size: 10px">({{ ts }})</span>
+          </div>
+        </div>
+      </template>
+    </div>
+
     <div v-if="pick('timestamp')" class="card">
       <h3>{{ t('tools.timestamp') }}</h3>
       <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">

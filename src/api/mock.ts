@@ -1265,6 +1265,30 @@ export async function mockInvoke<T>(
           ['2', 'Bob']
         ]
       } as T
+    case 'clipboard_list':
+      return [
+        { text: 'npm run build --silent', ts: 1761980400 },
+        { text: 'export RUST_LOG=debug\nexport RUST_BACKTRACE=1', ts: 1761980280 },
+        { text: 'https://github.com/tauri-apps/tauri', ts: 1761980100 }
+      ] as T
+    case 'clipboard_clear':
+      return undefined as T
+    case 'cron_describe_expr':
+      return '工作日 09:00–17:00 每 15 分钟（mock）' as T
+    case 'cron_next_times':
+      return [1761980400, 1761981300, 1761982200, 1761983100, 1761984000] as T
+    case 'cron_describe_expr':
+      return '工作日 09:00–17:00 每 15 分钟（mock）' as T
+    case 'cron_next_times':
+      return [1761980400, 1761981300, 1761982200, 1761983100, 1761984000] as T
+    case 'clipboard_list':
+      return [
+        { text: 'npm run build --silent', ts: 1761980400 },
+        { text: 'export RUST_LOG=debug\nexport RUST_BACKTRACE=1', ts: 1761980280 },
+        { text: 'https://github.com/tauri-apps/tauri', ts: 1761980100 }
+      ] as T
+    case 'clipboard_clear':
+      return undefined as T
     case 's3_buckets':
       return ['photos', 'docs', 'backup'] as T
     case 's3_objects':

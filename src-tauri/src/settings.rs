@@ -53,6 +53,9 @@ pub struct Settings {
     /// 服务自动恢复看护名单（watchdog：brew 标记 started 但进程死亡时自动重启；空 = 关闭）
     #[serde(default)]
     pub auto_restart: Vec<String>,
+    /// 剪贴板历史采样开关（F2）
+    #[serde(default = "default_true_watch")]
+    pub clipboard_watch: bool,
     /// 配置文件变更监听（外部改动入事件时间线；默认开）
     #[serde(default = "default_true_watch")]
     pub watch_config_changes: bool,
@@ -102,6 +105,7 @@ impl Default for Settings {
             locale: "zh".into(),
             refresh_sec: 5,
             env_overrides: std::collections::HashMap::new(),
+            clipboard_watch: true,
             enabled_services: None,
             service_groups: vec![],
             default_group_id: None,
@@ -481,6 +485,15 @@ pub fn load_notify(dir: &std::path::Path) -> (String, String) {
         .unwrap_or_default()
 }
 
+/// 读剪贴板采样开关（默认开）
+pub fn load_clipboard_watch(dir: &std::path::Path) -> bool {
+    std::fs::read_to_string(dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| s.clipboard_watch)
+        .unwrap_or(true)
+}
+
 /// 从数据目录读看护名单（watchdog 线程每轮从盘上读，改设置即时生效）
 pub fn load_auto_restart(data_dir: &std::path::Path) -> Vec<String> {
     std::fs::read_to_string(data_dir.join("settings.json"))
@@ -685,6 +698,7 @@ mod tests {
     #[test]
     fn test_settings_roundtrip() {
         let s = Settings {
+            clipboard_watch: true,
             theme: "light".into(),
             locale: "en".into(),
             refresh_sec: 10,
