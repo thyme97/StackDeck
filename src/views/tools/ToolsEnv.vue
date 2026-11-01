@@ -84,10 +84,36 @@ async function setRegistry(tool: 'npm' | 'composer', url: string) {
 onMounted(() => {
   load()
   if (!props.sub || props.sub === 'npmGlobals') loadGlobals()
+  laLoad()
 })
 
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
+// LaunchAgents 自启动清单（F10）
+interface LaInfo {
+  label: string
+  path: string
+  scope: string
+  program: string
+  run_at_load: boolean
+  keep_alive: boolean
+  running_pid: number | null
+  last_exit: number | null
+}
+const laAgents = ref<LaInfo[]>([])
+const laLoading = ref(false)
+
+async function laLoad() {
+  laLoading.value = true
+  try {
+    laAgents.value = await invoke<LaInfo[]>('launch_agents')
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    laLoading.value = false
+  }
+}
+
 const pick = (k: string) => !props.sub || props.sub === k
 // sub 切到 npmGlobals 时懒加载（组件实例复用，onMounted 不会重跑）
 watch(() => props.sub, (sub) => {
@@ -180,6 +206,32 @@ async function loadGlobals() {
           </button>
         </div>
       </template>
+    </div>
+
+    <!-- LaunchAgents 清单（F10） -->
+    <div v-if="pick('launchAgents')" class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('la.title') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('la.hint') }}</div>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <button class="btn sm primary" :disabled="laLoading" @click="laLoad">
+          <span v-if="laLoading" class="spin"></span>
+          {{ t('common.refresh') }}
+        </button>
+        <span class="muted" style="font-size: 11px; align-self: center">{{ laAgents.length }} {{ t('la.count') }}</span>
+      </div>
+      <div v-if="laAgents.length" class="log-box mono" style="padding: 0; max-height: 360px; overflow: auto">
+        <div v-for="a in laAgents" :key="a.path" style="display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); font-size: 11px">
+          <span class="tag" :class="a.scope === 'user' ? 'info' : ''" style="font-size: 9px; padding: 1px 6px; flex-shrink: 0">{{ a.scope }}</span>
+          <span style="flex-shrink: 0">{{ a.label }}</span>
+          <span class="muted" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="a.program">{{ a.program || '—' }}</span>
+          <span style="flex: 1"></span>
+          <span v-if="a.keep_alive" class="tag" style="font-size: 9px; padding: 1px 6px">KeepAlive</span>
+          <span v-if="a.run_at_load" class="tag" style="font-size: 9px; padding: 1px 6px">RunAtLoad</span>
+          <span v-if="a.running_pid" class="tag ok" style="font-size: 9px; padding: 1px 6px">pid {{ a.running_pid }}</span>
+          <span v-else-if="a.last_exit !== null && a.last_exit !== 0" class="tag danger" style="font-size: 9px; padding: 1px 6px">exit {{ a.last_exit }}</span>
+        </div>
+      </div>
+      <div v-else class="muted" style="font-size: 11px; padding: 10px 0">{{ laLoading ? t('common.loading') : t('la.empty') }}</div>
     </div>
 
     <div v-if="pick('npmGlobals')" class="card" style="grid-column: 1 / -1">

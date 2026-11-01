@@ -197,6 +197,7 @@ src/
 > v0.82.0 新增（F 批续）：Docker 容器只读浏览（ps -a + 日志 tail，工具箱「容器」类）、MCP 工具扩容至 37 个（cron/s3/docker 入列，AI 助手可查）。
 > v0.83.0 新增（F 批续）：端口监听变更事件流（30s 快照 diff 溯源「谁占了端口」）、Markdown 实时预览卡（零依赖渲染，XSS 先转义）。
 > v0.84.0 新增（F 批续）：HTTP Mock Server（本地固定响应 + 请求捕获，webhook 回调联调；集成测试真机验证）。
+> v0.85.0 新增（F 批续）：LaunchAgents 自启动清单（plist 解析 + launchctl 运行态，排障「谁开机自启」）、Mock 请求一键复制 curl 重放。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

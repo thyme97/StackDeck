@@ -40,6 +40,7 @@ mod env_tool;
 mod brew_maintain;
 mod http_tool;
 mod jwt_tool;
+mod launchd_list;
 mod config_watch;
 mod diff_tool;
 mod docker_cli;
@@ -492,6 +493,7 @@ pub fn run() {
             mock_server::mock_server_list,
             mock_server::mock_server_requests,
             mock_server::mock_server_clear,
+            launchd_list::launch_agents,
             cron_expr::cron_describe_expr,
             config_watch::watch_targets,
             httpshare::http_share_start,

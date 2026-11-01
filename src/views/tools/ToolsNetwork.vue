@@ -273,6 +273,17 @@ async function mkClear() {
   }
 }
 
+// F9：捕获请求 → curl 重放命令
+function buildCurl(r: { method: string; path: string; headers: [string, string][]; body: string }, port: number): string {
+  const parts = [`curl -i -X ${r.method} 'http://127.0.0.1:${port}${r.path}'`]
+  for (const [k, v] of r.headers) {
+    if (['content-length', 'host', 'connection'].includes(k.toLowerCase())) continue
+    parts.push(`-H '${k}: ${v.replace(/'/g, "'\\''")}'`)
+  }
+  if (r.body) parts.push(`--data '${r.body.replace(/'/g, "'\\''")}'`)
+  return parts.join(' ')
+}
+
 const mkPreview = (s: string) => (s.length > 100 ? s.slice(0, 100) + '…' : s.replace(/\s+/g, ' '))
 
 const pick = (k: string) => !props.sub || props.sub === k
@@ -304,6 +315,7 @@ const pick = (k: string) => !props.sub || props.sub === k
         <div v-for="(r, i) in mkReqs" :key="i" style="padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent)">
           <span class="muted" style="font-size: 10px">{{ new Date(r.ts * 1000).toLocaleTimeString() }}</span>
           <b style="font-size: 11px"> {{ r.method }} {{ r.path }}</b>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px; margin-left: 6px" :title="t('mock.copyCurl')" @click="copy(buildCurl(r, mkPort)); toasts.success(t('mock.curlCopied'))">curl</button>
           <div v-if="r.body" class="muted" style="font-size: 10.5px; word-break: break-all">{{ mkPreview(r.body) }}</div>
         </div>
       </div>

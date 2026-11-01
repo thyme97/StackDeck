@@ -1302,6 +1302,11 @@ export async function mockInvoke<T>(
       ] as T
     case 'mock_server_clear':
       return undefined as T
+    case 'launch_agents':
+      return [
+        { label: 'com.apple.pluginkit', path: '/System/Library/LaunchAgents/x.plist', scope: 'system', program: '/usr/bin/pluginkit', run_at_load: true, keep_alive: true, running_pid: 431, last_exit: null },
+        { label: 'com.example.worker', path: '/Users/me/Library/LaunchAgents/w.plist', scope: 'user', program: '/opt/homebrew/bin/node', run_at_load: true, keep_alive: false, running_pid: null, last_exit: 127 }
+      ] as T
     case 'docker_containers':
       return [
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },
