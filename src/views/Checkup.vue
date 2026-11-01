@@ -375,7 +375,7 @@ onMounted(() => {
         {{ t('checkup.scoreLatest', { n: String(scores[scores.length - 1].score) }) }}
       </span>
     </h3>
-    <Sparkline :values="scores.map((s) => s.score)" :max="100" />
+    <Sparkline :values="scores.map((s) => s.score)" :max="100" show-latest />
     <div class="muted" style="font-size: 11px; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px">
       <span v-for="s in scores" :key="s.date" class="mono">{{ fmtDate(s.date) }} {{ s.score }}</span>
     </div>

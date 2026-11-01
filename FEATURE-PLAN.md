@@ -269,6 +269,8 @@
 | MCP 工具 smoke 测试：cargo test 内逐工具最小参数调用（断言 JSON-RPC 结构合法、无 Unknown tool/panic），防漏注册/漏分发回归 | 操作性 | P2 | 质量轮延伸 | ✅ v0.96.0（上线即抓出 3 个漏分发 + 2 个缺定义并修复；MCP 现为 39 工具） |
 | Sparkline min/max/latest 数值标注：共享组件右侧文本（CPU/内存/健康分趋势可读化） | 界面美化 | P3 | 自主规划 | ✅ v0.96.0（showLatest prop，Dashboard CPU/内存启用；已有 hover 气泡保留） |
 | 服务配置在线编辑：配置 tab「✎ 编辑」Modal（textarea）→ 保存前自动 .stackdeck.bak 副本（backup_file 命令）→ write_file 落盘；仅 configs 开放，logs 保持只读 | 功能丰富性 | P2 | 自主规划（FlyEnv 对标） | ✅ v0.97.0 |
+| .bak 一键回滚：EditFile 检测同目录 .stackdeck.bak → 「从备份还原」按钮（确认后写回主文件并刷新） | 操作性 | P3 | F32 闭环 | ✅ v0.98.0 |
+| 编辑器 Cmd+S 保存快捷键 + Checkup 健康分趋势开 showLatest | 界面美化 | P3 | F32/F31 延伸 | ✅ v0.98.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

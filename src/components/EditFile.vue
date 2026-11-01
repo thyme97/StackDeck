@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 配置在线编辑器（F32）：读取 → textarea 编辑 → 保存前自动 .stackdeck.bak 备份 → write_file
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { errText } from '../utils'
@@ -45,6 +45,7 @@ async function save() {
     await invoke('write_file', { path: props.path, content: content.value })
     original.value = content.value
     toasts.success(t('edit.saved', { backup: backup.split('/').pop() ?? backup }))
+    await checkBak()
     emit('saved')
   } catch (e) {
     toasts.error(errText(e))
@@ -53,7 +54,54 @@ async function save() {
   }
 }
 
+// F33：.bak 回滚
+const bakPath = () => `${props.path}.stackdeck.bak`
+const bakExists = ref(false)
+const bakContent = ref('')
+
+async function checkBak() {
+  try {
+    const r = await invoke<{ content?: string }>('read_path', { path: bakPath() })
+    bakContent.value = r.content ?? ''
+    bakExists.value = true
+  } catch {
+    bakExists.value = false
+    bakContent.value = ''
+  }
+}
+
+async function restoreBak() {
+  if (!(await confirmDialog(t('edit.restoreConfirm')))) return
+  saving.value = true
+  try {
+    await invoke('write_file', { path: props.path, content: bakContent.value })
+    content.value = bakContent.value
+    original.value = bakContent.value
+    toasts.success(t('edit.restored'))
+    emit('saved')
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    saving.value = false
+  }
+}
+
+// F34：Cmd/Ctrl+S 保存
+function onKey(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (isDirty() && !saving.value && !tooBig.value) void save()
+  }
+}
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKey)
+})
+
 onMounted(load)
+checkBak()
 </script>
 
 <template>
@@ -73,6 +121,9 @@ onMounted(load)
       <span class="muted mono" style="font-size: 11px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ path }}</span>
       <button class="btn sm danger" :disabled="!isDirty() || saving" @click="content = original">
         {{ t('edit.revert') }}
+      </button>
+      <button v-if="bakExists" class="btn sm" :disabled="saving" :title="t('edit.restoreTitle')" @click="restoreBak">
+        ⟲ {{ t('edit.restore') }}
       </button>
       <button class="btn sm primary" :disabled="!isDirty() || saving || tooBig" @click="save">
         <span v-if="saving" class="spin"></span>
