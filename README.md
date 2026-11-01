@@ -227,6 +227,7 @@ src/
 | 平台 | macOS arm64 DMG + Windows 适配立项（WIN-PORTING.md）+ CI workflow 就绪 |
 
 > **1.0.1**（2026-11-02）：首次启动向导（欢迎 → 主题/语言 → Homebrew 检测，完成即落盘）。G 批滚动开始。
+> **1.0.2**（2026-11-02）：配置编辑器语法着色（nginx/ini/yaml 双层渲染零依赖）、自愈报告月度导出。
 
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息

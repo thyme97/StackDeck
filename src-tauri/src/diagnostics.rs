@@ -635,6 +635,57 @@ pub fn checkup_diff_report(name_a: String, name_b: String) -> Result<CheckupDiff
     Ok(diff_checkup_reports(&md_a, &md_b))
 }
 
+/// 自愈报告导出（G5）：本月 watchdog auto restart 事件 → Markdown 落盘 reports/
+#[tauri::command(async)]
+pub fn selfheal_report_export() -> Result<String, String> {
+    let dir = crate::mcp_data_dir();
+    let events = crate::settings::load_service_events(&dir, 500);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, _d, _h, _mi, _s) = ymd_hms(now);
+    let month_prefix = format!("{y:04}-{m:02}");
+    let mut lines = vec![format!("# StackDeck 自愈报告（{}）\n", month_prefix)];
+    let mut count = 0;
+    for e in &events {
+        // timestamp_ms → yyyymm 与本月比对
+        let (ey, em, _ed, _eh, _emi, _es) = ymd_hms(e.timestamp_ms / 1000);
+        if e.source == "watchdog" && e.action.contains("auto restart") && format!("{ey:04}-{em:02}") == month_prefix {
+            count += 1;
+            lines.push(format!(
+                "- {} · **{}** — {}（{}）\n",
+                fmt_ts_ms(e.timestamp_ms),
+                e.service,
+                if e.ok { "成功" } else { "失败" },
+                e.action
+            ));
+        }
+    }
+    if count == 0 {
+        lines.push("本月无自动恢复事件。\n".to_string());
+    }
+    lines.insert(1, format!("自动恢复 **{}** 次\n\n", count));
+    let md = lines.join("");
+    let path = save_checkup_report_named(&format!("selfheal-{}", month_prefix.replace('-', "")), &md)?;
+    Ok(path)
+}
+
+/// 以指定文件名前缀保存报告（reports/selfheal-YYYYMM.md；已存在则覆盖）
+pub fn save_checkup_report_named(prefix: &str, markdown: &str) -> Result<String, String> {
+    let dir = crate::mcp_data_dir().join("reports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let path = dir.join(format!("{prefix}.md"));
+    std::fs::write(&path, markdown).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// 毫秒时间戳 → "YYYY-MM-DD HH:MM"（复用 ymd_hms）
+fn fmt_ts_ms(ms: u64) -> String {
+    let (y, m, d, h, mi, _s) = ymd_hms(ms / 1000);
+    format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

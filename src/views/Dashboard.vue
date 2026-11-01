@@ -20,6 +20,19 @@ const eventFilter = ref<'all' | 'service' | 'config'>('all')
 const eventQuery = ref('')
 const eventCount = ref(8)
 // F36：看护自愈统计（本月 auto restart 事件）
+async function selfHealExport() {
+  exportingHeal.value = true
+  try {
+    const path = await invoke<string>('selfheal_report_export')
+    toasts.success(t('dash.selfHealExported', { path }))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    exportingHeal.value = false
+  }
+}
+
+const exportingHeal = ref(false)
 const selfHeal = computed(() => {
   const monthStart = new Date()
   monthStart.setDate(1)
@@ -485,6 +498,8 @@ async function toggle(id: string, running: boolean) {
     <div v-if="selfHeal.count" style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 11.5px">
       <span class="tag ok" style="font-size: 10px">🛟 {{ t('dash.selfHeal', { n: selfHeal.count }) }}</span>
       <span v-if="selfHeal.topService" class="muted">{{ t('dash.selfHealTop', { service: selfHeal.topService, n: selfHeal.topCount }) }}</span>
+      <span style="flex: 1"></span>
+      <button class="btn sm" style="font-size: 10px; padding: 1px 8px" :disabled="exportingHeal" :title="t('dash.selfHealExport')" @click="selfHealExport">⤓</button>
     </div>
     <h3>
       {{ t('dash.recentEvents') }}

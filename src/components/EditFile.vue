@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 配置在线编辑器（F32）：读取 → textarea 编辑 → 保存前自动 .stackdeck.bak 备份 → write_file
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { errText } from '../utils'
 import { t } from '../i18n'
+import { highlightConfig, langForPath } from '../utils/highlight'
 import { confirmDialog } from '../composables/confirm'
 
 const toasts = useToastStore()
@@ -17,6 +18,19 @@ const original = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const tooBig = ref(false)
+
+
+// G2：语法着色双层渲染
+const lang = computed(() => langForPath(props.path))
+const hlHtml = computed(() => highlightConfig(content.value, lang.value))
+const taRef = ref<HTMLTextAreaElement | null>(null)
+const hlRef = ref<HTMLDivElement | null>(null)
+function syncScroll() {
+  if (taRef.value && hlRef.value) {
+    hlRef.value.scrollTop = taRef.value.scrollTop
+    hlRef.value.scrollLeft = taRef.value.scrollLeft
+  }
+}
 
 function isDirty(): boolean {
   return content.value !== original.value
@@ -110,13 +124,22 @@ checkBak()
       {{ t('edit.hint') }}
       <span v-if="isDirty()" class="tag warn" style="font-size: 10px; margin-left: 6px">{{ t('edit.unsaved') }}</span>
     </div>
-    <textarea
-      v-model="content"
-      class="input mono"
-      :disabled="loading || tooBig"
-      :style="`width: 100%; height: 46vh; font-size: 12px; resize: vertical; ${tooBig ? 'opacity: 0.5' : ''}`"
-      spellcheck="false"
-    ></textarea>
+    <div class="ef-editor" :class="{ dim: tooBig }">
+      <div
+        ref="hlRef"
+        class="ef-hl mono"
+        aria-hidden="true"
+        v-html="hlHtml"
+      ></div>
+      <textarea
+        ref="taRef"
+        v-model="content"
+        class="input mono ef-input"
+        :disabled="loading || tooBig"
+        spellcheck="false"
+        @scroll="syncScroll"
+      ></textarea>
+    </div>
     <div style="display: flex; gap: 8px; margin-top: 10px; align-items: center">
       <span class="muted mono" style="font-size: 11px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ path }}</span>
       <button class="btn sm danger" :disabled="!isDirty() || saving" @click="content = original">
@@ -138,10 +161,49 @@ checkBak()
   display: flex;
   flex-direction: column;
 }
-textarea {
+.ef-editor {
+  position: relative;
+  height: 46vh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-1);
+}
+.ef-editor.dim {
+  opacity: 0.5;
+}
+.ef-hl,
+.ef-input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
   line-height: 1.5;
   white-space: pre;
   overflow: auto;
   tab-size: 4;
+  border: none;
 }
+.ef-hl {
+  pointer-events: none;
+  color: var(--text-1);
+  background: transparent;
+  z-index: 1;
+}
+.ef-input {
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text-1);
+  resize: none;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+.hl-comment { color: var(--text-3); font-style: italic; }
+.hl-kw { color: var(--accent); font-weight: 600; }
+.hl-key { color: var(--accent-2, #7aa2f7); }
+.hl-str { color: #2f9d56; }
+.hl-num { color: #d98a1f; }
 </style>

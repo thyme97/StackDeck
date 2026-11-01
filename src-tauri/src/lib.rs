@@ -360,6 +360,7 @@ pub fn run() {
             files::write_file,
             files::backup_file,
             config_check::service_config_check,
+            diagnostics::selfheal_report_export,
             files::tail_file,
             files::reveal_path,
             files::open_text,
