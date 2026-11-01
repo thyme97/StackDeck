@@ -302,6 +302,37 @@ fn check_override_paths(
     }
 }
 
+/// 检查 13：服务日志文件过大（>500MB 提示清理）
+pub const LOG_SIZE_WARN: u64 = 500 * 1024 * 1024;
+
+fn check_log_sizes(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
+    for g in catalog {
+        for svc in &g.services {
+            for log in &svc.logs {
+                if !log.exists {
+                    continue;
+                }
+                let Ok(md) = std::fs::metadata(&log.path) else { continue };
+                let size = md.len();
+                if size < LOG_SIZE_WARN {
+                    continue;
+                }
+                out.push(issue(
+                    &format!("log-size-{}", svc.id),
+                    "info",
+                    format!("服务 {} 日志过大（{} MB）", svc.id, size / 1024 / 1024),
+                    format!(
+                        "日志文件 {} 已超过 500MB，建议轮转或清理（brew 服务可查看对应配置是否缺少轮转）。",
+                        log.path
+                    ),
+                    None,
+                    None,
+                ));
+            }
+        }
+    }
+}
+
 /// 检查 12：enabled 站点根目录不存在（访问即 403/404）
 fn check_site_roots(sites: &[Site], out: &mut Vec<DiagnosticIssue>) {
     for site in sites {
@@ -394,6 +425,7 @@ pub fn run_checks(
     check_override_paths(overrides, &mut issues);
     check_override_port_conflicts(overrides, &mut issues);
     check_site_roots(sites, &mut issues);
+    check_log_sizes(catalog, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -655,6 +687,54 @@ mod tests {
         assert_eq!(parse_score_line("健康分：**87 / 100**"), Some(87));
         assert_eq!(parse_score_line("没有分数"), None);
         assert_eq!(parse_score_line(""), None);
+    }
+
+    #[test]
+    fn test_log_size_checker() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-logsize-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let big = dir.join("big.log");
+        let f = std::fs::File::create(&big).unwrap();
+        f.set_len(600 * 1024 * 1024).unwrap(); // 稀疏文件
+        drop(f);
+        let small = dir.join("small.log");
+        std::fs::write(&small, "tiny").unwrap();
+        let mk_log = |path: &str, exists: bool| crate::services::PathInfo {
+            path: path.into(),
+            is_dir: false,
+            exists,
+        };
+        let mk_svc = |id: &str, logs: Vec<crate::services::PathInfo>| crate::services::ServiceInfo {
+            id: id.into(),
+            group: "g".into(),
+            kind: "service".into(),
+            brew_name: None,
+            installed: true,
+            version: None,
+            brew_state: "started".into(),
+            running: true,
+            ports: vec![],
+            listening_ports: vec![],
+            port_processes: vec![],
+            configs: vec![],
+            logs,
+            binaries: vec![],
+            web_url: None,
+            error: None,
+        };
+        let catalog = [crate::services::CatalogGroup {
+            key: "g".into(),
+            services: vec![
+                mk_svc("big", vec![mk_log(big.to_string_lossy().as_ref(), true)]),
+                mk_svc("small", vec![mk_log(small.to_string_lossy().as_ref(), true)]),
+                mk_svc("missing", vec![mk_log("/no/such.log", false)]),
+            ],
+        }];
+        let mut out = vec![];
+        check_log_sizes(&catalog, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, "log-size-big");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

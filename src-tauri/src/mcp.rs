@@ -279,6 +279,17 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_db_backup",
+            "一键备份数据库（mysqldump/pg_dump，dest 省略时自动命名到应用数据 backups/ 目录）",
+            json!({
+                "serviceId": { "type": "string", "description": "服务 id：mysql / mariadb / postgresql" },
+                "port": { "type": "number", "description": "端口" },
+                "name": { "type": "string", "description": "数据库名" },
+                "dest": { "type": "string", "description": "目标路径（省略则自动命名 backups/<db>-<时间戳>.sql）" }
+            }),
+            &["serviceId", "port", "name"],
+        ),
+        tool(
             "stackdeck_brew_outdated",
             "列出可升级的 Homebrew formula/cask（当前版本 → 最新版本）",
             json!({}),
@@ -614,6 +625,40 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
         }
+        "stackdeck_db_backup" => {
+            let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
+                return Err((-32602, "serviceId 必填".into()));
+            };
+            let port = args.get("port").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+            let Some(name) = args.get("name").and_then(|v| v.as_str()) else {
+                return Err((-32602, "name 必填".into()));
+            };
+            if port == 0 {
+                return Err((-32602, "port 必填".into()));
+            }
+            let dest = match args.get("dest").and_then(|v| v.as_str()) {
+                Some(d) if !d.trim().is_empty() => d.trim().to_string(),
+                _ => {
+                    // 自动命名：应用数据 backups/<db>-<yyyymmdd-hhmmss>.sql
+                    let dir = crate::mcp_data_dir().join("backups");
+                    if let Err(e) = std::fs::create_dir_all(&dir) {
+                        return Ok(text_content(json!({ "ok": false, "error": format!("创建备份目录失败: {e}") })));
+                    }
+                    let ts = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let (y, m, d, h, mi, sc) = crate::diagnostics::ymd_hms(ts);
+                    dir.join(format!("{name}-{y:04}{m:02}{d:02}-{h:02}{mi:02}{sc:02}.sql"))
+                        .to_string_lossy()
+                        .into_owned()
+                }
+            };
+            match crate::db_browser::backup_database(service_id, port, name, &dest) {
+                Ok(msg) => Ok(text_content(json!({ "ok": true, "serviceId": service_id, "database": name, "dest": dest, "message": msg }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
         "stackdeck_brew_outdated" => {
             match crate::brew_maintain::brew_outdated() {
                 Ok(pkgs) => Ok(text_content(json!({
@@ -672,7 +717,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 29);
+        assert_eq!(tools.len(), 30);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

@@ -134,6 +134,14 @@ const statsWords = computed(() => {
   }
   return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
 })
+function applyLineOp(mode: 'asc' | 'desc' | 'uniq') {
+  const lines = statsIn.value.split('\n')
+  let out: string[]
+  if (mode === 'uniq') out = [...new Set(lines)]
+  else if (mode === 'desc') out = [...lines].sort((a, b) => b.localeCompare(a))
+  else out = [...lines].sort((a, b) => a.localeCompare(b))
+  statsIn.value = out.join('\n')
+}
 const statsRows = computed(() => {
   if (!statsIn.value) return []
   const bytes = new TextEncoder().encode(statsIn.value).length
@@ -238,6 +246,11 @@ const pick = (k: string) => !props.sub || props.sub === k
         style="width: 100%; font-size: 12px; resize: vertical; margin-bottom: 10px"
         :placeholder="t('tools.stPh')"
       ></textarea>
+      <div style="display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap">
+        <button class="btn sm" :disabled="!statsIn" @click="applyLineOp('asc')">A→Z</button>
+        <button class="btn sm" :disabled="!statsIn" @click="applyLineOp('desc')">Z→A</button>
+        <button class="btn sm" :disabled="!statsIn" @click="applyLineOp('uniq')">{{ t('tools.stUniq') }}</button>
+      </div>
       <template v-if="statsRows.length">
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px">
           <span v-for="r in statsRows" :key="r.k" class="mono" style="font-size: 11.5px; padding: 4px 10px; border: 1px solid var(--border-soft); border-radius: 8px">
