@@ -302,6 +302,44 @@ fn check_override_paths(
     }
 }
 
+/// 备份目录体积阈值（1GB）
+pub const BACKUPS_SIZE_WARN: u64 = 1024 * 1024 * 1024;
+
+/// 目录总大小（递归，纯函数式遍历）
+pub fn dir_size(dir: &std::path::Path) -> u64 {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let mut total = 0;
+    for e in rd.flatten() {
+        let Ok(md) = e.metadata() else { continue };
+        if md.is_dir() {
+            total += dir_size(&e.path());
+        } else {
+            total += md.len();
+        }
+    }
+    total
+}
+
+/// 检查 14：备份目录体积过大（MCP 自动命名备份会持续累积）
+fn check_backups_size(out: &mut Vec<DiagnosticIssue>) {
+    let dir = crate::settings::backups_dir();
+    let size = dir_size(&dir);
+    if size < BACKUPS_SIZE_WARN {
+        return;
+    }
+    out.push(issue(
+        "backups-size",
+        "info",
+        format!("备份目录过大（{} GB）", size / 1024 / 1024 / 1024),
+        format!(
+            "数据库备份目录 {} 已超过 1GB，可在设置页「备份文件」清理旧备份。",
+            dir.display()
+        ),
+        None,
+        None,
+    ));
+}
+
 /// 检查 13：服务日志文件过大（>500MB 提示清理）
 pub const LOG_SIZE_WARN: u64 = 500 * 1024 * 1024;
 
@@ -426,6 +464,7 @@ pub fn run_checks(
     check_override_port_conflicts(overrides, &mut issues);
     check_site_roots(sites, &mut issues);
     check_log_sizes(catalog, &mut issues);
+    check_backups_size(&mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -687,6 +726,19 @@ mod tests {
         assert_eq!(parse_score_line("健康分：**87 / 100**"), Some(87));
         assert_eq!(parse_score_line("没有分数"), None);
         assert_eq!(parse_score_line(""), None);
+    }
+
+    #[test]
+    fn test_dir_size() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-dirsize-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("a.txt"), "0123456789").unwrap(); // 10B
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "01234567890123456789").unwrap(); // 20B
+        assert_eq!(dir_size(&dir), 30);
+        // 不存在的目录 → 0
+        assert_eq!(dir_size(&std::env::temp_dir().join("stackdeck-dirsize-none")), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

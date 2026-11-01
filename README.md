@@ -28,6 +28,7 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **数据库一键备份**：MySQL/MariaDB（mysqldump）/PostgreSQL（pg_dump）在库列表直接导出 .sql；SQLite 查看器 .backup 在线一致性快照；stdout 直写文件不占内存，成功后一键在 Finder 打开位置
 - **只读 SQL 查询执行器**：MySQL/PostgreSQL 库与 SQLite 文件统一执行（SELECT/SHOW/DESCRIBE/EXPLAIN 白名单 + INTO OUTFILE 封禁，列序保持），MCP 第 25 工具 stackdeck_db_query 供 AI 直查
 - **设置/站点导入导出**：JSON 备份一键导出/导入（重装/迁移搬家），导入前确认覆盖
+- **备份文件管理**：MCP/手动备份统一落 backups/，设置页列表（大小/时间/Finder/删除），诊断自动提示体积过大
 - **服务信息增强**：运行时长（⏱ 取最老进程）、已定义未生成路径"未创建"徽标、Quick Look 快速预览
 - **内置 MCP Server 扩展至 23 工具**：+数据库表/行只读读取（AI 可直查本地库）
 - **MySQL/MariaDB root 密码重置**：skip-grant-tables 安全流程（停服→免授权改密→恢复），SQL 注入转义防护，双重确认
@@ -73,7 +74,7 @@ Tauri 2 + Vue 3 · 一个轻量的本地技术栈与服务管理器
 - **常用入口书签板**：总览页自定义 URL 快捷入口，一键打开常用本地服务页面
 - **Redis 键值浏览器**：服务详情内直接 SCAN/查看/TTL/删除键（redis-cli 子进程，零依赖）
 - **PHP 扩展管理**：服务详情内查看/启用/停用扩展（写入托管 ini，不碰用户 php.ini），重启提醒
-- **内置 MCP Server**：`StackDeck.app/Contents/MacOS/stackdeck --mcp` 即是标准 MCP 服务端（手写 stdio JSON-RPC，零依赖），暴露 **27 个工具**（含单服务完整详情 stackdeck_service_info、环境体检 stackdeck_diagnostics、服务日志尾部 stackdeck_service_logs；服务列表/启停/版本家族、启动组批量启停、项目 dev server 启停/扫描、端口/探活、结束进程、站点、系统信息、crontab 读写、hosts 读取、shell 环境、Ping/DNS 网络诊断、文件与数据库只读查询）——把设置页的配置 JSON 复制进 ZCode / Claude Desktop，AI 即可直接管理本地服务
+- **内置 MCP Server**：`StackDeck.app/Contents/MacOS/stackdeck --mcp` 即是标准 MCP 服务端（手写 stdio JSON-RPC，零依赖），暴露 **31 个工具**（含单服务完整详情 stackdeck_service_info、环境体检 stackdeck_diagnostics、服务日志尾部 stackdeck_service_logs；服务列表/启停/版本家族、启动组批量启停、项目 dev server 启停/扫描、端口/探活、结束进程、站点、系统信息、crontab 读写、hosts 读取、shell 环境、Ping/DNS 网络诊断、文件与数据库只读查询）——把设置页的配置 JSON 复制进 ZCode / Claude Desktop，AI 即可直接管理本地服务
 - **配置文件变更监听 + 体检报告导出**：外部改动入时间线（可开关/清单可视化）；体检报告一键导出 Markdown
 - **静态目录分享**：零依赖 HTTP server 把本地目录分享到局域网（只读、Range 断点、二维码直达、一键启停）
 - **工具箱搜索 + ⌘K 全工具直达 + URL 深链**：`#/tools?cat=file&sub=sqlite` 直达任意工具

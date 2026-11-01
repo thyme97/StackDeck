@@ -175,6 +175,51 @@ const urlRebuilt = computed(() => {
   return `${p[0].value}://${p[1].value}${hasPort ? ':' + port : ''}${p[3].value}${q ? '?' + q : ''}${p[4].value && p[4].value !== '—' ? '#' + p[4].value : ''}`
 })
 
+// ---- IP/CIDR 计算器：IPv4 + 前缀 → 网段信息 ----
+const ipIn = ref('192.168.1.130/26')
+interface IpInfo { k: string; v: string }
+const ipRows = ref<IpInfo[]>([])
+const ipErr = ref('')
+function ipToInt(ip: string): number | null {
+  const parts = ip.trim().split('.')
+  if (parts.length !== 4) return null
+  let n = 0
+  for (const p of parts) {
+    const v = Number(p)
+    if (!/^\d+$/.test(p) || v > 255) return null
+    n = n * 256 + v
+  }
+  return n >>> 0
+}
+const intToIp = (n: number) => [24, 16, 8, 0].map((s) => (n >>> s) & 255).join('.')
+function calcIp() {
+  ipErr.value = ''
+  ipRows.value = []
+  const raw = ipIn.value.trim()
+  if (!raw) return
+  const [ipPart, prefixPart] = raw.split('/')
+  const prefix = prefixPart === undefined ? 24 : Number(prefixPart)
+  const ip = ipToInt(ipPart ?? '')
+  if (ip === null || !/^^\d+$/.test(String(prefix)) || prefix < 0 || prefix > 32) {
+    ipErr.value = t('tools.ipErr')
+    return
+  }
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0
+  const network = (ip & mask) >>> 0
+  const broadcast = (network | (~mask >>> 0)) >>> 0
+  const usable = prefix >= 31 ? broadcast - network + 1 : Math.max(0, broadcast - network - 1)
+  const first = prefix >= 31 ? network : network + 1
+  const last = prefix >= 31 ? broadcast : broadcast - 1
+  ipRows.value = [
+    { k: t('tools.ipAddr'), v: `${intToIp(ip)}/${prefix}` },
+    { k: t('tools.ipMask'), v: intToIp(mask) },
+    { k: t('tools.ipNetwork'), v: `${intToIp(network)}/${prefix}` },
+    { k: t('tools.ipBroadcast'), v: intToIp(broadcast) },
+    { k: t('tools.ipRange'), v: prefix >= 31 ? intToIp(network) : `${intToIp(first)} ~ ${intToIp(last)}` },
+    { k: t('tools.ipHosts'), v: usable.toLocaleString() }
+  ]
+}
+
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
@@ -304,6 +349,20 @@ const pick = (k: string) => !props.sub || props.sub === k
           <span class="mono" style="flex: 1; min-width: 0; font-size: 11.5px; word-break: break-all">{{ urlRebuilt }}</span>
         </div>
       </template>
+    </div>
+
+    <!-- IP/CIDR 计算器 -->
+    <div v-if="pick('ipCalc')" class="card">
+      <h3>{{ t('tools.ipCalc') }}</h3>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+        <input class="input mono" v-model="ipIn" style="flex: 1; min-width: 220px" placeholder="192.168.1.130/26" @keyup.enter="calcIp" />
+        <button class="btn sm primary" @click="calcIp">{{ t('tools.ipGo') }}</button>
+      </div>
+      <div v-if="ipErr" style="color: var(--err); font-size: 12px; margin-bottom: 8px">{{ ipErr }}</div>
+      <div class="kv" v-for="r in ipRows" :key="r.k" style="display: flex; gap: 10px; padding: 4px 0; font-size: 12.5px">
+        <span class="muted" style="width: 80px; flex: none">{{ r.k }}</span>
+        <span class="mono" style="word-break: break-all">{{ r.v }}</span>
+      </div>
     </div>
   </div>
 </template>
