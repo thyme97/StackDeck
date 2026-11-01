@@ -163,11 +163,86 @@ const props = defineProps<{ sub?: string }>()
 const mdIn = ref('# 标题\n\n- 列表项 **加粗**\n- 行内 `code`\n\n[链接](https://example.com)\n\n```\ncode block\n```')
 const mdOut = computed(() => mdToHtml(mdIn.value))
 
+// 磁盘缓存/大文件扫描（F11）
+interface DiskDir {
+  path: string
+  class: string
+  size: number
+  truncated: boolean
+}
+interface BigFile {
+  path: string
+  size: number
+  class: string
+}
+const diskOv = ref<{ dirs: DiskDir[]; topFiles: BigFile[] } | null>(null)
+const diskLoading = ref(false)
+
+async function diskLoad() {
+  diskLoading.value = true
+  try {
+    diskOv.value = await invoke<{ dirs: DiskDir[]; topFiles: BigFile[] }>('disk_overview')
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    diskLoading.value = false
+  }
+}
+
+function humanSize(n: number): string {
+  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB'
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB'
+  if (n >= 1024) return (n / 1024).toFixed(1) + ' KB'
+  return n + ' B'
+}
+
+const diskTotal = computed(() => diskOv.value?.dirs.reduce((s, d) => s + d.size, 0) ?? 0)
+const diskMax = computed(() => Math.max(1, ...(diskOv.value?.dirs.map((d) => d.size) ?? [1])))
+const diskClassLabel = (c: string) =>
+  ({ caches: t('disk.caches'), logs: t('disk.logs'), npm: 'npm', xcode: 'Xcode DerivedData', simulator: t('disk.simulator') })[c] ?? c
+
 const pick = (k: string) => !props.sub || props.sub === k
 </script>
 
 <template>
   <div class="grid-2" style="align-items: start">
+    <!-- 磁盘缓存/大文件（F11） -->
+    <div v-if="pick('diskScan')" class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('disk.title') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('disk.hint') }}</div>
+      <div style="display: flex; gap: 8px; margin-bottom: 10px; align-items: center">
+        <button class="btn sm primary" :disabled="diskLoading" @click="diskLoad">
+          <span v-if="diskLoading" class="spin"></span>
+          {{ diskOv ? t('common.refresh') : t('disk.scan') }}
+        </button>
+        <span v-if="diskOv" class="muted" style="font-size: 11px">{{ t('disk.total') }} {{ humanSize(diskTotal) }}</span>
+      </div>
+      <template v-if="diskOv">
+        <div v-for="d in diskOv.dirs" :key="d.path" style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px">
+          <span class="tag" style="font-size: 9px; padding: 1px 8px; min-width: 120px; text-align: center; flex-shrink: 0">{{ diskClassLabel(d.class) }}</span>
+          <div style="flex: 1; height: 10px; background: var(--bg-3); border-radius: 5px; overflow: hidden">
+            <div style="height: 100%; background: var(--accent); opacity: 0.65" :style="{ width: (d.size / diskMax * 100).toFixed(1) + '%' }"></div>
+          </div>
+          <span class="mono" style="font-size: 11px; min-width: 70px; text-align: right">{{ humanSize(d.size) }}</span>
+          <span v-if="d.truncated" class="muted" style="font-size: 9px">…</span>
+        </div>
+        <template v-if="diskOv.topFiles.length">
+          <div class="muted" style="font-size: 11px; margin: 12px 0 4px">{{ t('disk.topFiles') }} ({{ diskOv.topFiles.length }})</div>
+          <div class="log-box mono" style="padding: 0; max-height: 300px; overflow: auto">
+            <div v-for="f in diskOv.topFiles" :key="f.path" style="display: flex; gap: 8px; align-items: center; padding: 4px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); font-size: 11px">
+              <span class="tag" style="font-size: 9px; padding: 1px 6px; flex-shrink: 0">{{ f.class }}</span>
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="f.path">{{ f.path }}</span>
+              <span style="flex: 1"></span>
+              <span class="muted" style="flex-shrink: 0">{{ humanSize(f.size) }}</span>
+              <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('common.copy')" @click="copy(f.path)">⧉</button>
+              <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('disk.reveal')" @click="invoke('reveal_path', { path: f.path })">→</button>
+            </div>
+          </div>
+        </template>
+      </template>
+      <div v-else-if="!diskLoading" class="muted" style="font-size: 11px">{{ t('disk.empty') }}</div>
+    </div>
+
     <!-- Markdown 预览（F7） -->
     <div v-if="pick('markdown')" class="card" style="grid-column: 1 / -1">
       <h3>{{ t('tools.markdown') }}</h3>

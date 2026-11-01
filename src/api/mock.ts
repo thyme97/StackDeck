@@ -1302,6 +1302,18 @@ export async function mockInvoke<T>(
       ] as T
     case 'mock_server_clear':
       return undefined as T
+    case 'disk_overview':
+      return {
+        dirs: [
+          { path: '/Users/me/Library/Caches', class: 'caches', size: 3221225472, truncated: false },
+          { path: '/Users/me/Library/Developer/Xcode/DerivedData', class: 'xcode', size: 1610612736, truncated: false },
+          { path: '/Users/me/.npm', class: 'npm', size: 536870912, truncated: false }
+        ],
+        topFiles: [
+          { path: '/Users/me/Library/Caches/Homebrew/api/tmp/big.tar.gz', size: 966367641, class: 'caches' },
+          { path: '/Users/me/Library/Developer/Xcode/DerivedData/App-xyz/Build/Products/app', size: 483183820, class: 'xcode' }
+        ]
+      } as T
     case 'launch_agents':
       return [
         { label: 'com.apple.pluginkit', path: '/System/Library/LaunchAgents/x.plist', scope: 'system', program: '/usr/bin/pluginkit', run_at_load: true, keep_alive: true, running_pid: 431, last_exit: null },

@@ -43,6 +43,7 @@ mod jwt_tool;
 mod launchd_list;
 mod config_watch;
 mod diff_tool;
+mod disk_scan;
 mod docker_cli;
 mod cron_expr;
 mod db_browser;
@@ -494,6 +495,7 @@ pub fn run() {
             mock_server::mock_server_requests,
             mock_server::mock_server_clear,
             launchd_list::launch_agents,
+            disk_scan::disk_overview,
             cron_expr::cron_describe_expr,
             config_watch::watch_targets,
             httpshare::http_share_start,
