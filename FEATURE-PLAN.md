@@ -151,7 +151,7 @@
 ### G 批：1.0 后迭代（新方向，按优先级滚动）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
 | --- | --- | --- | --- | --- |
-| 首次启动向导：无 settings.json 时引导卡（语言/主题选择 + brew 检测状态 + 核心功能导览） | 界面美化 | P2 | ROADMAP v1.0 项 | ☐ |
+| 首次启动向导：无 settings.json 时引导卡（语言/主题选择 + brew 检测状态 + 核心功能导览） | 界面美化 | P2 | ROADMAP v1.0 项 | ✅ 1.0.1 |
 | 编辑器语法着色：nginx/ini/yaml 关键字轻量着色（overlay 层，纯前端零依赖） | 界面美化 | P3 | F32 延伸 | ☐ |
 | 自动更新（tauri-plugin-updater + 签名 + releases JSON） | 操作性 | P2 | ROADMAP v0.9 项（依赖 remote 建立） | ☐ |
 | 文档站（VitePress，对标 docs.flyenv.com） | 文档 | P3 | ROADMAP v1.0 项 | ☐ |

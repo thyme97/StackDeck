@@ -226,6 +226,8 @@ src/
 | 质量 | cargo test 244 + vitest 12 + MCP smoke（39 工具）+ 全站 UI 巡检，clippy 零告警 |
 | 平台 | macOS arm64 DMG + Windows 适配立项（WIN-PORTING.md）+ CI workflow 就绪 |
 
+> **1.0.1**（2026-11-02）：首次启动向导（欢迎 → 主题/语言 → Homebrew 检测，完成即落盘）。G 批滚动开始。
+
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
 - 写入 hosts 时 macOS 会弹出管理员密码窗口（经 osascript），旧文件自动备份

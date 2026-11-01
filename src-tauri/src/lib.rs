@@ -366,6 +366,8 @@ pub fn run() {
             files::copy_text,
             sysinfo::get_sysinfo,
             settings::get_settings,
+            settings::first_run_check,
+            settings::finish_first_run,
             settings::save_settings,
             settings::settings_export,
             settings::settings_import,

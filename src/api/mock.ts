@@ -1336,6 +1336,10 @@ export async function mockInvoke<T>(
       ] as T
     case 'docker_container_action':
       return 'restart web (mock)' as T
+    case 'first_run_check':
+      return false as T
+    case 'finish_first_run':
+      return undefined as T
     case 'service_config_check':
       return { ok: true, output: 'nginx: the configuration file /opt/homebrew/etc/nginx/nginx.conf syntax is ok (mock)' } as T
     case 'backup_file':

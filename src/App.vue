@@ -13,8 +13,11 @@ import CommandPalette from './components/CommandPalette.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
 import ContextMenuHost from './components/ContextMenuHost.vue'
 import TaskBar from './components/TaskBar.vue'
+import FirstRunWizard from './components/FirstRunWizard.vue'
 
 const settings = useSettingsStore()
+// G1：首次启动向导（settings.json 不存在，或 ?wizard=1 强制预览）
+const showWizard = ref(false)
 const services = useServicesStore()
 const sitesStore = useSitesStore()
 const toasts = useToastStore()
@@ -54,6 +57,16 @@ function restartPolling() {
 }
 
 onMounted(async () => {
+  // G1：首启检测（mock 模式跳过，?wizard=1 可强制预览）
+  try {
+    if (new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('wizard') === '1') {
+      showWizard.value = true
+    } else if (isTauri) {
+      showWizard.value = await invoke<boolean>('first_run_check')
+    }
+  } catch {
+    /* 检测失败不阻塞主流程 */
+  }
   await settings.init()
   // 先恢复上次会话的健康采样，再开始轮询（条带跨重启连续）
   await services.loadHealthHistory()
@@ -246,6 +259,9 @@ function openDataDir() {
     <ConfirmHost />
     <ContextMenuHost />
     <TaskBar />
+
+    <!-- 首次启动向导（G1） -->
+    <FirstRunWizard v-if="showWizard" @done="showWizard = false" />
 
     <!-- 快捷键帮助 -->
     <div

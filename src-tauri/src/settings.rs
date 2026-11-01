@@ -503,6 +503,27 @@ pub fn load_auto_restart(data_dir: &std::path::Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// 首次启动检测（G1）：settings.json 不存在即首启
+#[tauri::command(async)]
+pub fn first_run_check() -> bool {
+    let p = crate::mcp_data_dir().join("settings.json");
+    !p.exists()
+}
+
+/// 完成向导：落盘默认 settings（含用户选择的主题/语言），首启状态即清除
+#[tauri::command(async)]
+pub fn finish_first_run(theme: String, locale: String) -> Result<(), String> {
+    let dir = crate::mcp_data_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let p = dir.join("settings.json");
+    if p.exists() {
+        return Ok(()); // 已有设置不动
+    }
+    let s = Settings { theme, locale, ..Settings::default() };
+    let json = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
+    std::fs::write(&p, json).map_err(|e| format!("写入失败: {e}"))
+}
+
 #[tauri::command]
 pub fn get_settings(state: tauri::State<'_, SettingsState>) -> Settings {
     state.value.lock().unwrap().clone()
