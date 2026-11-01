@@ -279,6 +279,14 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_events",
+            "读取最近事件时间线（服务启停/配置变更/自动体检等，感知环境近期动态）",
+            json!({
+                "count": { "type": "number", "description": "条数（默认 20，最大 200）" }
+            }),
+            &[],
+        ),
+        tool(
             "stackdeck_diagnostics",
             "运行环境体检（健康分 + 问题清单 + 修复建议，AI 自检用）",
             json!({}),
@@ -600,6 +608,14 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
         }
+        "stackdeck_events" => {
+            let n = args.get("count").and_then(|v| v.as_u64()).unwrap_or(20).clamp(1, 200) as usize;
+            let events = crate::settings::load_service_events(&crate::mcp_data_dir(), n);
+            Ok(text_content(json!({
+                "count": events.len(),
+                "events": events
+            })))
+        }
         "stackdeck_diagnostics" => {
             match crate::diagnostics::run_diagnostics() {
                 Ok(r) => Ok(text_content(serde_json::to_value(&r).unwrap_or_default())),
@@ -641,7 +657,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 27);
+        assert_eq!(tools.len(), 28);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())

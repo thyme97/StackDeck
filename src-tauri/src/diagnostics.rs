@@ -302,6 +302,29 @@ fn check_override_paths(
     }
 }
 
+/// 检查 12：enabled 站点根目录不存在（访问即 403/404）
+fn check_site_roots(sites: &[Site], out: &mut Vec<DiagnosticIssue>) {
+    for site in sites {
+        if !site.enabled || site.mode == "proxy" || site.root.is_empty() {
+            continue;
+        }
+        if std::path::Path::new(&site.root).is_dir() {
+            continue;
+        }
+        out.push(issue(
+            &format!("site-root-missing-{}", site.domain),
+            "warn",
+            format!("站点 {} 根目录不存在", site.domain),
+            format!(
+                "已启用站点的根目录 {} 不存在（静态访问会 403/404）——确认目录已创建或修正站点配置。",
+                site.root
+            ),
+            None,
+            None,
+        ));
+    }
+}
+
 /// 检查 11：跨服务自定义端口登记冲突（声明层面，与运行时监听冲突检查互补）
 fn check_override_port_conflicts(
     overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
@@ -370,6 +393,7 @@ pub fn run_checks(
     check_server_missing(sites, catalog, &mut issues);
     check_override_paths(overrides, &mut issues);
     check_override_port_conflicts(overrides, &mut issues);
+    check_site_roots(sites, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -631,6 +655,35 @@ mod tests {
         assert_eq!(parse_score_line("健康分：**87 / 100**"), Some(87));
         assert_eq!(parse_score_line("没有分数"), None);
         assert_eq!(parse_score_line(""), None);
+    }
+
+    #[test]
+    fn test_site_root_missing() {
+        let mk = |domain: &str, root: &str, enabled: bool, mode: &str| Site {
+            id: domain.into(),
+            domain: domain.into(),
+            server: "nginx".into(),
+            root: root.into(),
+            port: 80,
+            php: false,
+            ssl: false,
+            enabled,
+            created_at: 1,
+            template: "none".into(),
+            mode: mode.into(),
+            proxy_port: 0,
+        };
+        let sites = vec![
+            mk("ok.test", "/tmp", true, "static"),
+            mk("gone.test", "/no/such/dir/xyz", true, "static"),
+            mk("off.test", "/no/such/dir/xyz", false, "static"),
+            mk("proxy.test", "", true, "proxy"),
+        ];
+        let mut out = vec![];
+        check_site_roots(&sites, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, "site-root-missing-gone.test");
+        // 空 root 的 proxy 站点与 disabled 均跳过（上例已覆盖）
     }
 
     #[test]

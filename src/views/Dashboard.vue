@@ -100,6 +100,26 @@ async function toggleGroup(gid: string, ids: string[]) {
   }
 }
 
+/** 导出启动组为 shell 脚本（brew services 逐行，失败继续） */
+function exportGroupScript(g: { services: { id: string; group?: string; brewName?: string | null }[] }) {
+  const lines = [
+    '#!/bin/sh',
+    `# StackDeck 启动组「${g.services[0]?.group ?? ''}」— 生成于 ${new Date().toLocaleString()}`,
+    '# 逐个启动成员服务（brew services），单个失败不影响后续',
+    ''
+  ]
+  for (const s of g.services) {
+    const formula = s.brewName || s.id
+    lines.push(`echo "==> start ${s.id}"`)
+    lines.push(`brew services start ${formula} || true`)
+  }
+  const script = lines.join('\n') + '\n'
+  navigator.clipboard
+    .writeText(script)
+    .then(() => toasts.success(t('dash.groupScriptCopied')))
+    .catch(() => invoke('copy_text', { text: script }).then(() => toasts.success(t('dash.groupScriptCopied'))))
+}
+
 /** 单个成员开关 */
 async function toggleMember(id: string) {
   const s = services.byId(id)
@@ -598,6 +618,9 @@ async function toggle(id: string, running: boolean) {
         <span style="margin-left: auto; font-weight: 400; font-size: 11px">
           {{ g.services.filter((s) => s.running).length }}/{{ g.services.length }}
         </span>
+        <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.groupScript')" @click="exportGroupScript(g)">
+          ⤓ sh
+        </button>
       </h3>
       <div
         v-for="s in g.services"
