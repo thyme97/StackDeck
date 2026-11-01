@@ -131,10 +131,7 @@ fn read_request(stream: &mut std::net::TcpStream) -> Option<String> {
     Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
-fn serve_loop(port: u16, state: Arc<MockState>) {
-    let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) else {
-        return;
-    };
+fn serve_loop(listener: TcpListener, state: Arc<MockState>) {
     let _ = listener.set_nonblocking(true);
     loop {
         if state.stop.load(Ordering::Relaxed) {
@@ -180,10 +177,8 @@ pub fn mock_server_start(port: u16, status: u16, body: String) -> Result<String,
     if map.contains_key(&port) {
         return Err(format!("端口 {port} 的 Mock 已在运行"));
     }
-    // 预检占用（避免 spawn 后静默失败）
-    if TcpListener::bind(("127.0.0.1", port)).is_err() {
-        return Err(format!("端口 {port} 已被占用"));
-    }
+    // bind 在 spawn 前完成（消除竞态：连接到达时 serve 线程必然已在监听）
+    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|_| format!("端口 {port} 已被占用"))?;
     let state = Arc::new(MockState {
         stop: Arc::new(AtomicBool::new(false)),
         requests: Arc::new(Mutex::new(vec![])),
@@ -191,7 +186,7 @@ pub fn mock_server_start(port: u16, status: u16, body: String) -> Result<String,
         body: if body.is_empty() { "{\"ok\":true}".into() } else { body },
     });
     let cloned = state.clone();
-    std::thread::spawn(move || serve_loop(port, cloned));
+    std::thread::spawn(move || serve_loop(listener, cloned));
     map.insert(port, state);
     Ok(format!("Mock 已启动: http://127.0.0.1:{port}"))
 }

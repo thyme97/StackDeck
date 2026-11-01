@@ -249,6 +249,7 @@
 | Mock 请求重放：捕获列表每条一键复制 curl 命令（前端纯函数拼装，含 headers/body） | 操作性 | P3 | F8 延伸 | ✅ v0.85.0 |
 | LaunchAgents 自启动清单：用户级+系统级 plist 解析（Label/Program/RunAtLoad/KeepAlive）+ launchctl 运行态匹配，工具箱环境类卡（排障「谁开机自启」） | 操作性 | P2 | 自主规划（排障高频） | ✅ v0.85.0 |
 | 磁盘缓存/大文件扫描：开发者缓存目录聚合（Caches/Logs/Homebrew/npm/Xcode DerivedData/CoreSimulator）+ 大文件 Top N（只读浏览+复制路径+Finder 显示，删除下轮评估；条目/深度上限防卡） | 操作性 | P2 | 自主规划（cleaner 对标） | ✅ v0.86.0 |
+| 缓存安全清理：扫描结果多选 → Finder 移到废纸篓（osascript，可撤销），路径白名单限定候选缓存目录内，释放字节统计 | 操作性 | P2 | F11 延伸（安全删除评估） | ✅ v0.87.0 |
 
 ### E 批：既有闭环延续（未否决项，穿插实施）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

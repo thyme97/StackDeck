@@ -113,9 +113,70 @@ pub fn overview() -> DiskOverview {
     }
 }
 
+
+// ---------- 安全清理（F12）：移到废纸篓 ----------
+
+/// 路径白名单校验（纯函数）：必须在候选缓存目录之内（且不是目录本身）
+pub fn is_under_candidates(path: &str) -> bool {
+    candidate_dirs()
+        .iter()
+        .any(|(root, _)| path != *root && path.starts_with(&format!("{root}/")))
+}
+
+/// osascript 移到废纸篓脚本（纯函数，可断言）
+pub fn trash_script(path: &str) -> String {
+    format!("tell application \"Finder\" to delete POSIX file \"{path}\"")
+}
+
+/// 多选移到废纸篓：逐个执行，返回 (成功释放字节, 失败路径)
+#[tauri::command(async)]
+pub fn disk_trash(paths: Vec<String>) -> Result<(u64, Vec<String>), String> {
+    use crate::util::run_capture;
+    let mut freed = 0u64;
+    let mut failed = vec![];
+    for p in &paths {
+        if !is_under_candidates(p) {
+            failed.push(format!("{p}（不在缓存白名单内）"));
+            continue;
+        }
+        let meta = std::fs::metadata(p).map(|m| {
+            if m.is_dir() {
+                crate::diagnostics::dir_size(&std::path::PathBuf::from(p))
+            } else {
+                m.len()
+            }
+        }).unwrap_or(0);
+        let out = run_capture(
+            "/usr/bin/osascript",
+            &["-e", &trash_script(p)],
+        )
+        .map_err(|e| format!("osascript 启动失败: {e}"))?;
+        if out.status.success() {
+            freed += meta;
+        } else {
+            failed.push(format!(
+                "{p}（{}）",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+    }
+    Ok((freed, failed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_trash_whitelist() {
+        let (root, _) = candidate_dirs()[0].clone();
+        assert!(is_under_candidates(&format!("{root}/Homebrew/api/x.tar.gz")));
+        assert!(!is_under_candidates(&root)); // 目录本身
+        assert!(!is_under_candidates("/etc/passwd"));
+        assert!(!is_under_candidates(&format!("{}-evil/x", root))); // 前缀相近不同目录
+        let script = trash_script("/a b/x.tar.gz");
+        assert!(script.contains("Finder") && script.contains("/a b/x.tar.gz"));
+    }
 
     #[test]
     fn test_merge_top() {

@@ -496,6 +496,7 @@ pub fn run() {
             mock_server::mock_server_clear,
             launchd_list::launch_agents,
             disk_scan::disk_overview,
+            disk_scan::disk_trash,
             cron_expr::cron_describe_expr,
             config_watch::watch_targets,
             httpshare::http_share_start,

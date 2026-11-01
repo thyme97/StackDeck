@@ -1302,6 +1302,8 @@ export async function mockInvoke<T>(
       ] as T
     case 'mock_server_clear':
       return undefined as T
+    case 'disk_trash':
+      return [1073741824, []] as T
     case 'disk_overview':
       return {
         dirs: [

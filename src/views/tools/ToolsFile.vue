@@ -5,6 +5,7 @@ import { invoke } from '../../api/client'
 import { pickFile } from '../../api/dialog'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
+import { confirmDialog } from '../../composables/confirm'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
 import { mdToHtml } from '../../utils/markdown'
@@ -196,6 +197,34 @@ function humanSize(n: number): string {
   return n + ' B'
 }
 
+const trashSel = ref<Set<string>>(new Set())
+const trashBusy = ref(false)
+
+function toggleSel(p: string) {
+  const s = new Set(trashSel.value)
+  if (s.has(p)) s.delete(p)
+  else s.add(p)
+  trashSel.value = s
+}
+
+async function trashRun() {
+  const items = [...trashSel.value]
+  if (!items.length) return
+  if (!(await confirmDialog(t('disk.trashConfirm', { n: items.length })))) return
+  trashBusy.value = true
+  try {
+    const [freed, failed] = await invoke<[number, string[]]>('disk_trash', { paths: items })
+    if (freed > 0) toasts.success(t('disk.trashed', { size: humanSize(freed), n: items.length - failed.length }))
+    failed.forEach((f) => toasts.error(f))
+    trashSel.value = new Set()
+    await diskLoad()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    trashBusy.value = false
+  }
+}
+
 const diskTotal = computed(() => diskOv.value?.dirs.reduce((s, d) => s + d.size, 0) ?? 0)
 const diskMax = computed(() => Math.max(1, ...(diskOv.value?.dirs.map((d) => d.size) ?? [1])))
 const diskClassLabel = (c: string) =>
@@ -216,9 +245,14 @@ const pick = (k: string) => !props.sub || props.sub === k
           {{ diskOv ? t('common.refresh') : t('disk.scan') }}
         </button>
         <span v-if="diskOv" class="muted" style="font-size: 11px">{{ t('disk.total') }} {{ humanSize(diskTotal) }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm danger" :disabled="trashBusy || !trashSel.size" @click="trashRun()">
+          🗑 {{ t('disk.trashBtn') }}<template v-if="trashSel.size"> ({{ trashSel.size }})</template>
+        </button>
       </div>
       <template v-if="diskOv">
         <div v-for="d in diskOv.dirs" :key="d.path" style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px">
+          <input type="checkbox" :checked="trashSel.has(d.path)" @change="toggleSel(d.path)" />
           <span class="tag" style="font-size: 9px; padding: 1px 8px; min-width: 120px; text-align: center; flex-shrink: 0">{{ diskClassLabel(d.class) }}</span>
           <div style="flex: 1; height: 10px; background: var(--bg-3); border-radius: 5px; overflow: hidden">
             <div style="height: 100%; background: var(--accent); opacity: 0.65" :style="{ width: (d.size / diskMax * 100).toFixed(1) + '%' }"></div>
@@ -230,6 +264,7 @@ const pick = (k: string) => !props.sub || props.sub === k
           <div class="muted" style="font-size: 11px; margin: 12px 0 4px">{{ t('disk.topFiles') }} ({{ diskOv.topFiles.length }})</div>
           <div class="log-box mono" style="padding: 0; max-height: 300px; overflow: auto">
             <div v-for="f in diskOv.topFiles" :key="f.path" style="display: flex; gap: 8px; align-items: center; padding: 4px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); font-size: 11px">
+              <input type="checkbox" :checked="trashSel.has(f.path)" @change="toggleSel(f.path)" />
               <span class="tag" style="font-size: 9px; padding: 1px 6px; flex-shrink: 0">{{ f.class }}</span>
               <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="f.path">{{ f.path }}</span>
               <span style="flex: 1"></span>
