@@ -112,6 +112,17 @@ watch(query, (q) => {
       <div v-if="!visibleCats().length" class="muted" style="font-size: 11.5px; padding: 6px 4px">
         {{ t('tools.searchNone') }}
       </div>
+      <!-- 分类快切 chips（A3：42 子项快速定位） -->
+      <div style="display: flex; gap: 4px; flex-wrap: wrap; padding: 2px 0 8px">
+        <button
+          v-for="c in cats"
+          :key="c.id"
+          class="tools-cat-chip"
+          :class="{ on: cat === c.id }"
+          :title="c.label()"
+          @click="select(c.id, '')"
+        >{{ c.label().slice(0, 2) }}</button>
+      </div>
       <div v-for="c in visibleCats()" :key="c.id" class="tools-cat">
         <div class="tools-cat-name" :class="{ open: cat === c.id }" @click="select(c.id, visibleSubs(c)[0]?.key ?? '')">
           <span>{{ c.label() }}</span>
@@ -155,6 +166,22 @@ watch(query, (q) => {
 </template>
 
 <style scoped>
+.tools-cat-chip {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-soft);
+  background: var(--panel-2);
+  color: var(--text-3);
+  cursor: pointer;
+  transition: all var(--dur-fast) var(--ease-out);
+}
+.tools-cat-chip.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .tools-main.density-wide :deep(.grid-2) {
   grid-template-columns: 1fr;
 }

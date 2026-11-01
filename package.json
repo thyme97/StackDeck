@@ -1,7 +1,7 @@
 {
   "name": "stackdeck",
   "private": true,
-  "version": "0.74.0",
+  "version": "0.75.0",
   "description": "StackDeck — 本地开发环境管理台（对标 FlyEnv）",
   "type": "module",
   "scripts": {

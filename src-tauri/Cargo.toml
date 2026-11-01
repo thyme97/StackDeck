@@ -1,6 +1,6 @@
 [package]
 name = "stackdeck"
-version = "0.74.0"
+version = "0.75.0"
 description = "StackDeck — 本地开发环境管理台"
 edition = "2021"
 
@@ -22,6 +22,7 @@ md-5 = "0.10"
 sha1 = "0.10"
 sha2 = "0.10"
 hmac = "0.12"
+sm2 = { version = "0.13", features = ["dsa", "pem", "arithmetic"] }
 aes-gcm = "0.10"
 base64 = "0.22"
 rand = "0.8"

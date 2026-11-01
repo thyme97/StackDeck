@@ -499,3 +499,75 @@ mod tests {
         );
     }
 }
+
+
+// ---------------------------------------------------------------------------
+// SM2 签名/验签（sm2 crate 0.13；DistId 用 SM2 标准默认 1234567812345678）
+// ---------------------------------------------------------------------------
+
+const SM2_DISTID: &str = "1234567812345678";
+
+/// 生成 SM2 密钥对：返回 (私钥 hex 32B, 公钥 sec1-uncompressed hex 65B)
+#[tauri::command(async)]
+pub fn sm2_keygen() -> Result<serde_json::Value, String> {
+    use sm2::dsa::SigningKey;
+    use sm2::elliptic_curve::sec1::ToEncodedPoint;
+    use sm2::SecretKey;
+    let sk = SecretKey::random(&mut rand::rngs::OsRng);
+    let signing = SigningKey::new(SM2_DISTID, &sk).map_err(|e| format!("密钥生成失败: {e}"))?;
+    let secret = to_hex(&sk.to_bytes());
+    let public = to_hex(signing.verifying_key().to_encoded_point(false).as_bytes());
+    Ok(serde_json::json!({ "secretHex": secret, "publicHex": public }))
+}
+
+/// SM2 签名（r||s 64B hex）
+#[tauri::command(async)]
+pub fn sm2_sign(secret_hex: String, message: String) -> Result<String, String> {
+    use sm2::dsa::signature::Signer;
+    use sm2::dsa::SigningKey;
+    let secret = decode_hex(&secret_hex)?;
+    let sk = SigningKey::from_slice(SM2_DISTID, &secret).map_err(|e| format!("私钥无效: {e}"))?;
+    let sig = sk.sign(message.as_bytes());
+    Ok(to_hex(&sig.to_bytes()))
+}
+
+/// SM2 验签（公钥 sec1-uncompressed hex 65B）
+#[tauri::command(async)]
+pub fn sm2_verify(public_hex: String, message: String, sig_hex: String) -> Result<bool, String> {
+    use sm2::dsa::signature::Verifier;
+    use sm2::dsa::VerifyingKey;
+    let public = decode_hex(&public_hex)?;
+    let vk = VerifyingKey::from_sec1_bytes(SM2_DISTID, &public).map_err(|e| format!("公钥无效: {e}"))?;
+    let sig_bytes = decode_hex(&sig_hex)?;
+    let sig_arr: [u8; 64] = sig_bytes
+        .as_slice()
+        .try_into()
+        .map_err(|_| format!("签名需为 64 字节（r||s），当前 {}", sig_bytes.len()))?;
+    let sig = sm2::dsa::Signature::from_bytes(&sig_arr).map_err(|e| format!("签名无效: {e}"))?;
+    Ok(vk.verify(message.as_bytes(), &sig).is_ok())
+}
+
+#[cfg(test)]
+mod sm2_tests {
+    use super::*;
+
+    #[test]
+    fn test_sm2_sign_verify_roundtrip() {
+        let kp = sm2_keygen().unwrap();
+        let secret = kp["secretHex"].as_str().unwrap();
+        let public = kp["publicHex"].as_str().unwrap();
+        assert_eq!(secret.len(), 64);
+        assert_eq!(public.len(), 130); // 0x04 + X + Y
+        let msg = "hello stackdeck";
+        let sig = sm2_sign(secret.to_string(), msg.to_string()).unwrap();
+        assert_eq!(sig.len(), 128);
+        assert!(sm2_verify(public.to_string(), msg.to_string(), sig.clone()).unwrap());
+        // 篡改消息 / 换签名 → false
+        assert!(!sm2_verify(public.to_string(), "tampered".to_string(), sig).unwrap());
+        let sig2 = sm2_sign(secret.to_string(), "other".to_string()).unwrap();
+        assert!(!sm2_verify(public.to_string(), "hello stackdeck".to_string(), sig2).unwrap());
+        // 非法输入
+        assert!(sm2_sign("zz".to_string(), "m".to_string()).is_err());
+        assert!(sm2_verify("0400".to_string(), "m".to_string(), "00".repeat(64)).is_err());
+    }
+}

@@ -287,6 +287,43 @@ async function sm4Dec() {
   }
 }
 
+// ---- SM2 签名/验签 ----
+interface Sm2Kp {
+  secretHex: string
+  publicHex: string
+}
+const sm2Secret = ref('')
+const sm2Public = ref('')
+const sm2Msg = ref('')
+const sm2Sig = ref('')
+const sm2VerifyResult = ref<boolean | null>(null)
+async function sm2Gen() {
+  try {
+    const kp = await invoke<Sm2Kp>('sm2_keygen')
+    sm2Secret.value = kp.secretHex
+    sm2Public.value = kp.publicHex
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function sm2Sign() {
+  try {
+    sm2Sig.value = await invoke<string>('sm2_sign', { secretHex: sm2Secret.value, message: sm2Msg.value })
+    sm2VerifyResult.value = null
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function sm2Verify() {
+  try {
+    sm2VerifyResult.value = await invoke<boolean>('sm2_verify', {
+      publicHex: sm2Public.value, message: sm2Msg.value, sigHex: sm2Sig.value
+    })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 const props = defineProps<{ sub?: string }>()
 const pick = (k: string) => !props.sub || props.sub === k
 </script>
@@ -512,5 +549,37 @@ const pick = (k: string) => !props.sub || props.sub === k
         <button v-if="sm4Out" class="btn sm" @click="copy(sm4Out)">{{ t('common.copy') }}</button>
       </div>
       <div class="log-box mono" style="padding: 10px; word-break: break-all">{{ sm4Out || '—' }}</div>
+    </div>
+
+    <!-- SM2 -->
+    <div v-if="pick('sm2')" class="card">
+      <h3>{{ t('tools.sm2') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.sm2Hint') }}</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+        <button class="btn sm primary" @click="sm2Gen">{{ t('tools.sm2Gen') }}</button>
+        <span v-if="sm2Public" class="tag ok" style="font-size: 10px">{{ t('tools.sm2KeyReady') }}</span>
+      </div>
+      <template v-if="sm2Secret">
+        <div class="kv" style="display: flex; gap: 10px; padding: 3px 0; font-size: 11.5px">
+          <span class="muted" style="width: 48px; flex: none">{{ t('tools.sm2Priv') }}</span>
+          <span class="mono" style="word-break: break-all; user-select: text">{{ sm2Secret }}</span>
+        </div>
+        <div class="kv" style="display: flex; gap: 10px; padding: 3px 0; font-size: 11.5px">
+          <span class="muted" style="width: 48px; flex: none">{{ t('tools.sm2Pub') }}</span>
+          <span class="mono" style="word-break: break-all; user-select: text">{{ sm2Public }}</span>
+        </div>
+        <textarea class="input mono" rows="2" v-model="sm2Msg" :placeholder="t('tools.sm2MsgPh')" style="width: 100%; margin: 8px 0; font-size: 12px"></textarea>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">
+          <button class="btn sm primary" :disabled="!sm2Msg" @click="sm2Sign">{{ t('tools.sm2Sign') }}</button>
+          <button class="btn sm" :disabled="!sm2Sig || !sm2Msg" @click="sm2Verify">{{ t('tools.sm2Verify') }}</button>
+          <button v-if="sm2Sig" class="btn sm" @click="copy(sm2Sig)">{{ t('common.copy') }}</button>
+        </div>
+        <div v-if="sm2Sig" class="log-box mono" style="padding: 10px; word-break: break-all; margin-bottom: 8px">{{ sm2Sig }}</div>
+        <div v-if="sm2VerifyResult !== null">
+          <span class="tag" :class="sm2VerifyResult ? 'ok' : 'err'" style="font-size: 11px">
+            {{ sm2VerifyResult ? '✓ ' + t('tools.sm2Valid') : '✕ ' + t('tools.sm2Invalid') }}
+          </span>
+        </div>
+      </template>
     </div>
 </template>

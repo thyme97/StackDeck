@@ -1196,6 +1196,15 @@ export async function mockInvoke<T>(
         { date: '20261030', score: 87 },
         { date: '20261031', score: 92 }
       ] as T
+    case 'sm2_keygen':
+      return {
+        secretHex: '0'.repeat(64),
+        publicHex: '04' + '1'.repeat(128)
+      } as T
+    case 'sm2_sign':
+      return 'a'.repeat(128) as T
+    case 'sm2_verify':
+      return true as T
     case 'sm3_text':
       return '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0' as T
     case 'sm4_cbc_encrypt':
