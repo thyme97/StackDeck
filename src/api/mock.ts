@@ -1302,6 +1302,11 @@ export async function mockInvoke<T>(
       ] as T
     case 'mock_server_clear':
       return undefined as T
+    case 'service_process_detail':
+      return [
+        { pid: 1234, command: 'nginx: master process nginx -g daemon off;', openFiles: 42 },
+        { pid: 1235, command: 'nginx: worker process', openFiles: 17 }
+      ] as T
     case 'disk_trash':
       return [1073741824, []] as T
     case 'disk_overview':

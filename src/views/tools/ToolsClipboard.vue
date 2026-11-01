@@ -50,6 +50,26 @@ async function clearAll() {
   }
 }
 
+// F13：搜索 + 收藏置顶（pins 独立 localStorage，不受历史 cap 影响）
+const clipQuery = ref('')
+const clipPins = ref<string[]>(JSON.parse(localStorage.getItem('clipPins') ?? '[]'))
+
+function savePins() {
+  localStorage.setItem('clipPins', JSON.stringify(clipPins.value.slice(0, 10)))
+}
+
+function togglePin(text: string) {
+  const i = clipPins.value.indexOf(text)
+  if (i >= 0) clipPins.value.splice(i, 1)
+  else clipPins.value.unshift(text)
+  clipPins.value = clipPins.value.slice(0, 10)
+  savePins()
+}
+
+const isPinned = (text: string) => clipPins.value.includes(text)
+const matchQuery = (text: string) =>
+  !clipQuery.value || text.toLowerCase().includes(clipQuery.value.toLowerCase())
+
 const preview = (text: string) => (text.length > 120 ? text.slice(0, 120) + '…' : text)
 const oneLine = (text: string) => preview(text.replace(/\s+/g, ' '))
 
@@ -77,15 +97,25 @@ onMounted(async () => {
       <button class="btn sm" :disabled="loading" @click="load">{{ t('common.refresh') }}</button>
       <button class="btn sm danger" :disabled="!items.length" @click="clearAll">{{ t('clip.clear') }}</button>
     </div>
-    <div v-if="items.length" class="clip-list">
+    <input class="input" v-model="clipQuery" :placeholder="t('clip.searchPh')" style="margin-bottom: 8px; font-size: 12px" />
+    <!-- 置顶收藏 -->
+    <div v-if="clipPins.length" class="clip-list" style="margin-bottom: 8px">
+      <div v-for="pt in clipPins.filter((p) => matchQuery(p))" :key="'p' + pt" class="clip-row" @click="copy(pt)" :title="t('common.copy')">
+        <span class="tag ok" style="font-size: 9px; padding: 1px 5px; flex-shrink: 0">📌</span>
+        <span class="clip-text mono">{{ oneLine(pt) }}</span>
+        <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('clip.unpin')" @click.stop="togglePin(pt)">✕</button>
+      </div>
+    </div>
+    <div v-if="items.filter((it) => matchQuery(it.text)).length" class="clip-list">
       <div v-for="(it, i) in items" :key="i" class="clip-row" @click="copy(it.text)" :title="t('common.copy')">
         <span class="clip-time mono">{{ new Date(it.ts * 1000).toLocaleTimeString() }}</span>
         <span class="clip-text mono">{{ oneLine(it.text) }}</span>
         <span v-if="it.text.includes('\n')" class="tag" style="font-size: 9px; padding: 1px 5px">ML</span>
+        <button class="btn sm" style="font-size: 9px; padding: 1px 6px; opacity: 0.6" :title="t('clip.pin')" @click.stop="togglePin(it.text)">{{ isPinned(it.text) ? '📌' : '＋' }}</button>
       </div>
     </div>
-    <div v-else class="empty" style="min-height: 120px; display: flex; align-items: center; justify-content: center">
-      {{ loading ? t('common.loading') : t('clip.empty') }}
+    <div v-else-if="!clipPins.filter((p) => matchQuery(p)).length" class="empty" style="min-height: 120px; display: flex; align-items: center; justify-content: center">
+      {{ loading ? t('common.loading') : (clipQuery ? t('clip.noMatch') : t('clip.empty')) }}
     </div>
   </div>
 </template>

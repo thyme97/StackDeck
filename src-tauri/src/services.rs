@@ -1091,9 +1091,71 @@ pub fn app_info(app: AppHandle) -> serde_json::Value {
     })
 }
 
+/// 服务进程详情（F14）：每 PID 完整命令行 + 打开文件数（只读）
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ProcDetail {
+    pub pid: u32,
+    pub command: String,
+    pub open_files: u32,
+}
+
+/// ps command 提取（纯函数）
+pub fn parse_ps_command(text: &str) -> String {
+    text.lines().next().unwrap_or("").trim().to_string()
+}
+
+/// lsof -p 输出行数 → 打开文件数（纯函数）
+pub fn count_open_files(text: &str) -> u32 {
+    text.lines().filter(|l| !l.trim().is_empty()).count() as u32
+}
+
+pub fn process_detail(id: &str) -> Result<Vec<ProcDetail>, String> {
+    let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
+    let mut pids: Vec<u32> = vec![];
+    for proc_name in def.processes {
+        if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
+            if out.status.success() {
+                for line in String::from_utf8_lossy(&out.stdout).lines() {
+                    if let Ok(pid) = line.trim().parse::<u32>() {
+                        if !pids.contains(&pid) {
+                            pids.push(pid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut out = vec![];
+    for pid in pids {
+        let pid_s = pid.to_string();
+        let command = run_capture("/bin/ps", &["-p", &pid_s, "-o", "command="])
+            .map(|o| parse_ps_command(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default();
+        let open_files = run_capture("/usr/sbin/lsof", &["-p", &pid_s])
+            .map(|o| count_open_files(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or(0);
+        out.push(ProcDetail { pid, command, open_files });
+    }
+    Ok(out)
+}
+
+#[tauri::command(async)]
+pub fn service_process_detail(id: String) -> Result<Vec<ProcDetail>, String> {
+    process_detail(&id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_proc_detail_parsers() {
+        assert_eq!(parse_ps_command("nginx: master process nginx -g daemon off;\n"), "nginx: master process nginx -g daemon off;");
+        assert_eq!(parse_ps_command(""), "");
+        assert_eq!(parse_ps_command("  /opt/homebrew/bin/redis-server *:6379\n"), "/opt/homebrew/bin/redis-server *:6379");
+        assert_eq!(count_open_files("COMMAND PID USER\nnginx 100 root\nnginx 100 root\n"), 3);
+        assert_eq!(count_open_files(""), 0);
+    }
 
     #[test]
     fn test_build_install_script() {

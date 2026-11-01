@@ -218,6 +218,26 @@ const resLoading = ref(false)
 const resHistory = ref<number[]>([])
 let resTimer: number | undefined
 
+// 进程详情（F14）
+interface ProcDetail {
+  pid: number
+  command: string
+  openFiles: number
+}
+const procDetail = ref<ProcDetail[]>([])
+const procLoading = ref(false)
+
+async function loadProcDetail(id: string) {
+  procLoading.value = true
+  try {
+    procDetail.value = await invoke<ProcDetail[]>('service_process_detail', { id })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    procLoading.value = false
+  }
+}
+
 async function loadResources(id: string) {
   const s = services.byId(id)
   if (!s || !s.running) {
@@ -1011,6 +1031,24 @@ onMounted(() => {
               :height="22"
               color="var(--accent-2)"
             />
+          </span>
+        </div>
+
+        <!-- 进程详情（F14） -->
+        <div class="kv" v-if="selected.running" style="grid-column: 1 / -1; align-items: start">
+          <span class="k">{{ t('svc.procDetail') }}</span>
+          <span class="v" style="display: block">
+            <template v-if="procLoading"><span class="spin"></span></template>
+            <template v-else-if="procDetail.length">
+              <div v-for="pd in procDetail" :key="pd.pid" class="mono" style="font-size: 10.5px; margin-bottom: 3px; word-break: break-all">
+                <b>#{{ pd.pid }}</b> · {{ t('svc.openFiles') }} {{ pd.openFiles }}
+                <div class="muted" style="font-size: 10px">{{ pd.command || '—' }}</div>
+              </div>
+            </template>
+            <span v-else class="muted">—</span>
+            <button class="btn sm" style="margin-left: 6px" @click="loadProcDetail(selected.id)">
+              {{ t('common.refresh') }}
+            </button>
           </span>
         </div>
       </div>

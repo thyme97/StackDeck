@@ -347,6 +347,7 @@ pub fn run() {
             services::list_versions,
             services::switch_version,
             services::service_resources,
+            services::service_process_detail,
             services::open_url,
             ports::get_ports,
             ports::check_port,
