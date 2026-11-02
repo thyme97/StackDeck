@@ -71,6 +71,9 @@ pub struct Settings {
     /// 服务备注（id → 文本；详情信息 tab 编辑）
     #[serde(default)]
     pub service_notes: std::collections::HashMap<String, String>,
+    /// 项目收藏置顶（J1：id 列表，Projects 页置顶排序）
+    #[serde(default)]
+    pub pinned_projects: Vec<String>,
     /// 通知 webhook URL（空 = 关闭；告警外送）
     #[serde(default)]
     pub notify_webhook: String,
@@ -119,6 +122,7 @@ impl Default for Settings {
             share_dir: String::new(),
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::new(),
+            pinned_projects: Vec::new(),
             notify_webhook: String::new(),
             notify_webhook_kind: "feishu".into(),
             custom_services: vec![],
@@ -815,6 +819,7 @@ mod tests {
     fn test_settings_roundtrip() {
         let s = Settings {
             clipboard_watch: true,
+            pinned_projects: Vec::new(),
             theme: "light".into(),
             locale: "en".into(),
             refresh_sec: 10,

@@ -6,12 +6,14 @@ import { invoke } from '../api/client'
 import { pickDirectory } from '../api/dialog'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { useToastStore } from '../stores/services'
+import { useSettingsStore } from '../stores/settings'
 import { t } from '../i18n'
 import type { Project, ProjectWithState } from '../types'
 import Modal from '../components/Modal.vue'
 import EmptyState from '../components/EmptyState.vue'
 
 const toasts = useToastStore()
+const settings = useSettingsStore()
 const projects = ref<ProjectWithState[]>([])
 const loading = ref(false)
 const scanning = ref(false)
@@ -203,6 +205,22 @@ async function viewLog(p: ProjectWithState) {
 const typeIcon = (kind: string) =>
   ({ node: '⬢', php: '🐘', docker: '🐳', rust: '🦀', go: '🐹', git: '📦' }[kind] ?? '📁')
 
+// 收藏置顶（J1）
+const pinned = computed(() => settings.settings.pinnedProjects ?? [])
+const sortedProjects = computed(() => {
+  const p = pinned.value
+  if (!p.length) return filteredProjects.value
+  return [...filteredProjects.value].sort(
+    (a, b) => Number(p.includes(b.id)) - Number(p.includes(a.id))
+  )
+})
+async function togglePin(id: string) {
+  const cur = new Set(pinned.value)
+  if (cur.has(id)) cur.delete(id)
+  else cur.add(id)
+  await settings.save({ pinnedProjects: [...cur] })
+}
+
 // 框架过滤（H7）：徽章集合 → chips 一键过滤
 const fwFilter = ref('')
 const fwOptions = computed(() => [...new Set(projects.value.map((p) => p.framework).filter((f): f is string => !!f))])
@@ -245,7 +263,13 @@ onBeforeUnmount(() => {
   </div>
 
   <div class="card" v-if="filteredProjects.length" style="padding: 6px 12px">
-    <div v-for="p in filteredProjects" :key="p.id" class="path-row" @contextmenu="projectMenu($event, p)">
+    <div v-for="p in sortedProjects" :key="p.id" class="path-row" @contextmenu="projectMenu($event, p)">
+      <button
+        class="btn sm"
+        style="padding: 0 4px; border: none; background: none; font-size: 13px"
+        :title="pinned.includes(p.id) ? t('prj.unpin') : t('prj.pin')"
+        @click="togglePin(p.id)"
+      >{{ pinned.includes(p.id) ? '★' : '☆' }}</button>
       <span style="font-size: 15px">{{ typeIcon(p.type) }}</span>
       <span class="path" style="font-weight: 700">{{ p.name }}</span>
       <span class="tag info">{{ p.type }}</span>

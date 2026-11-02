@@ -25,7 +25,8 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'hex', label: () => t('tools.hex'), desc: () => D('hex') },
       { key: 'url', label: () => t('tools.url'), desc: () => D('url') },
       { key: 'jsonEscape', label: () => t('tools.jsonEscape'), desc: () => D('jsonEscape') },
-      { key: 'json', label: () => t('tools.jsonFmt'), desc: () => D('json') }
+      { key: 'json', label: () => t('tools.jsonFmt'), desc: () => D('json') },
+      { key: 'textStats', label: () => t('tools.textStats'), desc: () => D('textStats') }
     ]
   },
   {

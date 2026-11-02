@@ -240,6 +240,8 @@ export interface AppSettings {
     dataDir: string
     logFile: string
   }[]
+  /** 项目收藏置顶（J1） */
+  pinnedProjects?: string[]
   /** 通知 webhook URL（空 = 关闭） */
   notifyWebhook?: string
   /** webhook 格式：feishu | dingtalk | slack */
