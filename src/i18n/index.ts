@@ -519,6 +519,10 @@ const zh: Dict = {
 
   // ===== 计划任务 =====
   'crontab.hint': '编辑当前用户的 crontab（无需管理员权限）',
+  'cron.snapPh': '历史快照…',
+  'cron.snapRestore': '恢复',
+  'cron.snapRestoreConfirm': '确定把 crontab 恢复到快照 {name}？（当前内容会先自动快照）',
+  'cron.snapRestored': '已恢复快照：{name}',
   'crontab.saved': 'crontab 已保存',
   'crontab.empty': '当前没有 crontab',
   'crontab.examples': '常用表达式',
@@ -1545,6 +1549,10 @@ const en: Dict = {
 
   // ===== Crontab =====
   'crontab.hint': 'Edit the current user\'s crontab (no admin required)',
+  'cron.snapPh': 'Snapshots…',
+  'cron.snapRestore': 'Restore',
+  'cron.snapRestoreConfirm': 'Restore crontab to snapshot {name}? (current content will be snapshotted first)',
+  'cron.snapRestored': 'Snapshot restored: {name}',
   'crontab.saved': 'crontab saved',
   'crontab.empty': 'No crontab yet',
   'crontab.examples': 'Common expressions',

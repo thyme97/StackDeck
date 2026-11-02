@@ -25,8 +25,72 @@ pub fn get_crontab() -> Result<String, String> {
     }
 }
 
+/// 快照目录（H12）
+fn cron_snapshots_dir() -> std::path::PathBuf {
+    crate::mcp_data_dir().join("cron-snapshots")
+}
+
+/// 快照文件名白名单：cron-<unix秒>.txt
+pub fn valid_snapshot_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("cron-").and_then(|r| r.strip_suffix(".txt")) else {
+        return false;
+    };
+    !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// 保存前快照当前 crontab（H12）：非空且与将要写入的内容不同才存，滚动保留 5 份
+fn snapshot_before_save(new_content: &str) {
+    let Ok(current) = get_crontab() else { return };
+    if current.trim().is_empty() || current == new_content {
+        return;
+    }
+    let dir = cron_snapshots_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let _ = std::fs::write(dir.join(format!("cron-{ts}.txt")), &current);
+    let _ = crate::diagnostics::prune_prefixed(&dir, "cron-", ".txt", 5);
+}
+
+/// 快照列表（H12）：文件名倒序（新→旧）
+#[tauri::command(async)]
+pub fn cron_snapshots_list() -> Vec<String> {
+    let dir = cron_snapshots_dir();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| valid_snapshot_name(n))
+        .collect();
+    names.sort();
+    names.reverse();
+    names
+}
+
+/// 快照内容（H12）
+#[tauri::command(async)]
+pub fn cron_snapshot_content(name: String) -> Result<String, String> {
+    if !valid_snapshot_name(&name) {
+        return Err(format!("非法快照名: {name}"));
+    }
+    std::fs::read_to_string(cron_snapshots_dir().join(&name)).map_err(|e| format!("读取快照失败: {e}"))
+}
+
+/// 恢复快照（H12）：当前 crontab 会先被快照（恢复本身可再撤销），随后走 save_crontab 通道写入
+#[tauri::command(async)]
+pub fn cron_snapshot_restore(name: String) -> Result<String, String> {
+    let content = cron_snapshot_content(name.clone())?;
+    snapshot_before_save(&content);
+    save_crontab(content)?;
+    Ok(name)
+}
+
 #[tauri::command(async)]
 pub fn save_crontab(content: String) -> Result<serde_json::Value, String> {
+    snapshot_before_save(&content);
     crate::settings::record_service_event(
         &crate::mcp_data_dir(),
         "crontab",
@@ -126,6 +190,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_valid_snapshot_name() {
+        assert!(valid_snapshot_name("cron-1762060800.txt"));
+        assert!(!valid_snapshot_name("cron-.txt"));
+        assert!(!valid_snapshot_name("cron-12a3.txt"));
+        assert!(!valid_snapshot_name("../cron-123.txt"));
+        assert!(!valid_snapshot_name("cron-123.yml"));
+        assert!(!valid_snapshot_name(""));
+    }
+
+    #[test]
+    fn test_snapshot_roundtrip_and_prune() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-cron-snap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..7 {
+            std::fs::write(dir.join(format!("cron-{:013}.txt", 1762060800 + i)), format!("content {i}")).unwrap();
+        }
+        std::fs::write(dir.join("other.txt"), "x").unwrap();
+        let removed = crate::diagnostics::prune_prefixed(&dir, "cron-", ".txt", 5);
+        assert_eq!(removed, 2);
+        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| valid_snapshot_name(n))
+            .collect();
+        left.sort();
+        assert_eq!(left.len(), 5);
+        assert!(!dir.join("cron-1762060800.txt").exists());
+        assert!(dir.join("other.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_describe_cron_specials() {
         assert_eq!(describe_cron_expr("* * * * *"), "每分钟");
         assert_eq!(describe_cron_expr("0 2 * * *"), "每天 02:00");
@@ -155,3 +252,4 @@ mod tests {
         assert!(std::path::Path::new("/usr/bin/crontab").exists());
     }
 }
+

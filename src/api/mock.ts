@@ -1232,6 +1232,14 @@ export async function mockInvoke<T>(
       return '恢复完成 ✓\nFormula installed (mock)' as T
     case 'webhook_test':
       return 'feishu' as T
+    case 'notify_custom':
+      return 'sent' as T
+    case 'cron_snapshots_list':
+      return ['cron-1762060800.txt'] as T
+    case 'cron_snapshot_content':
+      return '*/5 * * * * echo mock' as T
+    case 'cron_snapshot_restore':
+      return (args as { name: string }).name as T
     case 'metrics_load':
       return Array.from({ length: 40 }, (_, i) => ({
         tsMs: Date.now() - (40 - i) * 60000,

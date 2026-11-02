@@ -49,10 +49,12 @@ async function checkOnce() {
         const body = t('ports.watchUpBody', { cmd: proc })
         await systemNotify(t('ports.watchUpTitle', { port: p }), body)
         toasts.push(`● ${t('ports.watchUpTitle', { port: p })} ${body}`, 'ok')
+        void invoke('notify_custom', { kind: '', title: t('ports.watchUpTitle', { port: p }), text: body }).catch(() => {})
       } else {
         const body = t('ports.watchDownBody')
         await systemNotify(t('ports.watchDownTitle', { port: p }), body)
         toasts.push(`○ ${t('ports.watchDownTitle', { port: p })} ${body}`, 'warn')
+        void invoke('notify_custom', { kind: '', title: t('ports.watchDownTitle', { port: p }), text: body }).catch(() => {})
       }
     }
   }

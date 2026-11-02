@@ -25,6 +25,19 @@ pub fn build_payload(kind: &str, title: &str, text: &str) -> String {
     }
 }
 
+/// 自定义 webhook 推送（H13）：端口关注等前端事件外送；未配置 URL 返回 disabled（静默）
+#[tauri::command(async)]
+pub fn notify_custom(kind: String, title: String, text: String) -> Result<String, String> {
+    let (url, default_kind) = crate::settings::load_notify(&crate::mcp_data_dir());
+    let url = url.trim().to_string();
+    if url.is_empty() {
+        return Ok("disabled".into());
+    }
+    let k = if kind.trim().is_empty() { default_kind } else { kind };
+    post_webhook(&url, &k, &title, &text)?;
+    Ok("sent".into())
+}
+
 /// Webhook 测试发送（H10）：验证 URL/格式配置，成功返回渠道名
 #[tauri::command(async)]
 pub fn webhook_test() -> Result<String, String> {

@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
+import { errText } from '../utils'
+import { confirmDialog } from '../composables/confirm'
 
 const toasts = useToastStore()
 const content = ref('')
@@ -47,6 +49,38 @@ async function runPreview() {
 }
 
 const previewList = computed(() => previews.value)
+
+// 快照与回滚（H12）
+const snaps = ref<string[]>([])
+const selSnap = ref('')
+const restoring = ref(false)
+const fmtSnap = (n: string) => {
+  const m = n.match(/^cron-(\d+)\.txt$/)
+  return m ? new Date(Number(m[1]) * 1000).toLocaleString() : n
+}
+async function loadSnaps() {
+  try {
+    snaps.value = await invoke<string[]>('cron_snapshots_list')
+  } catch {
+    snaps.value = []
+  }
+}
+async function restoreSnap() {
+  if (!selSnap.value) return
+  if (!(await confirmDialog(t('cron.snapRestoreConfirm', { name: fmtSnap(selSnap.value) })))) return
+  restoring.value = true
+  try {
+    await invoke('cron_snapshot_restore', { name: selSnap.value })
+    toasts.success(t('cron.snapRestored', { name: fmtSnap(selSnap.value) }))
+    selSnap.value = ''
+    await load()
+    await loadSnaps()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    restoring.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -164,6 +198,7 @@ watch(builderExpr, () => {
 onMounted(() => {
   load()
   schedulePreview()
+  loadSnaps()
 })
 </script>
 
@@ -179,6 +214,14 @@ onMounted(() => {
     <button class="btn primary sm" :disabled="saving" @click="save">
       <span v-if="saving" class="spin"></span>
       {{ t('common.save') }}
+    </button>
+    <select v-if="snaps.length" class="input" v-model="selSnap" style="width: 170px; font-size: 11.5px">
+      <option value="">{{ t('cron.snapPh') }}</option>
+      <option v-for="n in snaps" :key="n" :value="n">{{ fmtSnap(n) }}</option>
+    </select>
+    <button v-if="snaps.length" class="btn sm" :disabled="!selSnap || restoring" @click="restoreSnap">
+      <span v-if="restoring" class="spin"></span>
+      {{ t('cron.snapRestore') }}
     </button>
   </div>
 

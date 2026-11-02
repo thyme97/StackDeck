@@ -222,8 +222,6 @@ mod tests {
         assert_eq!(parse_netstat_ib("Name Mtu\n"), (0, 0));
     }
 
-    use super::*;
-
     const TOP: &str = "Processes: 500 total\nCPU usage: 5.20% user, 3.10% sys, 91.70% idle\nLoad Avg: 1.5, 2.1, 1.8\n";
 
     #[test]
