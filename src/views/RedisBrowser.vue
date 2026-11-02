@@ -44,6 +44,15 @@ interface KeyspaceInfo {
   usedMemory: string
 }
 const keyspaces = ref<KeyspaceInfo[]>([])
+// 点击 db 统计行切换当前库（H25）
+function switchDb(name: string) {
+  const n = parseInt(name.replace(/^db/, ''), 10)
+  if (!Number.isNaN(n)) {
+    db.value = n
+    scan()
+  }
+}
+
 async function loadKeyspace() {
   try {
     keyspaces.value = await invoke<KeyspaceInfo[]>('redis_keyspace', { port: port.value })
@@ -104,7 +113,14 @@ onMounted(scan)
       </button>
     </div>
     <div v-if="keyspaces.length" class="muted mono" style="font-size: 10.5px; margin-bottom: 8px">
-      <span v-for="ks in keyspaces" :key="ks.db" style="margin-right: 12px">
+      <span
+        v-for="ks in keyspaces"
+        :key="ks.db"
+        style="margin-right: 12px; cursor: pointer"
+        :class="{ 'tag': ks.db === 'db' + db }"
+        :title="t('redis.switchDbTip')"
+        @click="switchDb(ks.db)"
+      >
         {{ t('redis.stats', { db: ks.db, keys: ks.keys, expires: ks.expires }) }}
       </span>
       <span>{{ t('redis.mem', { mem: keyspaces[0]?.usedMemory ?? '?' }) }}</span>

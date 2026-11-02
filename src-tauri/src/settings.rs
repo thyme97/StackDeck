@@ -484,6 +484,38 @@ pub fn load_custom_services(dir: &std::path::Path) -> Vec<CustomServiceDef> {
         .unwrap_or_default()
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DirUsage {
+    pub name: String,
+    pub bytes: u64,
+    pub is_dir: bool,
+}
+
+/// 存储占用（H24）：数据目录一级条目体积（目录递归求和），按大小降序
+#[tauri::command(async)]
+pub fn storage_usage() -> Vec<DirUsage> {
+    let dir = crate::mcp_data_dir();
+    let mut out: Vec<DirUsage> = vec![];
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let path = e.path();
+            let is_dir = path.is_dir();
+            let bytes = if is_dir {
+                crate::diagnostics::dir_size(&path)
+            } else {
+                e.metadata().map(|m| m.len()).unwrap_or(0)
+            };
+            out.push(DirUsage {
+                name: e.file_name().to_string_lossy().into_owned(),
+                bytes,
+                is_dir,
+            });
+        }
+    }
+    out.sort_by_key(|u| std::cmp::Reverse(u.bytes));
+    out
+}
+
 /// 读通知配置（webhook URL + 格式；URL 空 = 关闭）
 pub fn load_notify(dir: &std::path::Path) -> (String, String) {
     std::fs::read_to_string(dir.join("settings.json"))

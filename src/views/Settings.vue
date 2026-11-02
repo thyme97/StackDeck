@@ -120,6 +120,22 @@ async function testWebhook() {
   }
 }
 
+// ===== 存储占用（H24）=====
+interface DirUsage {
+  name: string
+  bytes: number
+  isDir: boolean
+}
+const usage = ref<DirUsage[]>([])
+const usageTotal = computed(() => usage.value.reduce((acc, u) => acc + u.bytes, 0))
+async function loadUsage() {
+  try {
+    usage.value = await invoke<DirUsage[]>('storage_usage')
+  } catch {
+    usage.value = []
+  }
+}
+
 // ===== 环境快照（Brewfile-* 恢复）=====
 const snapshots = ref<string[]>([])
 const restoring = ref(false)
@@ -239,6 +255,7 @@ function toggleServiceVisible(id: string) {
 // ===== 配置监听目标展示 =====
 const watchList = ref<string[]>([])
 onMounted(async () => {
+  loadUsage()
   try {
     watchList.value = await invoke<string[]>('watch_targets')
   } catch { /* 非关键信息 */ }
@@ -645,6 +662,20 @@ const tabs: { id: Tab; label: () => string }[] = [
 
   <!-- 数据与集成 -->
   <div v-if="tab === 'data'" class="grid-2">
+    <div class="card" style="grid-column: 1 / -1">
+      <h3>📦 {{ t('settings.storage') }}<span class="muted" style="font-size: 12px; font-weight: 400"> · {{ fmtSize(usageTotal) }}</span></h3>
+      <div v-if="usage.length" class="log-box mono" style="max-height: 220px; font-size: 11.5px">
+        <div v-for="u in usage" :key="u.name" style="display: flex; padding: 2px 0">
+          <span style="flex: 1">{{ u.isDir ? '📁' : '📄' }} {{ u.name }}</span>
+          <span class="muted">{{ fmtSize(u.bytes) }}</span>
+        </div>
+      </div>
+      <div v-else class="muted" style="font-size: 12px">—</div>
+      <div class="btn-group" style="margin-top: 10px">
+        <button class="btn sm" @click="loadUsage">{{ t('common.refresh') }}</button>
+      </div>
+    </div>
+
     <div class="card" style="grid-column: 1 / -1">
       <h3>💾 {{ t('data.title') }}</h3>
       <p class="muted" style="font-size: 12px; margin-bottom: 10px">{{ t('data.hint') }}</p>

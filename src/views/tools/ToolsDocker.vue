@@ -203,6 +203,7 @@ onMounted(() => {
           <span class="tag" :class="c.state === 'running' ? 'ok' : ''" style="font-size: 9px; padding: 1px 5px">{{ c.state }}</span>
           <span>{{ c.name }}</span>
           <span class="muted">{{ c.image }}</span>
+          <button class="btn sm" style="font-size: 9px; padding: 1px 6px" @click="viewDetail(c.name)">{{ t('docker.detail') }}</button>
           <button class="btn sm" style="font-size: 9px; padding: 1px 6px" @click="viewLogs(c.name)">{{ t('docker.logs') }}</button>
           <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :disabled="actBusy !== ''" @click="containerAct(c.name, 'restart')">↻</button>
         </div>

@@ -442,6 +442,7 @@ const zh: Dict = {
   'settings.browserMode': '当前为浏览器预览模式（mock 数据），请在 Tauri 窗口中运行以获得完整功能。',
   'settings.mcp': 'AI 集成（内置 MCP Server）',
   'data.title': '数据备份与迁移',
+  'settings.storage': '存储占用',
   'data.hint': '导出/导入站点、项目、设置三类数据（JSON）。导入前现有文件自动备份为 *.import-bak；导入设置后建议重启应用。',
   'data.export': '导出（复制到剪贴板）',
   'data.exported': '已导出并复制到剪贴板',
@@ -1038,6 +1039,7 @@ const zh: Dict = {
   'common.all': '全部',
   'redis.stats': '{db}: {keys} 键 · {expires} 过期',
   'redis.mem': '内存 {mem}',
+  'redis.switchDbTip': '点击切换到该库',
   'projects.autoBadge': '自动发现',
 
   // ===== 环境变量 =====
@@ -1508,6 +1510,7 @@ const en: Dict = {
   'settings.browserMode': 'Browser preview mode (mock data). Run in the Tauri window for full functionality.',
   'settings.mcp': 'AI integration (built-in MCP Server)',
   'data.title': 'Data backup & migration',
+  'settings.storage': 'Storage usage',
   'data.hint': 'Export/import sites, projects and settings as JSON. Existing files are backed up as *.import-bak before import; restart the app after importing settings.',
   'data.export': 'Export (copy to clipboard)',
   'data.exported': 'Exported and copied to clipboard',
@@ -2105,6 +2108,7 @@ const en: Dict = {
   'common.all': 'All',
   'redis.stats': '{db}: {keys} keys · {expires} expiring',
   'redis.mem': 'Memory {mem}',
+  'redis.switchDbTip': 'Click to switch to this DB',
   'projects.autoBadge': 'auto',
 
   // ===== Environment =====

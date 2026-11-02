@@ -1025,7 +1025,10 @@ export async function mockInvoke<T>(
     case 'files_hash_batch':
       return ((args.paths as string[]) || []).map(p => ({ path: p, hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', ok: true })) as T
     case 'redis_keyspace':
-      return [{ db: 'db0', keys: 4, expires: 1, usedMemory: '1.02M' }] as T
+      return [
+        { db: 'db0', keys: 4, expires: 1, usedMemory: '1.02M' },
+        { db: 'db1', keys: 12, expires: 3, usedMemory: '1.02M' }
+      ] as T
     case 'redis_scan':
       return [
         { key: 'user:1001', keyType: 'hash', ttl: -1 },
@@ -1167,6 +1170,13 @@ export async function mockInvoke<T>(
       return `已导出到 ${args.dest}（mock 12 条）` as T
     case 'events_clear':
       return 12 as T
+    case 'storage_usage':
+      return [
+        { name: 'reports', bytes: 524288, isDir: true },
+        { name: 'metrics.json', bytes: 38912, isDir: false },
+        { name: 'health.json', bytes: 8192, isDir: false },
+        { name: 'settings.json', bytes: 1024, isDir: false }
+      ] as T
     case 'settings_export':
       return `已导出到 ${args.dest}（mock 站点 4 个）` as T
     case 'settings_import':

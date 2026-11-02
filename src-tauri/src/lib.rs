@@ -392,6 +392,7 @@ pub fn run() {
             files::copy_text,
             notify::webhook_test,
             notify::notify_custom,
+            settings::storage_usage,
             sysinfo::get_sysinfo,
             settings::get_settings,
             settings::first_run_check,
