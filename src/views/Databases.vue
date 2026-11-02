@@ -153,6 +153,14 @@ const canBrowse = ['mysql', 'mariadb', 'postgresql'].includes(props.serviceId)
 const browseDb = ref('')
 const browseTables = ref<string[]>([])
 
+// 行过滤（K7）：客户端关键字过滤当前页行
+const rowQuery = ref('')
+const filteredRows = computed(() => {
+  const q = rowQuery.value.trim().toLowerCase()
+  if (!q) return rowsData.value.rows
+  return rowsData.value.rows.filter((r) => r.some((c) => String(c).toLowerCase().includes(q)))
+})
+
 // 表名过滤（H17）：表多时快速定位
 const tableQuery = ref('')
 const filteredTables = computed(() => {
@@ -320,6 +328,13 @@ async function copyCsv(columns: string[], rows: string[][]) {
             @click="copyCsv(rowsData.columns, rowsData.rows)"
           >📋 {{ t('common.copyCsv') }}</button>
         </div>
+        <input
+          v-if="rowsData.rows.length"
+          v-model="rowQuery"
+          class="input"
+          :placeholder="t('db.rowsSearch')"
+          style="width: 200px; margin-bottom: 8px"
+        />
         <!-- 表结构 chips（与 SQLite 查看器同风格） -->
         <div v-if="schema.length" style="display: flex; gap: 6px; flex-wrap: wrap">
           <span
@@ -340,7 +355,7 @@ async function copyCsv(columns: string[], rows: string[][]) {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(r, i) in rowsData.rows" :key="i">
+              <tr v-for="(r, i) in filteredRows" :key="i">
                 <td v-for="(cell, j) in r" :key="j" class="mono" style="font-size: 11.5px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="cell">
                   {{ cell === 'NULL' ? '' : cell }}
                 </td>

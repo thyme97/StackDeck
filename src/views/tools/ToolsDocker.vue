@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Docker 只读浏览（F5）：容器表 + 日志 tail
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
@@ -28,6 +28,37 @@ const logs = ref('')
 const loading = ref(false)
 const logLoading = ref(false)
 const logsOfLabel = ref('')
+
+// 日志跟随（K5）：2s 重拉 + 滚底
+const followName = ref('')
+let followTimer: number | undefined
+const logBox = ref<HTMLElement | null>(null)
+async function pollLogs() {
+  if (!followName.value) return
+  try {
+    const cfg = composeProjs.value.find((p) => p.name === followName.value)?.configFiles
+    const isCompose = logsOfLabel.value.includes('Compose')
+    const text = isCompose
+      ? await invoke<string>('docker_compose_logs', { name: followName.value, configFiles: cfg ?? '', tail: 60 })
+      : await invoke<string>('docker_logs', { name: followName.value, tail: 60 })
+    logs.value = text
+    await new Promise((r) => setTimeout(r, 0))
+    if (logBox.value) logBox.value.scrollTop = logBox.value.scrollHeight
+  } catch {
+    /* 轮询失败静默 */
+  }
+}
+function toggleFollow() {
+  if (followTimer) {
+    window.clearInterval(followTimer)
+    followTimer = undefined
+    followName.value = ''
+  } else {
+    followName.value = selected.value
+    followTimer = window.setInterval(pollLogs, 2000)
+    pollLogs()
+  }
+}
 
 // daemon 状态（J9）
 const daemon = ref<{ installed: boolean; ok: boolean } | null>(null)
@@ -169,6 +200,9 @@ async function composeViewLogs(name: string) {
   }
 }
 
+onBeforeUnmount(() => {
+  if (followTimer) window.clearInterval(followTimer)
+})
 onMounted(() => {
   load()
   loadCompose()
@@ -266,8 +300,11 @@ onMounted(() => {
       <div class="muted" style="font-size: 11px; margin: 10px 0 4px">
         {{ logsOfLabel }}
         <button class="btn sm" style="margin-left: 8px" @click="copy(logs)">{{ t('common.copy') }}</button>
+        <button class="btn sm" :class="{ primary: followTimer }" @click="toggleFollow">
+          {{ followTimer ? '⏸' : '▶' }} {{ t('files.follow') }}
+        </button>
       </div>
-      <div class="log-box mono" style="padding: 10px; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-all">
+      <div ref="logBox" class="log-box mono" style="padding: 10px; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-all">
         {{ logs || (logLoading ? t('common.loading') : '—') }}
       </div>
     </template>

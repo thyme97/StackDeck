@@ -569,6 +569,12 @@ onMounted(() => {
         <span class="muted" style="width: 40px; flex: none; text-align: right">{{ t('sites.port') }}</span>
         <input class="input mono" type="number" v-model.number="editing.port" style="width: 90px" />
       </label>
+      <label v-if="editing.mode === 'proxy'" style="display: flex; align-items: center; gap: 10px">
+        <span class="muted" style="width: 110px; flex: none">{{ t('sites.proxyPreset') }}</span>
+        <button class="btn sm" @click="editing.proxyPort = 3000">Nuxt/Next :3000</button>
+        <button class="btn sm" @click="editing.proxyPort = 5173">Vite :5173</button>
+        <button class="btn sm" @click="editing.proxyPort = 8080">Java :8080</button>
+      </label>
       <label v-if="editing.mode !== 'proxy'" style="display: flex; align-items: center; gap: 10px">
         <span class="muted" style="width: 110px; flex: none">{{ t('sites.rewriteTpl') }}</span>
         <select class="input" v-model="editing.template" style="flex: 1">
