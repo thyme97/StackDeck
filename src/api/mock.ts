@@ -1350,6 +1350,17 @@ export async function mockInvoke<T>(
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },
         { id: 'f6e5d4c3b2', name: 'cache', image: 'redis:7', state: 'running', status: 'Up 26 hours', ports: '0.0.0.0:6379->6379/tcp' }
       ] as T
+    case 'docker_container_detail':
+      return {
+        name: 'cache',
+        image: 'redis:7',
+        state: 'running',
+        startedAt: '2026-11-03T02:12:00Z',
+        restartPolicy: 'unless-stopped',
+        ports: ['0.0.0.0:6379 -> 6379/tcp'],
+        mounts: ['/srv/redis-data -> /data'],
+        networks: ['bridge']
+      } as T
     case 'docker_container_action':
       return 'restart web (mock)' as T
     case 'docker_compose_action':

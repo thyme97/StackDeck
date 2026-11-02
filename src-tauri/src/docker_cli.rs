@@ -288,6 +288,95 @@ pub fn docker_compose_logs(name: String, config_files: Option<String>, tail: Opt
     compose_logs_inner(&name, config_files.as_deref(), tail.unwrap_or(60))
 }
 
+/// 容器详情（H18）
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ContainerDetail {
+    pub name: String,
+    pub image: String,
+    pub state: String,
+    pub started_at: String,
+    pub restart_policy: String,
+    pub ports: Vec<String>,
+    pub mounts: Vec<String>,
+    pub networks: Vec<String>,
+}
+
+/// 解析 `docker inspect` 输出（JSON 数组取首个；纯函数）
+pub fn parse_inspect(text: &str) -> Result<ContainerDetail, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(text.trim()).map_err(|e| format!("inspect 输出解析失败: {e}"))?;
+    let c = v.as_array().and_then(|a| a.first()).ok_or("inspect 输出为空")?;
+    let name = c["Name"].as_str().unwrap_or("").trim_start_matches('/').to_string();
+    if name.is_empty() {
+        return Err("inspect 输出缺少 Name".into());
+    }
+    let mut ports = vec![];
+    if let Some(map) = c["NetworkSettings"]["Ports"].as_object() {
+        for (k, bindings) in map {
+            match bindings.as_array() {
+                Some(bs) if !bs.is_empty() => {
+                    for b in bs {
+                        let host = format!(
+                            "{}:{}",
+                            b["HostIp"].as_str().unwrap_or("0.0.0.0"),
+                            b["HostPort"].as_str().unwrap_or("?")
+                        );
+                        ports.push(format!("{host} -> {k}"));
+                    }
+                }
+                _ => ports.push(format!("{k} (未映射)")),
+            }
+        }
+    }
+    let mounts: Vec<String> = c["Mounts"]
+        .as_array()
+        .map(|ms| {
+            ms.iter()
+                .map(|m| {
+                    let src = m["source"].as_str().or_else(|| m["Source"].as_str()).unwrap_or("?");
+                    let dst = m["destination"].as_str().or_else(|| m["Destination"].as_str()).unwrap_or("?");
+                    format!("{src} -> {dst}")
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let networks: Vec<String> = c["NetworkSettings"]["Networks"]
+        .as_object()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    Ok(ContainerDetail {
+        name,
+        image: c["Config"]["Image"].as_str().unwrap_or("?").to_string(),
+        state: c["State"]["Status"].as_str().unwrap_or("?").to_string(),
+        started_at: c["State"]["StartedAt"].as_str().unwrap_or("").to_string(),
+        restart_policy: c["HostConfig"]["RestartPolicy"]["Name"].as_str().unwrap_or("no").to_string(),
+        ports,
+        mounts,
+        networks,
+    })
+}
+
+/// 容器详情（H18）命令包装
+#[tauri::command(async)]
+pub fn docker_container_detail(name: String) -> Result<ContainerDetail, String> {
+    if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
+        return Err(format!("非法容器名: {name}"));
+    }
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令".into());
+    };
+    let out = run_capture(&bin, &["inspect", &name]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() {
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker inspect 失败: {}", stderr.trim())
+        });
+    }
+    parse_inspect(&String::from_utf8_lossy(&out.stdout))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,6 +401,21 @@ mod tests {
         // 缺 ConfigFiles 拒绝
         assert!(compose_action_inner("web", "up", None).is_err());
         assert!(compose_action_inner("web", "restart", Some(" , ")).is_err());
+    }
+
+    #[test]
+    fn test_parse_inspect() {
+        let text = r#"[{"Name":"/web","Config":{"Image":"nginx:1.27"},"State":{"Status":"running","StartedAt":"2026-11-01T08:00:00Z"},"HostConfig":{"RestartPolicy":{"Name":"unless-stopped"}},"NetworkSettings":{"Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"8080"}],"443/tcp":null}},"Mounts":[{"source":"/srv/www","destination":"/usr/share/nginx/html"}]}]"#;
+        let d = parse_inspect(text).unwrap();
+        assert_eq!(d.name, "web");
+        assert_eq!(d.image, "nginx:1.27");
+        assert_eq!(d.state, "running");
+        assert_eq!(d.restart_policy, "unless-stopped");
+        assert!(d.ports.contains(&"0.0.0.0:8080 -> 80/tcp".to_string()));
+        assert!(d.ports.contains(&"443/tcp (未映射)".to_string()));
+        assert!(d.mounts[0].contains("/srv/www -> /usr/share/nginx/html"));
+        assert!(parse_inspect("[]").is_err());
+        assert!(parse_inspect("not json").is_err());
     }
 
     #[test]

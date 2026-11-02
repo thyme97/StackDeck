@@ -8,6 +8,7 @@ import { t } from '../../i18n'
 import { confirmDialog } from '../../composables/confirm'
 import { useCopy } from '../../composables/useCopy'
 import EmptyState from '../../components/EmptyState.vue'
+import Modal from '../../components/Modal.vue'
 
 const toasts = useToastStore()
 const { copy } = useCopy()
@@ -27,6 +28,30 @@ const logs = ref('')
 const loading = ref(false)
 const logLoading = ref(false)
 const logsOfLabel = ref('')
+
+// 容器详情（H18）
+interface ContainerDetail {
+  name: string
+  image: string
+  state: string
+  startedAt: string
+  restartPolicy: string
+  ports: string[]
+  mounts: string[]
+  networks: string[]
+}
+const detail = ref<ContainerDetail | null>(null)
+const detailLoading = ref(false)
+async function viewDetail(name: string) {
+  detailLoading.value = true
+  try {
+    detail.value = await invoke<ContainerDetail>('docker_container_detail', { name })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    detailLoading.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -208,6 +233,7 @@ onMounted(() => {
             </td>
             <td class="muted" style="font-size: 10.5px">{{ c.status }}</td>
             <td style="white-space: nowrap">
+              <button class="btn sm" @click="viewDetail(c.name)">{{ t('docker.detail') }}</button>
               <button class="btn sm" @click="viewLogs(c.name)">{{ t('docker.logs') }}</button>
               <button class="btn sm" :disabled="actBusy !== ''" @click="containerAct(c.name, c.state === 'running' ? 'stop' : 'start')">
                 {{ c.state === 'running' ? '■' : '▶' }}
@@ -230,6 +256,18 @@ onMounted(() => {
       </div>
     </template>
   </div>
+
+    <Modal v-if="detail" :title="t('docker.detailOf', { name: detail.name })" @close="detail = null">
+      <div class="mono" style="font-size: 12px; display: grid; gap: 6px">
+        <div>🐳 {{ detail.image }} · {{ detail.state }}</div>
+        <div><span class="muted">{{ t('docker.detailRestart') }}:</span> {{ detail.restartPolicy }}</div>
+        <div><span class="muted">{{ t('docker.detailStartedAt') }}:</span> {{ detail.startedAt || '—' }}</div>
+        <div><span class="muted">{{ t('docker.detailPorts') }}:</span><template v-if="detail.ports.length"><div v-for="pt in detail.ports" :key="pt" style="padding-left: 12px">{{ pt }}</div></template><span v-else> —</span></div>
+        <div><span class="muted">{{ t('docker.detailMounts') }}:</span><template v-if="detail.mounts.length"><div v-for="m in detail.mounts" :key="m" style="padding-left: 12px">{{ m }}</div></template><span v-else> —</span></div>
+        <div><span class="muted">{{ t('docker.detailNetworks') }}:</span> {{ detail.networks.join(', ') || '—' }}</div>
+      </div>
+    </Modal>
+
 </template>
 
 <style scoped>

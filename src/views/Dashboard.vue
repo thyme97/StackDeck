@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { errText } from '../utils'
+import { errText, timeAgo } from '../utils'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { invoke } from '../api/client'
@@ -69,7 +69,7 @@ async function loadEvents() {
   }
 }
 function fmtTime(ms: number) {
-  return new Date(ms).toLocaleTimeString()
+  return timeAgo(ms, t)
 }
 
 // 快捷入口书签
@@ -574,7 +574,7 @@ async function toggle(id: string, running: boolean) {
       <span class="dot" :class="e.action === 'start' ? 'ok' : ''" style="width: 7px; height: 7px"></span>
       <span class="mono" style="font-weight: 600">{{ e.service }}</span>
       <span class="muted">{{ e.action === 'start' ? t('svc.start') : e.action === 'stop' ? t('svc.stop') : e.action }}</span>
-      <span class="muted" style="font-size: 11px; margin-left: auto">via {{ e.source }} · {{ fmtTime(e.timestampMs) }}</span>
+      <span class="muted" style="font-size: 11px; margin-left: auto" :title="new Date(e.timestampMs).toLocaleString()">via {{ e.source }} · {{ fmtTime(e.timestampMs) }}</span>
     </div>
   </div>
 
