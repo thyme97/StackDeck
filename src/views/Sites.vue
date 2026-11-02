@@ -171,6 +171,27 @@ function edit(s: Site) {
   syncHosts.value = false
 }
 
+// 站点批量启停（H22）：循环 store.toggle，nginx conf/Hosts 随单站 toggle 同步
+const bulkBusy = ref(false)
+async function bulkToggle(enable: boolean) {
+  const targets = sites.sites.filter((s) => s.enabled !== enable)
+  if (!targets.length) {
+    toasts.success(t('sites.bulkNone'))
+    return
+  }
+  const op = enable ? t('sites.bulkEnable') : t('sites.bulkDisable')
+  if (!(await confirmDialog(t('sites.bulkConfirm', { n: targets.length, op })))) return
+  bulkBusy.value = true
+  try {
+    for (const s of targets) await sites.toggle(s.id)
+    toasts.success(t('sites.bulkDone', { n: targets.length }))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 // 克隆（H15）：复制 root/模板/端口/服务器/SSL 到新站点弹窗——域名留空强制填写，保存时生成新 id
 function clone(s: Site) {
   editing.value = { ...s, id: '', domain: '', createdAt: 0, enabled: true, template: s.template || 'none' }
@@ -339,6 +360,8 @@ onMounted(() => {
       <span v-if="probingAll" class="spin"></span>
       {{ t('sites.probeAll') }}
     </button>
+    <button class="btn sm" :disabled="bulkBusy" @click="bulkToggle(true)">{{ t('sites.bulkEnable') }}</button>
+    <button class="btn sm" :disabled="bulkBusy" @click="bulkToggle(false)">{{ t('sites.bulkDisable') }}</button>
     <button class="btn sm" :disabled="syncingHosts" @click="syncHostsNow">
       <span v-if="syncingHosts" class="spin"></span>
       {{ t('sites.syncHostsNow') }}

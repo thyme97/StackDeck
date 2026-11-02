@@ -65,6 +65,7 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'cron', label: () => t('tools.cron'), desc: () => D('cron') },
       { key: 'base', label: () => t('tools.base'), desc: () => D('base') },
       { key: 'color', label: () => t('tools.color'), desc: () => D('color') },
+      { key: 'contrast', label: () => t('tools.contrast'), desc: () => D('contrast') },
       { key: 'case', label: () => t('tools.case'), desc: () => D('case') },
       { key: 'jsonYaml', label: () => t('tools.jsonYaml'), desc: () => D('jsonYaml') },
       { key: 'json2ts', label: () => t('tools.json2ts'), desc: () => D('json2ts') }
