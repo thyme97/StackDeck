@@ -1180,6 +1180,8 @@ export async function mockInvoke<T>(
         { name: 'web', cpu: '0.15%', mem: '12.3MiB / 1GiB' },
         { name: 'cache', cpu: '1.20%', mem: '8.1MiB / 1GiB' }
       ] as T
+    case 'support_bundle':
+      return '/Users/me/Library/Application Support/com.stackdeck.app/support-bundle-20261103-1200.md (mock)' as T
     case 'health_weekly_export':
       return '/Users/me/Library/Application Support/com.stackdeck.app/reports/weekly-20261103.md (mock)' as T
     case 'analyze_access_log':

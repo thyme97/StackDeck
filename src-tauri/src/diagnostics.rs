@@ -711,6 +711,89 @@ pub fn health_weekly_export() -> Result<String, String> {
 }
 
 #[tauri::command(async)]
+/// 一键支持诊断包（M1）：聚合体检/系统/服务状态/日志尾为单个 Markdown
+pub fn build_support_bundle_md() -> String {
+    let mut out = String::from("# StackDeck 支持诊断包\n\n");
+    // 系统
+    let sys = crate::sysinfo::get_sysinfo();
+    let gb = |b: Option<u64>| b.map(|v| format!("{:.1} GB", v as f64 / 1024.0 / 1024.0)).unwrap_or_else(|| "-".into());
+    out.push_str(&format!(
+        "## 系统\n- CPU: {}\n- 内存: {} / {}\n- 负载: {} / {} / {}\n- 磁盘: {}\n\n",
+        sys.cpu_usage.map(|c| format!("{c:.1}%")).unwrap_or_else(|| "-".into()),
+        gb(sys.mem_used),
+        gb(sys.mem_total),
+        sys.load1.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
+        sys.load5.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
+        sys.load15.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
+        sys.disk_used_pct.map(|p| format!("{p:.0}% 已用")).unwrap_or_else(|| "-".into())
+    ));
+    // 体检
+    let report = run_checks_inline();
+    out.push_str(&format!("## 体检\n健康分 {}，{} error / {} warn\n\n", report.score,
+        report.issues.iter().filter(|i| i.severity == "error").count(),
+        report.issues.iter().filter(|i| i.severity == "warn").count()));
+    for i in &report.issues {
+        out.push_str(&format!("- [{}] {}\n", i.severity.to_uppercase(), i.title));
+    }
+    out.push('\n');
+    // 服务状态 + 运行中日志尾
+    out.push_str("## 服务\n| 服务 | 运行 | 版本 |\n| --- | --- | --- |\n");
+    let catalog = crate::services::build_catalog(&crate::services::AppState::default());
+    let mut log_tails: Vec<(String, String)> = vec![];
+    for g in &catalog {
+        for s in &g.services {
+            out.push_str(&format!("| {} | {} | {} |\n", s.id, if s.running { "●" } else { "○" }, s.version.as_deref().unwrap_or("-")));
+            if s.running {
+                if let Some(log) = s.logs.iter().find(|l| l.exists) {
+                    if let Ok(text) = crate::files::tail_file(log.path.clone(), Some(15)) {
+                        log_tails.push((s.id.clone(), text));
+                    }
+                }
+            }
+        }
+    }
+    out.push_str("\n## 运行中服务日志（尾 15 行）\n");
+    for (id, text) in &log_tails {
+        out.push_str(&format!("\n### {id}\n```\n{}\n```\n", text.trim_end()));
+    }
+    out
+}
+
+/// run_diagnostics 的无包装版本（供 bundle 复用）
+fn run_checks_inline() -> DiagnosticReport {
+    let catalog = crate::services::build_catalog(&crate::services::AppState::default());
+    let sites = crate::sites::load_sites(&crate::mcp_data_dir().join("sites.json"));
+    let groups = crate::settings::load_groups(&crate::mcp_data_dir());
+    let env = get_env_info();
+    let hosts_raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
+    let disk_free = disk_free_bytes("/");
+    let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
+    let cron_raw = std::process::Command::new(crate::crontab::crontab_bin())
+        .args(["-l"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    run_checks(&catalog, &sites, &groups, &env, &hosts_raw, disk_free, &overrides, &cron_raw)
+}
+
+/// 支持诊断包命令（M1）：落盘 app_data 并 reveal
+#[tauri::command(async)]
+pub fn support_bundle() -> Result<String, String> {
+    let md = build_support_bundle_md();
+    let dir = crate::mcp_data_dir();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, d, hh, mm, _) = ymd_hms(now);
+    let path = dir.join(format!("support-bundle-{y:04}{m:02}{d:02}-{hh:02}{mm:02}.md"));
+    std::fs::write(&path, &md).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
 pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
     let catalog = crate::services::build_catalog(&crate::services::AppState::default());
     let sites = crate::sites::load_sites(&crate::mcp_data_dir().join("sites.json"));

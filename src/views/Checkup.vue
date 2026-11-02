@@ -94,6 +94,21 @@ async function exportWeekly() {
   }
 }
 
+// 支持诊断包（M1）
+const bundleBusy = ref(false)
+async function makeBundle() {
+  bundleBusy.value = true
+  try {
+    const path = await invoke<string>('support_bundle')
+    toasts.success(t('checkup.bundleDone') + ': ' + path)
+    await loadReports()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    bundleBusy.value = false
+  }
+}
+
 const exporting = ref(false)
 async function exportReport() {
   if (!report.value) return
@@ -233,6 +248,10 @@ onMounted(() => {
     <button class="btn" :disabled="weeklyExporting" @click="exportWeekly">
       <span v-if="weeklyExporting" class="spin"></span>
       {{ t('checkup.weeklyExport') }}
+    </button>
+    <button class="btn" :disabled="bundleBusy" @click="makeBundle">
+      <span v-if="bundleBusy" class="spin"></span>
+      {{ t('checkup.bundle') }}
     </button>
     <button class="btn" :disabled="exporting || !report" @click="exportReport">
       <span v-if="exporting" class="spin"></span>

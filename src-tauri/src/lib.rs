@@ -483,6 +483,7 @@ pub fn run() {
             tools::save_png_base64,
             diagnostics::run_diagnostics,
             diagnostics::health_weekly_export,
+            diagnostics::support_bundle,
             redis_browser::redis_scan,
             redis_browser::redis_keyspace,
             redis_browser::redis_bigkeys,
