@@ -345,6 +345,24 @@ function pushHistory(cpu: number | null, mem: number, load1: number | null, net:
 let timer: number | undefined
 const tickN = ref(0)
 
+// 事件卡自动刷新（J15）：开关存 localStorage，开则 10s 轮询 loadEvents
+const evAuto = ref(localStorage.getItem('stackdeck.evAuto') === '1')
+let evTimer: number | undefined
+function toggleEvAuto() {
+  evAuto.value = !evAuto.value
+  localStorage.setItem('stackdeck.evAuto', evAuto.value ? '1' : '0')
+  if (evAuto.value) {
+    evTimer = window.setInterval(loadEvents, 10000)
+    loadEvents()
+  } else if (evTimer) {
+    window.clearInterval(evTimer)
+    evTimer = undefined
+  }
+}
+onMounted(() => {
+  if (evAuto.value) evTimer = window.setInterval(loadEvents, 10000)
+})
+
 // 回读 metrics 尾样本刷新网络速率（netTotalHistory 与落盘历史对齐，只在样本足够新时追加）
 async function refreshNet() {
   try {
@@ -405,6 +423,7 @@ onMounted(() => {
   loadEvents()
 })
 onBeforeUnmount(() => {
+  if (evTimer) window.clearInterval(evTimer)
   if (timer) window.clearInterval(timer)
 })
 
@@ -568,6 +587,9 @@ async function toggle(id: string, running: boolean) {
     <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px">
       <input class="input" v-model="eventQuery" :placeholder="t('dash.evSearchPh')" style="font-size: 11.5px; flex: 1" />
       <button class="btn sm" style="font-size: 10.5px" :disabled="eventCount >= 200" @click="eventCount += 100; loadEvents()">{{ t('dash.evMore') }}</button>
+      <button class="btn sm" :class="{ primary: evAuto }" style="font-size: 10.5px" :title="t('dash.evAutoTip')" @click="toggleEvAuto">
+        {{ evAuto ? '⏸' : '▶' }} {{ t('dash.evAuto') }}
+      </button>
     </div>
     <div v-if="!filteredEvents.length" class="muted" style="font-size: 11.5px; padding: 6px 0">{{ t('dash.evNone') }}</div>
     <div v-for="(e, i) in filteredEvents" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">

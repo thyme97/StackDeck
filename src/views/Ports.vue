@@ -47,6 +47,7 @@ function portMenu(ev: MouseEvent, e: PortEntry) {
   const items: ContextMenuItem[] = [
     { label: t('ports.kill'), danger: true, action: () => kill(e) },
     { label: `PID ${e.pid}`, action: () => copy(String(e.pid)) },
+    { label: t('ports.copyKill'), action: () => copy(`kill -9 ${e.pid}`) },
     { label: e.command, action: () => copy(e.command) }
   ]
   showContextMenu(ev, items)
