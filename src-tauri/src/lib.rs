@@ -200,6 +200,12 @@ pub fn run() {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(20));
                     loop {
+                        // 周一自动生成健康周报（L6，失败静默——非关键路径）
+                        if let Ok(Some(weekly)) = diagnostics::auto_weekly_if_monday() {
+                            let dir = projects::app_data_dir(&handle);
+                            settings::record_service_event(&dir, "checkup", "weekly-report", "auto", true);
+                            let _ = weekly;
+                        }
                         if let Ok(Some((path, score, errors))) = diagnostics::auto_checkup_daily() {
                             let dir = projects::app_data_dir(&handle);
                             settings::record_service_event(&dir, "checkup", "auto-checkup", "auto", true);

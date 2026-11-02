@@ -653,6 +653,40 @@ pub fn run_checks(
     DiagnosticReport { score, issues }
 }
 
+/// 周报自动化（L6）：周一且本周尚未生成时调用导出（与 auto_checkup_daily 同线程节奏）
+pub fn auto_weekly_if_monday() -> Result<Option<String>, String> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // weekday：1970-01-01 是周四；(days+3)%7 → 0=周一
+    let days = now / 86400;
+    if !(days + 3).is_multiple_of(7) {
+        return Ok(None);
+    }
+    let reports = crate::mcp_data_dir().join("reports");
+    if let Ok(rd) = std::fs::read_dir(&reports) {
+        // 本周判据简化：已存在 weekly-*.md 且 mtime 在 6 天内即视为本周已生成
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with("weekly-") && name.ends_with(".md") {
+                if let Ok(meta) = e.metadata() {
+                    if let Ok(modified) = meta.modified() {
+                        let age = modified
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| now.saturating_sub(d.as_secs()))
+                            .unwrap_or(u64::MAX);
+                        if age < 6 * 86400 {
+                            return Ok(None);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    health_weekly_export().map(Some)
+}
+
 /// 服务健康周报导出（L4）：落盘 reports/weekly-YYYYMMDD.md
 #[tauri::command(async)]
 pub fn health_weekly_export() -> Result<String, String> {

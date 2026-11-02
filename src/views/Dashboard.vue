@@ -289,6 +289,32 @@ const healthRows = computed(() => {
   return rows
 })
 const maxSamples = computed(() => healthRows.value.reduce((m, r) => Math.max(m, r.samples.length), 0))
+
+// 一键重启全部停机服务（L8）
+const restartDownBusy = ref(false)
+async function restartDown() {
+  const downs = healthRows.value
+    .map((r) => services.flat.find((s) => s.id === r.id))
+    .filter((s): s is NonNullable<typeof s> => !!s && s.kind === 'service' && s.installed && s.running === false)
+  if (!downs.length) {
+    toasts.success(t('dash.noDown'))
+    return
+  }
+  if (!(await confirmDialog(t('dash.restartDownConfirm', { n: downs.length, names: downs.map((s) => s.id).join(', ') })))) return
+  restartDownBusy.value = true
+  try {
+    for (const s of downs) {
+      try {
+        await services.act(s.id, 'restart')
+      } catch {
+        /* 单个失败继续 */
+      }
+    }
+    toasts.success(t('dash.restartDownDone', { n: downs.length }))
+  } finally {
+    restartDownBusy.value = false
+  }
+}
 const router = useRouter()
 const runningProjects = ref<ProjectWithState[]>([])
 
@@ -803,6 +829,9 @@ async function toggle(id: string, running: boolean) {
       <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">
         {{ healthRows.length }} · 30s × {{ maxSamples }}
       </span>
+      <button class="btn sm" style="font-weight: 500" :disabled="restartDownBusy" @click="restartDown">
+        ↻ {{ t('dash.restartDown') }}
+      </button>
     </h3>
     <div
       v-for="r in healthRows"
