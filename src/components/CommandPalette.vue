@@ -6,6 +6,7 @@ import { invoke } from '../api/client'
 import { useServicesStore } from '../stores/services'
 import { useSitesStore } from '../stores/sites'
 import { useSettingsStore } from '../stores/settings'
+import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
 import { TOOL_CATS } from '../toolsRegistry'
 
@@ -14,6 +15,7 @@ const router = useRouter()
 const services = useServicesStore()
 const sitesStore = useSitesStore()
 const settings = useSettingsStore()
+const toasts = useToastStore()
 
 const query = ref('')
 const active = ref(0)
@@ -117,6 +119,42 @@ const items = computed<Item[]>(() => {
     run: async () => {
       await services.load()
       await sitesStore.load()
+    }
+  })
+  list.push({
+    id: 'act:checkup',
+    icon: '🩺',
+    label: t('palette.runCheckup'),
+    category: t('palette.catActions'),
+    keywords: 'checkup health score 体检 健康分 立即',
+    run: async () => {
+      try {
+        const r = await invoke<{ score: number }>('run_diagnostics')
+        toasts.success(t('palette.checkupDone', { score: r.score }))
+      } catch {
+        toasts.error(t('palette.checkupFail'))
+      }
+      router.push('/checkup')
+    }
+  })
+  list.push({
+    id: 'act:copyMcp',
+    icon: '🤖',
+    label: t('palette.copyMcp'),
+    category: t('palette.catActions'),
+    keywords: 'mcp config copy ai 配置 复制',
+    run: async () => {
+      const cfg = JSON.stringify(
+        { mcpServers: { stackdeck: { command: settings.appInfo?.mcpCommand ?? '/Applications/StackDeck.app/Contents/MacOS/stackdeck', args: ['--mcp'] } } },
+        null,
+        2
+      )
+      try {
+        await navigator.clipboard.writeText(cfg)
+      } catch {
+        await invoke('copy_text', { text: cfg })
+      }
+      toasts.success(t('settings.mcpCopied'))
     }
   })
   list.push({

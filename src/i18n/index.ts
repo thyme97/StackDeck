@@ -1071,6 +1071,10 @@ const zh: Dict = {
   'palette.catSites': '站点',
   'palette.catActions': '操作',
   'palette.toggleTheme': '切换深/浅主题',
+  'palette.runCheckup': '一键体检（立即运行）',
+  'palette.checkupDone': '体检完成：健康分 {score}',
+  'palette.checkupFail': '体检运行失败，可到体检页手动运行',
+  'palette.copyMcp': '复制 MCP 配置',
   'palette.refreshAll': '刷新全部数据'
 }
 
@@ -2142,6 +2146,10 @@ const en: Dict = {
   'palette.catSites': 'Sites',
   'palette.catActions': 'Actions',
   'palette.toggleTheme': 'Toggle dark/light theme',
+  'palette.runCheckup': 'Run health checkup now',
+  'palette.checkupDone': 'Checkup done: score {score}',
+  'palette.checkupFail': 'Checkup failed — run it manually on the Checkup page',
+  'palette.copyMcp': 'Copy MCP config',
   'palette.refreshAll': 'Refresh all data'
 }
 
