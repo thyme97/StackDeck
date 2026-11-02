@@ -2,6 +2,7 @@
 import { confirmDialog } from '../composables/confirm'
 import { withTask } from '../composables/tasks'
 import { errText } from '../utils'
+import { toCsv } from '../utils'
 import { computed, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { pickDirectory } from '../api/dialog'
@@ -205,6 +206,13 @@ async function analyzeSite(s: Site) {
     toasts.error(errText(e))
   }
 }
+// Top 统计导出 CSV（L15）
+function exportStats(rows: [string, number][], label: string) {
+  const csv = toCsv(['type', label, 'count'], rows.map(([k, n]) => [label, k, String(n)]))
+  void navigator.clipboard.writeText(csv).catch(() => invoke('copy_text', { text: csv }))
+  toasts.success(t('common.copied'))
+}
+
 async function reanalyze() {
   if (!logStatsDomain.value) return
   try {
@@ -668,13 +676,19 @@ onMounted(() => {
         <div class="mono" style="font-size: 11.5px; display: grid; gap: 10px">
           <div class="muted">{{ t('sites.logTotal', { n: logStats.total }) }}</div>
           <div>
-            <div class="muted" style="margin-bottom: 4px">Top IP</div>
+            <div class="muted" style="margin-bottom: 4px; display: flex; align-items: center; gap: 6px">
+              Top IP
+              <button class="btn sm" style="font-size: 9px; padding: 1px 6px" @click="exportStats(logStats?.ips ?? [], 'ip')">⤓</button>
+            </div>
             <div v-for="[ip, n] in logStats.ips" :key="ip" style="display: flex; padding: 1px 0">
               <span style="flex: 1">{{ ip }}</span><span class="muted">{{ n }}</span>
             </div>
           </div>
           <div>
-            <div class="muted" style="margin-bottom: 4px">{{ t('sites.logTopPaths') }}</div>
+            <div class="muted" style="margin-bottom: 4px; display: flex; align-items: center; gap: 6px">
+              {{ t('sites.logTopPaths') }}
+              <button class="btn sm" style="font-size: 9px; padding: 1px 6px" @click="exportStats(logStats?.paths ?? [], 'path')">⤓</button>
+            </div>
             <div v-for="[pth, n] in logStats.paths" :key="pth" style="display: flex; padding: 1px 0">
               <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ pth }}</span><span class="muted">{{ n }}</span>
             </div>

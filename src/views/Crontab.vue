@@ -4,6 +4,7 @@ import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
 import { errText } from '../utils'
+import Modal from '../components/Modal.vue'
 import { confirmDialog } from '../composables/confirm'
 
 const toasts = useToastStore()
@@ -65,6 +66,25 @@ async function loadSnaps() {
     snaps.value = []
   }
 }
+// 快照与当前对比（L14）：复用后端 LCS diff
+interface DiffLine {
+  tag: string
+  text: string
+}
+const diffResult = ref<DiffLine[] | null>(null)
+const diffSnapName = ref('')
+async function diffSnap() {
+  if (!selSnap.value) return
+  try {
+    const snapContent = await invoke<string>('cron_snapshot_content', { name: selSnap.value })
+    const [lines] = await invoke<[DiffLine[], unknown]>('text_diff', { a: content.value, b: snapContent })
+    diffSnapName.value = selSnap.value
+    diffResult.value = lines.filter((l) => l.tag !== 'same').slice(0, 200)
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function restoreSnap() {
   if (!selSnap.value) return
   if (!(await confirmDialog(t('cron.snapRestoreConfirm', { name: fmtSnap(selSnap.value) })))) return
@@ -223,7 +243,19 @@ onMounted(() => {
       <span v-if="restoring" class="spin"></span>
       {{ t('cron.snapRestore') }}
     </button>
+    <button v-if="snaps.length" class="btn sm" :disabled="!selSnap" @click="diffSnap">{{ t('cron.snapDiff') }}</button>
   </div>
+
+  <Modal v-if="diffResult" :title="t('cron.snapDiffTitle', { name: fmtSnap(diffSnapName) })" @close="diffResult = null">
+    <div class="mono" style="max-height: 46vh; overflow: auto; font-size: 11.5px; border: 1px solid var(--line); border-radius: 8px; padding: 10px">
+      <div v-if="!diffResult.length" class="muted">{{ t('cron.snapSame') }}</div>
+      <div
+        v-for="(l, i) in diffResult"
+        :key="i"
+        :style="l.tag === 'add' ? 'color: var(--ok)' : l.tag === 'del' ? 'color: var(--err)' : ''"
+      >{{ l.tag === 'add' ? '+' : '-' }} {{ l.text }}</div>
+    </div>
+  </Modal>
 
   <div class="grid-2" style="align-items: start; grid-template-columns: 2fr 1fr">
     <div class="card">
