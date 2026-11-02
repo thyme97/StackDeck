@@ -60,6 +60,19 @@ function toggleFollow() {
   }
 }
 
+// 容器资源占用（L5）
+const statsMap = ref<Record<string, { cpu: string; mem: string }>>({})
+async function loadStats() {
+  try {
+    const list = await invoke<{ name: string; cpu: string; mem: string }[]>('docker_container_stats')
+    const m: Record<string, { cpu: string; mem: string }> = {}
+    for (const c of list) m[c.name] = { cpu: c.cpu, mem: c.mem }
+    statsMap.value = m
+  } catch {
+    statsMap.value = {}
+  }
+}
+
 // daemon 状态（J9）
 const daemon = ref<{ installed: boolean; ok: boolean } | null>(null)
 async function loadDaemon() {
@@ -99,6 +112,7 @@ async function load() {
   loading.value = true
   try {
     items.value = await invoke<ContainerInfo[]>('docker_containers')
+    loadStats()
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -207,6 +221,7 @@ onMounted(() => {
   load()
   loadCompose()
   loadDaemon()
+  loadStats()
 })
 </script>
 
@@ -266,6 +281,7 @@ onMounted(() => {
             <th>{{ t('docker.name') }}</th>
             <th>{{ t('docker.image') }}</th>
             <th style="width: 90px">{{ t('docker.state') }}</th>
+            <th style="width: 130px">{{ t('docker.stats') }}</th>
             <th>{{ t('docker.ports') }}</th>
             <th>{{ t('docker.status') }}</th>
             <th style="width: 60px"></th>
@@ -277,6 +293,9 @@ onMounted(() => {
             <td :title="c.image">{{ c.image.length > 30 ? c.image.slice(0, 30) + '…' : c.image }}</td>
             <td>
               <span class="tag" :class="c.state === 'running' ? 'ok' : ''" style="font-size: 10px">{{ c.state }}</span>
+            </td>
+            <td class="muted" style="font-size: 10.5px; white-space: nowrap">
+              {{ statsMap[c.name]?.cpu ?? '—' }}<template v-if="statsMap[c.name]"> · {{ statsMap[c.name]?.mem.split(' / ')[0] }}</template>
             </td>
             <td :title="c.ports" style="max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
               {{ c.ports || '—' }}

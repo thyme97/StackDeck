@@ -1175,6 +1175,13 @@ export async function mockInvoke<T>(
       return `已导出到 ${args.dest}（mock 12 条）` as T
     case 'events_clear':
       return 12 as T
+    case 'docker_container_stats':
+      return [
+        { name: 'web', cpu: '0.15%', mem: '12.3MiB / 1GiB' },
+        { name: 'cache', cpu: '1.20%', mem: '8.1MiB / 1GiB' }
+      ] as T
+    case 'health_weekly_export':
+      return '/Users/me/Library/Application Support/com.stackdeck.app/reports/weekly-20261103.md (mock)' as T
     case 'analyze_access_log':
       return {
         ips: [['127.0.0.1', 42], ['192.168.1.8', 17]],

@@ -570,6 +570,53 @@ fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
     ));
 }
 
+/// 服务健康周报聚合（L4，纯函数）：最近 N 天每服务可用率与停机次数
+pub fn health_weekly_rows(
+    health: &std::collections::HashMap<String, Vec<bool>>,
+    catalog: &[CatalogGroup],
+    days: usize,
+) -> Vec<(String, usize, usize, f64)> {
+    use std::collections::HashMap;
+    let names: HashMap<&str, &str> = catalog
+        .iter()
+        .flat_map(|g| g.services.iter().map(|s| (s.id.as_str(), s.id.as_str())))
+        .collect();
+    let per_day = 2880usize; // 30s 采样 × 86400s
+    let window = days.saturating_mul(per_day);
+    let mut rows: Vec<(String, usize, usize, f64)> = vec![];
+    for (id, samples) in health {
+        let tail: Vec<bool> = samples.iter().rev().take(window).rev().copied().collect();
+        if tail.is_empty() {
+            continue;
+        }
+        let ups = tail.iter().filter(|x| **x).count();
+        let mut downs = 0usize;
+        for w in tail.windows(2) {
+            if w[0] && !w[1] {
+                downs += 1;
+            }
+        }
+        if !tail[0] {
+            downs += 1; // 起始即停机算一次
+        }
+        let rate = ups as f64 * 100.0 / tail.len() as f64;
+        let name = names.get(id.as_str()).copied().unwrap_or(id).to_string();
+        rows.push((name, ups, downs, rate));
+    }
+    rows.sort_by(|a, b| a.3.partial_cmp(&b.3).unwrap_or(std::cmp::Ordering::Equal));
+    rows
+}
+
+/// 周报 Markdown（纯函数）
+pub fn health_weekly_markdown(rows: &[(String, usize, usize, f64)], days: usize) -> String {
+    let mut out = String::from("# 服务健康周报\n\n| 服务 | 正常采样 | 停机次数 | 可用率 |\n| --- | --- | --- | --- |\n");
+    for (name, ups, downs, rate) in rows {
+        out.push_str(&format!("| {name} | {ups} | {downs} | {rate:.1}% |\n"));
+    }
+    out.push_str(&format!("\n统计窗口：最近 {days} 天（30s 采样）\n"));
+    out
+}
+
 #[allow(clippy::too_many_arguments)] // 诊断聚合入口，参数各表一域（同 catalog 先例）
 pub fn run_checks(
     catalog: &[CatalogGroup],
@@ -604,6 +651,29 @@ pub fn run_checks(
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
     DiagnosticReport { score, issues }
+}
+
+/// 服务健康周报导出（L4）：落盘 reports/weekly-YYYYMMDD.md
+#[tauri::command(async)]
+pub fn health_weekly_export() -> Result<String, String> {
+    let dir = crate::mcp_data_dir();
+    let health = crate::settings::load_health_from(&dir);
+    let catalog = crate::services::build_catalog(&crate::services::AppState::default());
+    let rows = health_weekly_rows(&health, &catalog, 7);
+    if rows.is_empty() {
+        return Err("暂无健康采样数据（health.json 为空）".into());
+    }
+    let md = health_weekly_markdown(&rows, 7);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, d, _, _, _) = ymd_hms(now);
+    let reports = dir.join("reports");
+    std::fs::create_dir_all(&reports).ok();
+    let path = reports.join(format!("weekly-{y:04}{m:02}{d:02}.md"));
+    std::fs::write(&path, &md).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[tauri::command(async)]
@@ -916,6 +986,26 @@ mod tests {
         assert_eq!(out[0].severity, "warn");
         assert!(out[0].id.contains("redis"));
         let _ = std::fs::remove_dir_all("/tmp/stackdeck-diag-test-exists");
+    }
+
+    #[test]
+    fn test_health_weekly() {
+        use std::collections::HashMap;
+        let mut h: HashMap<String, Vec<bool>> = HashMap::new();
+        // redis：4 采样 3 up 1 down（1 次停机转换）｜unknown 服务无 catalog 名
+        h.insert("redis".into(), vec![true, true, false, true]);
+        h.insert("mystery".into(), vec![false, false]);
+        let rows = health_weekly_rows(&h, &[], 7);
+        assert_eq!(rows.len(), 2);
+        let redis = rows.iter().find(|(n, _, _, _)| n == "redis").unwrap();
+        assert_eq!(redis.1, 3);
+        assert_eq!(redis.2, 1);
+        assert!((redis.3 - 75.0).abs() < 0.01);
+        // 可用率低的排前（unknown 0%）
+        assert_eq!(rows[0].0, "mystery");
+        let md = health_weekly_markdown(&rows, 7);
+        assert!(md.contains("| redis | 3 | 1 | 75.0% |"));
+        assert!(md.contains("最近 7 天"));
     }
 
     #[test]

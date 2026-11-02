@@ -356,6 +356,52 @@ pub fn parse_inspect(text: &str) -> Result<ContainerDetail, String> {
     })
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ContainerStat {
+    pub name: String,
+    pub cpu: String,
+    pub mem: String,
+}
+
+/// 解析 docker stats --no-stream 输出（纯函数，TSV 两列制表符分隔）
+pub fn parse_stats(text: &str) -> Vec<ContainerStat> {
+    let mut out = vec![];
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split('\t').map(str::trim).collect();
+        if cols.len() < 3 || cols[0].is_empty() {
+            continue;
+        }
+        out.push(ContainerStat {
+            name: cols[0].to_string(),
+            cpu: cols[1].to_string(),
+            mem: cols[2].to_string(),
+        });
+    }
+    out
+}
+
+/// 容器资源占用（L5 命令）
+#[tauri::command(async)]
+pub fn docker_container_stats() -> Result<Vec<ContainerStat>, String> {
+    let Some(bin) = docker_bin() else {
+        return Err("未找到 docker 命令".into());
+    };
+    let out = run_capture(
+        &bin,
+        &["stats", "--no-stream", "--format", "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}"],
+    )
+    .map_err(|e| format!("docker 启动失败: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(if is_daemon_down(&stderr) {
+            "Docker daemon 未运行——请先启动 Docker Desktop".into()
+        } else {
+            format!("docker stats 失败: {}", stderr.trim())
+        });
+    }
+    Ok(parse_stats(&String::from_utf8_lossy(&out.stdout)))
+}
+
 /// daemon 可用性（J9：诊断与 Docker 页共用）
 pub fn daemon_ok() -> bool {
     let Some(bin) = docker_bin() else { return false };
@@ -417,6 +463,16 @@ mod tests {
         // 缺 ConfigFiles 拒绝
         assert!(compose_action_inner("web", "up", None).is_err());
         assert!(compose_action_inner("web", "restart", Some(" , ")).is_err());
+    }
+
+    #[test]
+    fn test_parse_stats() {
+        let text = "web\t0.15%\t12.3MiB / 1GiB\ncache\t1.20%\t8.1MiB / 1GiB\n\n";
+        let st = parse_stats(text);
+        assert_eq!(st.len(), 2);
+        assert_eq!(st[0].name, "web");
+        assert_eq!(st[1].cpu, "1.20%");
+        assert!(parse_stats("").is_empty());
     }
 
     #[test]

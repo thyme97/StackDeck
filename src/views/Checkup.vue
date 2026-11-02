@@ -79,6 +79,21 @@ const severityIcon = (s: string) => (s === 'error' ? '✕' : s === 'warn' ? '⚠
 const sevTagClass = (s: string) => (s === 'error' ? 'err' : s === 'warn' ? 'warn' : 'info')
 
 // 报告导出：Markdown 落盘 app_data/reports/ 并在 Finder 中显示
+// 健康周报导出（L4）
+const weeklyExporting = ref(false)
+async function exportWeekly() {
+  weeklyExporting.value = true
+  try {
+    const path = await invoke<string>('health_weekly_export')
+    toasts.success(t('checkup.weeklyExported') + ': ' + path)
+    await loadReports()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    weeklyExporting.value = false
+  }
+}
+
 const exporting = ref(false)
 async function exportReport() {
   if (!report.value) return
@@ -214,6 +229,10 @@ onMounted(() => {
     <button class="btn primary" :disabled="loading" @click="run">
       <span v-if="loading" class="spin"></span>
       {{ t('checkup.run') }}
+    </button>
+    <button class="btn" :disabled="weeklyExporting" @click="exportWeekly">
+      <span v-if="weeklyExporting" class="spin"></span>
+      {{ t('checkup.weeklyExport') }}
     </button>
     <button class="btn" :disabled="exporting || !report" @click="exportReport">
       <span v-if="exporting" class="spin"></span>
