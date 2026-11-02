@@ -1170,6 +1170,8 @@ export async function mockInvoke<T>(
       return `已导出到 ${args.dest}（mock 12 条）` as T
     case 'events_clear':
       return 12 as T
+    case 'crontab_validate':
+      return [] as T
     case 'hosts_profile_content':
       return '127.0.0.1 localhost\n# stackdeck mock profile' as T
     case 'res_metrics_load':

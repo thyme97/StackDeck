@@ -440,6 +440,7 @@ pub fn run() {
             sites::site_conf_test,
             crontab::get_crontab,
             crontab::cron_snapshots_list,
+            crontab::crontab_validate,
             crontab::cron_snapshot_content,
             crontab::cron_snapshot_restore,
             crontab::save_crontab,

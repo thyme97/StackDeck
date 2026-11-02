@@ -205,6 +205,8 @@ async function viewLog(p: ProjectWithState) {
 const typeIcon = (kind: string) =>
   ({ node: '⬢', php: '🐘', docker: '🐳', rust: '🦀', go: '🐹', git: '📦' }[kind] ?? '📁')
 
+// 名称/路径搜索（J5）
+const prjQuery = ref('')
 // 收藏置顶（J1）
 const pinned = computed(() => settings.settings.pinnedProjects ?? [])
 const sortedProjects = computed(() => {
@@ -224,9 +226,13 @@ async function togglePin(id: string) {
 // 框架过滤（H7）：徽章集合 → chips 一键过滤
 const fwFilter = ref('')
 const fwOptions = computed(() => [...new Set(projects.value.map((p) => p.framework).filter((f): f is string => !!f))])
-const filteredProjects = computed(() =>
-  fwFilter.value ? projects.value.filter((p) => p.framework === fwFilter.value) : projects.value
-)
+const filteredProjects = computed(() => {
+  let list = projects.value
+  if (fwFilter.value) list = list.filter((p) => p.framework === fwFilter.value)
+  const q = prjQuery.value.trim().toLowerCase()
+  if (q) list = list.filter((p) => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q))
+  return list
+})
 
 onMounted(() => {
   load()
@@ -257,12 +263,18 @@ onBeforeUnmount(() => {
 
   <div class="muted" style="font-size: 11.5px; margin-bottom: 14px">{{ t('projects.scanHint') }}</div>
 
-  <div v-if="fwOptions.length" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center">
+  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; align-items: center">
+    <input class="input" :placeholder="t('projects.search')" v-model="prjQuery" style="width: 200px" />
+    <template v-if="fwOptions.length">
     <button class="fw-chip" :class="{ on: fwFilter === '' }" @click="fwFilter = ''">{{ t('common.all') }}</button>
     <button v-for="fw in fwOptions" :key="fw" class="fw-chip" :class="{ on: fwFilter === fw }" @click="fwFilter = fw">{{ fw }}</button>
+    </template>
   </div>
 
-  <div class="card" v-if="filteredProjects.length" style="padding: 6px 12px">
+  <div v-if="projects.length && !sortedProjects.length" class="muted" style="text-align: center; padding: 20px 0; font-size: 12.5px; margin-bottom: 12px">
+    {{ t('projects.noMatch') }}
+  </div>
+  <div class="card" v-if="sortedProjects.length" style="padding: 6px 12px">
     <div v-for="p in sortedProjects" :key="p.id" class="path-row" @contextmenu="projectMenu($event, p)">
       <button
         class="btn sm"

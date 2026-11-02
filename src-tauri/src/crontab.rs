@@ -25,6 +25,31 @@ pub fn get_crontab() -> Result<String, String> {
     }
 }
 
+/// 非法 cron 行号（J3：1-based；跳过注释/@简写/环境变量行，校验前 5 段）
+pub fn invalid_cron_lines(content: &str) -> Vec<usize> {
+    let mut out = vec![];
+    for (i, line) in content.lines().enumerate() {
+        let l = line.trim();
+        if l.is_empty() || l.starts_with('#') || l.starts_with('@') {
+            continue;
+        }
+        let fields: Vec<&str> = l.split_whitespace().collect();
+        if fields.len() < 5 {
+            continue;
+        }
+        if crate::cron_expr::parse_cron(&fields[..5].join(" ")).is_err() {
+            out.push(i + 1);
+        }
+    }
+    out
+}
+
+/// 保存前语法校验（J3 命令）
+#[tauri::command(async)]
+pub fn crontab_validate(content: String) -> Vec<usize> {
+    invalid_cron_lines(&content)
+}
+
 /// 快照目录（H12）
 fn cron_snapshots_dir() -> std::path::PathBuf {
     crate::mcp_data_dir().join("cron-snapshots")
@@ -188,6 +213,13 @@ pub fn describe_cron_expr(expr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_invalid_cron_lines() {
+        let raw = "*/5 * * * * ok\n99 * * * * bad\n# c\n@daily at\n0 25 * * * bad2\nMAILTO=x\n";
+        assert_eq!(invalid_cron_lines(raw), vec![2, 5]);
+        assert!(invalid_cron_lines("*/1 * * * * fine\n").is_empty());
+    }
 
     #[test]
     fn test_valid_snapshot_name() {

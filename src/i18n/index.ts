@@ -550,6 +550,7 @@ const zh: Dict = {
   'cron.snapRestore': '恢复',
   'cron.snapRestoreConfirm': '确定把 crontab 恢复到快照 {name}？（当前内容会先自动快照）',
   'cron.snapRestored': '已恢复快照：{name}',
+  'cron.invalidLines': '检测到 {n} 行无法解析的 cron 表达式（第 {lines} 行）。仍要保存吗？',
   'crontab.saved': 'crontab 已保存',
   'crontab.empty': '当前没有 crontab',
   'crontab.examples': '常用表达式',
@@ -1047,6 +1048,8 @@ const zh: Dict = {
   'redis.mem': '内存 {mem}',
   'redis.switchDbTip': '点击切换到该库',
   'projects.autoBadge': '自动发现',
+  'projects.search': '搜索名称/路径…',
+  'projects.noMatch': '没有匹配的项目',
 
   // ===== 环境变量 =====
   'env.overrides': '应用级覆盖变量',
@@ -1628,6 +1631,7 @@ const en: Dict = {
   'cron.snapRestore': 'Restore',
   'cron.snapRestoreConfirm': 'Restore crontab to snapshot {name}? (current content will be snapshotted first)',
   'cron.snapRestored': 'Snapshot restored: {name}',
+  'cron.invalidLines': '{n} line(s) have invalid cron expressions (line {lines}). Save anyway?',
   'crontab.saved': 'crontab saved',
   'crontab.empty': 'No crontab yet',
   'crontab.examples': 'Common expressions',
@@ -2126,6 +2130,8 @@ const en: Dict = {
   'redis.mem': 'Memory {mem}',
   'redis.switchDbTip': 'Click to switch to this DB',
   'projects.autoBadge': 'auto',
+  'projects.search': 'Search name or path…',
+  'projects.noMatch': 'No matching projects',
 
   // ===== Environment =====
   'env.overrides': 'App-level overrides',
