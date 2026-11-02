@@ -251,10 +251,21 @@ function siteLog(s: Site, kind: 'access' | 'error') {
 }
 
 // 站点右键菜单
+// 快速启停（H28）：右键项 + ON/OFF 徽章点击
+async function quickToggle(s: Site) {
+  try {
+    await sites.toggle(s.id)
+    toasts.success(t(s.enabled ? 'sites.disableAction' : 'sites.enableAction', { domain: s.domain }))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 function siteMenu(e: MouseEvent, s: Site) {
   const items: ContextMenuItem[] = [
     { label: t('sites.open'), action: () => openSite(s) },
     { label: t('svc.probe'), action: () => probeSite(s) },
+    { label: s.enabled ? t('sites.disableAction') : t('sites.enableAction'), action: () => quickToggle(s) },
     { label: t('sites.errorLog'), action: () => siteLog(s, 'error') },
     { label: t('sites.accessLog'), action: () => siteLog(s, 'access') },
     { label: t('sites.clone'), action: () => clone(s) },
@@ -386,7 +397,13 @@ onMounted(() => {
       <div class="site-head">
         <span class="site-glyph">{{ s.ssl ? '🔒' : '🌐' }}</span>
         <span class="site-domain mono">{{ s.domain }}</span>
-        <span class="tag" :class="s.enabled ? 'ok' : ''" style="font-size: 9.5px">{{ s.enabled ? 'ON' : 'OFF' }}</span>
+        <span
+  class="tag"
+  :class="s.enabled ? 'ok' : ''"
+  style="font-size: 9.5px; cursor: pointer"
+  :title="s.enabled ? t('sites.disableAction') : t('sites.enableAction')"
+  @click.stop="quickToggle(s)"
+>{{ s.enabled ? 'ON' : 'OFF' }}</span>
       </div>
       <div class="site-tags">
         <span class="tag info">{{ s.server }}</span>
