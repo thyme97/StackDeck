@@ -108,6 +108,8 @@ function reveal() {
       :placeholder="t('files.followFilter')"
     />
     <span v-if="following" class="tag ok" style="font-size: 10px">LIVE</span>
+    <span v-if="followFilter.trim()" class="tag mono" style="font-size: 10px">{{ filteredLines.length }}/{{ contentLines.length }}</span>
+    <button class="btn sm" :title="t('files.jumpBottom')" @click="logBox && (logBox.scrollTop = logBox.scrollHeight)">⤓</button>
   </div>
   <div ref="logBox" class="log-box" style="max-height: 52vh; min-height: 200px">
     <template v-if="loading"><span class="spin"></span> {{ t('common.loading') }}</template>

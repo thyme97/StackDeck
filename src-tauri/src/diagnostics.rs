@@ -378,6 +378,23 @@ fn check_site_roots(sites: &[Site], out: &mut Vec<DiagnosticIssue>) {
             continue;
         }
         if std::path::Path::new(&site.root).is_dir() {
+            // 检查 19（H20）：目录存在但没有首页文件——nginx autoindex 默认关闭，访问根路径会 403
+            let has_index = ["index.html", "index.htm", "index.php"]
+                .iter()
+                .any(|f| std::path::Path::new(&site.root).join(f).exists());
+            if !has_index {
+                out.push(issue(
+                    &format!("site-no-index-{}", site.domain),
+                    "info",
+                    format!("站点 {} 根目录没有首页文件", site.domain),
+                    format!(
+                        "{} 中未找到 index.html / index.htm / index.php——nginx 默认不开 autoindex，访问根路径会 403。确认入口文件名或放置首页。",
+                        site.root
+                    ),
+                    None,
+                    None,
+                ));
+            }
             continue;
         }
         out.push(issue(
@@ -906,6 +923,40 @@ mod tests {
     }
 
     #[test]
+    fn test_site_roots_index() {
+        use crate::sites::Site;
+        let mk = |root: String| Site {
+            id: "s1".into(),
+            domain: "test.local".into(),
+            server: "nginx".into(),
+            root,
+            port: 80,
+            php: false,
+            ssl: false,
+            enabled: true,
+            created_at: 0,
+            template: "none".into(),
+            mode: "static".into(),
+            proxy_port: 0,
+        };
+        let dir = std::env::temp_dir().join(format!("stackdeck-idx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // 有 index.html → 无问题
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), "hi").unwrap();
+        let mut out: Vec<DiagnosticIssue> = vec![];
+        check_site_roots(&[mk(dir.to_string_lossy().into_owned())], &mut out);
+        assert!(out.is_empty());
+        // 无首页 → info
+        std::fs::remove_file(dir.join("index.html")).unwrap();
+        check_site_roots(&[mk(dir.to_string_lossy().into_owned())], &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, "site-no-index-test.local");
+        assert_eq!(out[0].severity, "info");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_crontab_syntax() {
         let mut out: Vec<DiagnosticIssue> = vec![];
         let raw = "# comment\n*/5 * * * * echo ok\n99 * * * * echo bad\nMAILTO=a@b.c\n0 25 * * * echo bad2\n@daily echo at\n";
@@ -1131,8 +1182,12 @@ mod tests {
             mode: mode.into(),
             proxy_port: 0,
         };
+        // ok.test 指向带 index.html 的临时目录（避免触发新加的首页缺失 info）
+        let ok_dir = std::env::temp_dir().join(format!("stackdeck-root-ok-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&ok_dir);
+        std::fs::write(ok_dir.join("index.html"), "ok").unwrap();
         let sites = vec![
-            mk("ok.test", "/tmp", true, "static"),
+            mk("ok.test", ok_dir.to_string_lossy().as_ref(), true, "static"),
             mk("gone.test", "/no/such/dir/xyz", true, "static"),
             mk("off.test", "/no/such/dir/xyz", false, "static"),
             mk("proxy.test", "", true, "proxy"),
