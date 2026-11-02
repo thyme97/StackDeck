@@ -808,7 +808,7 @@ export async function mockInvoke<T>(
     }
     // 数据库表浏览（mock：固定示例库）
     case 'db_tables':
-      return ['users', 'orders', 'migrations'] as T
+      return ['users', 'orders', 'migrations', 'products', 'categories', 'sessions', 'carts', 'wishlist', 'coupons', 'audit_log'] as T
     case 'db_table_count':
       return 3 as T
     case 'db_table_rows':

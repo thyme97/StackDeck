@@ -152,6 +152,14 @@ const isMysql = ['mysql', 'mariadb'].includes(props.serviceId)
 const canBrowse = ['mysql', 'mariadb', 'postgresql'].includes(props.serviceId)
 const browseDb = ref('')
 const browseTables = ref<string[]>([])
+
+// 表名过滤（H17）：表多时快速定位
+const tableQuery = ref('')
+const filteredTables = computed(() => {
+  const q = tableQuery.value.trim().toLowerCase()
+  if (!q) return browseTables.value
+  return browseTables.value.filter((tb) => tb.toLowerCase().includes(q))
+})
 const activeTable = ref('')
 const rowsData = ref<TableRows>({ columns: [], rows: [] })
 const schema = ref<[string, string, boolean, boolean][]>([])
@@ -282,9 +290,16 @@ async function copyCsv(columns: string[], rows: string[][]) {
         <span class="mono" style="font-size: 12.5px; font-weight: 600">{{ browseDb }}</span>
         <span class="muted" style="font-size: 11.5px">{{ t('db.readonlyHint') }}</span>
       </div>
+      <input
+        v-if="browseTables.length > 8"
+        v-model="tableQuery"
+        class="input"
+        :placeholder="t('db.tablesSearch')"
+        style="width: 200px; margin-bottom: 8px"
+      />
       <div v-if="browseTables.length" style="display: flex; gap: 6px; flex-wrap: wrap">
         <button
-          v-for="tb in browseTables" :key="tb"
+          v-for="tb in filteredTables" :key="tb"
           class="btn sm"
           :class="{ primary: tb === activeTable }"
           @click="selectTable(tb)"

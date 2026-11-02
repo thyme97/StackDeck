@@ -19,6 +19,7 @@ import ToolsDocker from './tools/ToolsDocker.vue'
 import ToolsHttp from './tools/ToolsHttp.vue'
 import ToolsDiff from './tools/ToolsDiff.vue'
 import ToolsJsonYaml from './tools/ToolsJsonYaml.vue'
+import ToolsJson2Ts from './tools/ToolsJson2Ts.vue'
 import ToolsShare from './tools/ToolsShare.vue'
 
 type Cat = string
@@ -161,6 +162,7 @@ watch(query, (q) => {
       <ToolsDiff v-else-if="cat === 'file' && sub === 'diff'" />
       <ToolsShare v-else-if="cat === 'file' && sub === 'share'" />
       <ToolsJsonYaml v-else-if="cat === 'convert' && sub === 'jsonYaml'" />
+      <ToolsJson2Ts v-else-if="cat === 'convert' && sub === 'json2ts'" />
       <ToolsHttp v-else-if="cat === 'network' && sub === 'http'" />
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />
       <ToolsBrew v-else-if="cat === 'env' && sub === 'brewMaintain'" />
