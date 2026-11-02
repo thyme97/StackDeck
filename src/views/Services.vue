@@ -387,6 +387,13 @@ function svcMenu(e: MouseEvent, s: ServiceInfo) {
       }
     })
   }
+  if (s.webUrl) {
+    const webUrl = s.webUrl
+    items.push({ label: t('svc.copyWebUrl'), action: () => {
+      void copy(webUrl)
+      toasts.success(t('common.copied'))
+    } })
+  }
   if (s.kind === 'service' && s.installed) {
     items.push({
       label: t('svc.copyStartCmd'),

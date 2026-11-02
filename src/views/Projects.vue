@@ -155,6 +155,10 @@ async function del(p: ProjectWithState) {
 // 项目右键菜单
 function projectMenu(e: MouseEvent, p: ProjectWithState) {
   const items: ContextMenuItem[] = []
+  items.push({ label: t('common.copyPath'), action: () => {
+    void navigator.clipboard.writeText(p.path).catch(() => invoke('copy_text', { text: p.path }))
+    toasts.success(t('common.copied'))
+  } })
   if (p.command) {
     items.push({
       label: p.running ? t('projects.stop') : t('projects.start'),

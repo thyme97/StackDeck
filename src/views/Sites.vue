@@ -268,6 +268,15 @@ function siteMenu(e: MouseEvent, s: Site) {
     { label: s.enabled ? t('sites.disableAction') : t('sites.enableAction'), action: () => quickToggle(s) },
     { label: t('sites.errorLog'), action: () => siteLog(s, 'error') },
     { label: t('sites.accessLog'), action: () => siteLog(s, 'access') },
+    { label: t('common.copyPath'), action: () => {
+      void navigator.clipboard.writeText(s.root).catch(() => invoke('copy_text', { text: s.root }))
+      toasts.success(t('common.copied'))
+    } },
+    { label: t('sites.copyUrl'), action: () => {
+      const url = `${s.ssl ? 'https' : 'http'}://${s.domain}${s.port !== 80 && s.port !== 443 ? ':' + s.port : ''}`
+      void navigator.clipboard.writeText(url).catch(() => invoke('copy_text', { text: url }))
+      toasts.success(t('common.copied'))
+    } },
     { label: t('sites.clone'), action: () => clone(s) },
     {
       label: t('svc.reveal'),
