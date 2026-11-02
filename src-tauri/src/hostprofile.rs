@@ -123,6 +123,27 @@ pub fn hosts_profile_delete(name: String) -> Result<(), String> {
     delete_profile(&name)
 }
 
+/// 导入方案（J18）：直接写入内容为指定名称的方案（与导出对称，粘回即导入）
+#[tauri::command(async)]
+pub fn hosts_profile_import(name: String, content: String) -> Result<HostsProfile, String> {
+    if !valid_profile_name(&name) {
+        return Err(format!("非法方案名: {name}（字母/数字/下划线/连字符，≤32）"));
+    }
+    if content.trim().is_empty() {
+        return Err("剪贴板内容为空".into());
+    }
+    if content.len() > 1024 * 1024 {
+        return Err("内容过大（>1MB）".into());
+    }
+    let dir = profiles_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    std::fs::write(profile_path(&name), &content).map_err(|e| format!("写入失败: {e}"))?;
+    list_profiles()
+        .into_iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| "导入后读取失败".into())
+}
+
 /// 读取方案内容（I3：导出/分享用）
 #[tauri::command(async)]
 pub fn hosts_profile_content(name: String) -> Result<String, String> {

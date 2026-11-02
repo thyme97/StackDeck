@@ -587,6 +587,7 @@ pub fn run() {
             s3_browser::s3_presign,
             hostprofile::hosts_profiles,
             hostprofile::hosts_profile_content,
+            hostprofile::hosts_profile_import,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,
             hostprofile::hosts_profile_delete,

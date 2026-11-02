@@ -177,6 +177,14 @@ function projectMenu(e: MouseEvent, p: ProjectWithState) {
 }
 
 async function start(p: ProjectWithState) {
+  // node 项目依赖未安装时提示（J20：仅提醒，不代跑——仍可继续启动）
+  if (p.type === 'node' && p.command) {
+    try {
+      await invoke('read_path', { path: `${p.path}/node_modules` })
+    } catch {
+      if (!(await confirmDialog(t('prj.installHint', { name: p.name })))) return
+    }
+  }
   try {
     await invoke('start_project', { id: p.id })
     toasts.success(`${p.name}: ${t('projects.started')}`)

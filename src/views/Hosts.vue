@@ -245,6 +245,30 @@ async function delProfile(name: string) {
   }
 }
 
+// 从剪贴板导入方案（J18）：自动命名 import-<时分秒>
+async function importProfile() {
+  let text = ''
+  try {
+    text = await navigator.clipboard.readText()
+  } catch {
+    toasts.error(t('hosts.profileImportNoClip'))
+    return
+  }
+  if (!text.trim()) {
+    toasts.error(t('hosts.profileImportNoClip'))
+    return
+  }
+  const d = new Date()
+  const name = `import-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`
+  try {
+    await invoke('hosts_profile_import', { name, content: text })
+    toasts.success(t('hosts.profileImported', { name }))
+    await loadProfiles()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function exportProfile(name: string) {
   try {
     const text = await invoke<string>('hosts_profile_content', { name })
@@ -342,6 +366,7 @@ async function exportProfile(name: string) {
       <button class="btn sm primary" :disabled="profileBusy || !profileName.trim()" @click="saveProfile">
         {{ t('hosts.profileSave') }}
       </button>
+      <button class="btn sm" :title="t('hosts.profileImportTip')" @click="importProfile">⇩ {{ t('hosts.profileImport') }}</button>
     </h3>
     <div v-if="profiles.length">
       <div v-for="p in profiles" :key="p.name" class="path-row">
