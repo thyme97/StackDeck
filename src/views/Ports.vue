@@ -111,9 +111,12 @@ const sortedWatchedFirst = computed(() => {
     return cmp * sortDir.value
   })
 })
+const watchedOnly = ref(false)
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
-  const base = entries.value.filter(
+  const watchedSet = new Set(settings.settings.watchedPorts ?? [])
+  let base = entries.value.filter((e) => !watchedOnly.value || watchedSet.has(e.port))
+  base = base.filter(
     (e) =>
       !q ||
       e.command.toLowerCase().includes(q) ||
@@ -123,10 +126,9 @@ const filtered = computed(() => {
       e.addr.toLowerCase().includes(q)
   )
   // 关注端口置顶
-  const watched = new Set(settings.settings.watchedPorts ?? [])
   return base.sort((a, b) => {
-    const wa = watched.has(a.port) ? 0 : 1
-    const wb = watched.has(b.port) ? 0 : 1
+    const wa = watchedSet.has(a.port) ? 0 : 1
+    const wb = watchedSet.has(b.port) ? 0 : 1
     return wa - wb || a.port - b.port
   })
 })
@@ -185,6 +187,9 @@ onBeforeUnmount(() => {
 
   <div class="card" style="margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
     <input class="input" :placeholder="t('common.search')" v-model="search" style="width: 220px" />
+    <label class="muted" style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; cursor: pointer">
+      <input v-model="watchedOnly" type="checkbox" /> {{ t('ports.watchedOnly') }}
+    </label>
     <span style="flex: 1"></span>
     <input
       class="input mono"

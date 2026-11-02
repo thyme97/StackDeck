@@ -171,6 +171,32 @@ function edit(s: Site) {
   syncHosts.value = false
 }
 
+// 页头语法检查（K4）：nginx -t 全局检查
+const confChecking = ref(false)
+async function checkConfAll() {
+  confChecking.value = true
+  try {
+    const out = await invoke<string>('site_conf_test', { server: 'nginx' })
+    out.includes('✓') ? toasts.success(out) : toasts.error(out)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    confChecking.value = false
+  }
+}
+
+// SSL 证书点击重签（K1）：mkcert 覆盖生成
+async function regenCert(s: Site) {
+  if (!(await confirmDialog(t('sites.sslRegenConfirm', { domain: s.domain })))) return
+  try {
+    await sites.generateCert(s.domain)
+    await loadCerts()
+    toasts.success(t('sites.sslRegenDone', { domain: s.domain }))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 // 站点批量启停（H22）：循环 store.toggle，nginx conf/Hosts 随单站 toggle 同步
 const bulkBusy = ref(false)
 async function bulkToggle(enable: boolean) {
@@ -376,6 +402,10 @@ onMounted(() => {
     <h1>{{ t('nav.sites') }}</h1>
     <span class="spacer"></span>
     <input class="input" :placeholder="t('sites.search')" v-model="query" style="width: 180px" />
+    <button class="btn sm" :disabled="confChecking" @click="checkConfAll">
+      <span v-if="confChecking" class="spin"></span>
+      {{ t('sites.confCheckAll') }}
+    </button>
     <button class="btn sm" :disabled="probingAll" @click="probeAll">
       <span v-if="probingAll" class="spin"></span>
       {{ t('sites.probeAll') }}
@@ -423,7 +453,14 @@ onMounted(() => {
   </Modal>
 </template>
         </span>
-        <span v-if="s.ssl" class="tag" :class="certTag(s).cls" :title="certTag(s).title">SSL</span>
+        <span
+          v-if="s.ssl"
+          class="tag"
+          :class="certTag(s).cls"
+          style="cursor: pointer"
+          :title="certTag(s).title + ' · ' + t('sites.sslClickRegen')"
+          @click.stop="regenCert(s)"
+        >SSL</span>
         <span v-if="s.enabled" class="tag mono" :class="inHosts(s) ? 'ok' : ''" style="font-size: 10px">
           {{ inHosts(s) ? 'hosts ✓' : 'hosts —' }}
         </span>
