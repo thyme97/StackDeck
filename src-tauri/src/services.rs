@@ -663,6 +663,11 @@ pub fn format_uptime(sec: u64) -> String {
 #[tauri::command(async)]
 pub fn service_resources(id: String) -> Result<ResourceUsage, String> {
     let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+    Ok(collect_usage(def))
+}
+
+/// 采样某服务的资源占用（I2：命令与后台采样共用）
+pub fn collect_usage(def: &catalog::ServiceDef) -> ResourceUsage {
     let mut pids: Vec<u32> = vec![];
     for proc_name in def.processes {
         if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
@@ -678,23 +683,35 @@ pub fn service_resources(id: String) -> Result<ResourceUsage, String> {
         }
     }
     if pids.is_empty() {
-        return Ok(ResourceUsage {
+        return ResourceUsage {
             pids,
             cpu: 0.0,
             mem_mb: 0.0,
             uptime_sec: None,
             uptime_text: None,
-        });
+        };
     }
     let pid_list = pids
         .iter()
         .map(|p| p.to_string())
         .collect::<Vec<_>>()
         .join(",");
-    let out = Command::new("/bin/ps")
+    // ps 失败（进程刚退出）按零占用处理，不炸采样线程
+    let out = match Command::new("/bin/ps")
         .args(["-o", "%cpu=,%mem=,rss=", "-p", &pid_list])
         .output()
-        .map_err(|e| e.to_string())?;
+    {
+        Ok(o) => o,
+        Err(_) => {
+            return ResourceUsage {
+                pids,
+                cpu: 0.0,
+                mem_mb: 0.0,
+                uptime_sec: None,
+                uptime_text: None,
+            }
+        }
+    };
     let mut cpu = 0.0f32;
     let mut rss_kb = 0.0f32;
     for line in String::from_utf8_lossy(&out.stdout).lines() {
@@ -714,13 +731,29 @@ pub fn service_resources(id: String) -> Result<ResourceUsage, String> {
                 .filter_map(|l| l.trim().parse::<u64>().ok())
                 .max()
         });
-    Ok(ResourceUsage {
+    ResourceUsage {
         pids,
         cpu,
         mem_mb: rss_kb / 1024.0,
         uptime_text: uptime_sec.map(format_uptime),
         uptime_sec,
-    })
+    }
+}
+
+/// 全运行中服务资源采样（I2：后台落盘线程用；ps/pgrep 各服务两次调用）
+pub fn sample_running_resources(groups: &[CatalogGroup]) -> Vec<(String, f32, f32)> {
+    let mut out = vec![];
+    for g in groups {
+        for svc in &g.services {
+            if !svc.running {
+                continue;
+            }
+            let Some(def) = crate::catalog::find(&svc.id) else { continue };
+            let u = collect_usage(def);
+            out.push((svc.id.clone(), u.cpu, u.mem_mb));
+        }
+    }
+    out
 }
 
 /// 打开一个 http(s) 地址（仅限 http/https，防注入）

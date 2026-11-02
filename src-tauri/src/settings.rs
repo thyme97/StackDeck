@@ -484,6 +484,50 @@ pub fn load_custom_services(dir: &std::path::Path) -> Vec<CustomServiceDef> {
         .unwrap_or_default()
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ResEntry {
+    pub ts: u64,
+    pub cpu: f32,
+    pub mb: f32,
+}
+
+pub const RES_CAP: usize = 120;
+
+/// 截尾保留最近 RES_CAP 条（纯函数）
+pub fn trim_res(v: &mut Vec<ResEntry>) {
+    if v.len() > RES_CAP {
+        let cut = v.len() - RES_CAP;
+        v.drain(0..cut);
+    }
+}
+
+pub type ResMap = std::collections::HashMap<String, Vec<ResEntry>>;
+
+pub fn load_res_metrics_from(dir: &std::path::Path) -> ResMap {
+    std::fs::read_to_string(dir.join("res_metrics.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_res_metrics_to(dir: &std::path::Path, map: &mut ResMap) {
+    for v in map.values_mut() {
+        trim_res(v);
+    }
+    if let Ok(json) = serde_json::to_string(map) {
+        let _ = std::fs::write(dir.join("res_metrics.json"), json);
+    }
+}
+
+/// 读取单服务资源历史（I2 命令）
+#[tauri::command(async)]
+pub fn res_metrics_load(id: String) -> Vec<ResEntry> {
+    load_res_metrics_from(&crate::mcp_data_dir())
+        .get(&id)
+        .cloned()
+        .unwrap_or_default()
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DirUsage {
     pub name: String,
@@ -686,6 +730,17 @@ pub fn settings_import(src: String, app: AppHandle) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_trim_res() {
+        let mut v: Vec<ResEntry> = (0..150)
+            .map(|i| ResEntry { ts: i as u64, cpu: i as f32, mb: 1.0 })
+            .collect();
+        trim_res(&mut v);
+        assert_eq!(v.len(), RES_CAP);
+        assert_eq!(v[0].ts, 30);
+        assert_eq!(v.last().unwrap().ts, 149);
+    }
     use super::*;
 
     #[test]

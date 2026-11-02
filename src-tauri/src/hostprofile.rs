@@ -122,3 +122,12 @@ pub fn hosts_profile_read(name: String) -> Result<String, String> {
 pub fn hosts_profile_delete(name: String) -> Result<(), String> {
     delete_profile(&name)
 }
+
+/// 读取方案内容（I3：导出/分享用）
+#[tauri::command(async)]
+pub fn hosts_profile_content(name: String) -> Result<String, String> {
+    if !valid_profile_name(&name) {
+        return Err(format!("非法方案名: {name}"));
+    }
+    std::fs::read_to_string(profile_path(&name)).map_err(|e| format!("读取方案失败: {e}"))
+}

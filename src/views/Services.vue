@@ -284,6 +284,16 @@ async function loadResources(id: string) {
     resources.value = await invoke<ResourceUsage>('service_resources', { id })
     resHistory.value.push(resources.value.cpu)
     if (resHistory.value.length > 40) resHistory.value.shift()
+    // 首次采样后用落盘历史补齐曲线（I2：跨重启可看）
+    if (resHistory.value.length === 1) {
+      invoke<{ ts: number; cpu: number }[]>('res_metrics_load', { id })
+        .then((list) => {
+          if (selectedId.value === id && resHistory.value.length <= 1 && list.length) {
+            resHistory.value = list.slice(-40).map((e) => e.cpu)
+          }
+        })
+        .catch(() => {})
+    }
   } catch {
     resources.value = null
   } finally {

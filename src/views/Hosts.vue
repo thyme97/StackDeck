@@ -244,6 +244,20 @@ async function delProfile(name: string) {
     toasts.error(errText(e))
   }
 }
+
+async function exportProfile(name: string) {
+  try {
+    const text = await invoke<string>('hosts_profile_content', { name })
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      await invoke('copy_text', { text })
+    }
+    toasts.success(t('hosts.profileExported', { name }))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
 </script>
 
 <template>
@@ -331,6 +345,7 @@ async function delProfile(name: string) {
     </h3>
     <div v-if="profiles.length">
       <div v-for="p in profiles" :key="p.name" class="path-row">
+        <button class="btn sm" :title="t('hosts.profileExportTip')" @click="exportProfile(p.name)">⤓</button>
         <span>🗂️</span>
         <span class="mono" style="font-weight: 700">{{ p.name }}</span>
         <span class="muted" style="font-size: 11.5px">{{ t('hosts.profileEntries', { n: p.entryCount }) }}</span>

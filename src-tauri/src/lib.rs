@@ -285,6 +285,21 @@ pub fn run() {
                                     net_tx: net_rate.map(|n| n.1),
                                 });
                                 settings::save_metrics_to(&dir, &mut list);
+
+                                // 服务级资源历史持久化（I2）：运行中服务每 60s 采样
+                                let catalog2 = services::build_catalog(&state);
+                                let res = services::sample_running_resources(&catalog2);
+                                if !res.is_empty() {
+                                    let ts = std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .map(|d| d.as_millis() as u64)
+                                        .unwrap_or(0);
+                                    let mut rmap = settings::load_res_metrics_from(&dir);
+                                    for (id, cpu, mb) in res {
+                                        rmap.entry(id).or_default().push(settings::ResEntry { ts, cpu, mb });
+                                    }
+                                    settings::save_res_metrics_to(&dir, &mut rmap);
+                                }
                             }
                         }
                         tick += 1;
@@ -393,6 +408,7 @@ pub fn run() {
             notify::webhook_test,
             notify::notify_custom,
             settings::storage_usage,
+            settings::res_metrics_load,
             sysinfo::get_sysinfo,
             settings::get_settings,
             settings::first_run_check,
@@ -568,6 +584,7 @@ pub fn run() {
             s3_browser::s3_objects,
             s3_browser::s3_presign,
             hostprofile::hosts_profiles,
+            hostprofile::hosts_profile_content,
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,
             hostprofile::hosts_profile_delete,
