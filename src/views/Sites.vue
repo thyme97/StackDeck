@@ -195,11 +195,23 @@ interface AccessLogStats {
 }
 const logStats = ref<AccessLogStats | null>(null)
 const logStatsDomain = ref('')
+const analyzeLines = ref(1000)
 async function analyzeSite(s: Site) {
   const path = `/opt/homebrew/var/log/nginx/${s.domain}.access.log`
   logStatsDomain.value = s.domain
   try {
-    logStats.value = await invoke<AccessLogStats>('analyze_access_log', { path, lines: 1000 })
+    logStats.value = await invoke<AccessLogStats>('analyze_access_log', { path, lines: analyzeLines.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function reanalyze() {
+  if (!logStatsDomain.value) return
+  try {
+    logStats.value = await invoke<AccessLogStats>('analyze_access_log', {
+      path: `/opt/homebrew/var/log/nginx/${logStatsDomain.value}.access.log`,
+      lines: analyzeLines.value
+    })
   } catch (e) {
     toasts.error(errText(e))
   }
@@ -644,6 +656,15 @@ onMounted(() => {
     </template>
   </Modal>
       <Modal v-if="logStats" :title="t('sites.logAnalyze')" :subtitle="logStatsDomain" @close="logStats = null">
+        <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+          <span class="muted" style="font-size: 11.5px">{{ t('sites.analyzeLines') }}</span>
+          <select class="input" style="width: 110px" v-model.number="analyzeLines" @change="reanalyze">
+            <option :value="500">500</option>
+            <option :value="1000">1000</option>
+            <option :value="3000">3000</option>
+            <option :value="5000">5000</option>
+          </select>
+        </div>
         <div class="mono" style="font-size: 11.5px; display: grid; gap: 10px">
           <div class="muted">{{ t('sites.logTotal', { n: logStats.total }) }}</div>
           <div>

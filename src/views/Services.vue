@@ -274,6 +274,24 @@ async function loadProcDetail(id: string) {
   }
 }
 
+// 配置保存后（L13）：nginx conf 提示 reload（toast action）
+function onConfSaved() {
+  loadResources(selected.value?.id ?? '')
+  if (/nginx.*\.conf$/.test(editingFile.value)) {
+    toasts.push(t('svc.reloadHint'), 'warn', {
+      label: t('sites.reload'),
+      run: async () => {
+        try {
+          const out = await invoke<string>('reload_nginx')
+          toasts.success(out)
+        } catch (e) {
+          toasts.error(errText(e))
+        }
+      }
+    })
+  }
+}
+
 async function loadResources(id: string) {
   const s = services.byId(id)
   if (!s || !s.running) {
@@ -1271,7 +1289,7 @@ onMounted(() => {
     :subtitle="editingFile"
     @close="editingFile = ''"
   >
-    <EditFile :path="editingFile" @saved="loadResources(selected?.id ?? '')" />
+    <EditFile :path="editingFile" @saved="onConfSaved" />
   </Modal>
 
   <Modal
