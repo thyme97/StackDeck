@@ -25,6 +25,18 @@ pub fn build_payload(kind: &str, title: &str, text: &str) -> String {
     }
 }
 
+/// Webhook 测试发送（H10）：验证 URL/格式配置，成功返回渠道名
+#[tauri::command(async)]
+pub fn webhook_test() -> Result<String, String> {
+    let (url, kind) = crate::settings::load_notify(&crate::mcp_data_dir());
+    let url = url.trim().to_string();
+    if url.is_empty() {
+        return Err("未配置 webhook URL——请先填写并保存".into());
+    }
+    post_webhook(&url, &kind, "StackDeck 测试消息", "这是一条测试推送：webhook 配置正常 ✅")?;
+    Ok(kind)
+}
+
 /// POST webhook（curl 子进程；失败返回 Err 但调用方一般静默）
 pub fn post_webhook(url: &str, kind: &str, title: &str, text: &str) -> Result<(), String> {
     if url.is_empty() {

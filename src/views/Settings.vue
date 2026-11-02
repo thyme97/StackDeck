@@ -107,6 +107,19 @@ async function saveWebhook() {
   }
 }
 
+const webhookTesting = ref(false)
+async function testWebhook() {
+  webhookTesting.value = true
+  try {
+    const kind = await invoke<string>('webhook_test')
+    toasts.success(t('settings.webhookTestOk', { kind }))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    webhookTesting.value = false
+  }
+}
+
 // ===== 环境快照（Brewfile-* 恢复）=====
 const snapshots = ref<string[]>([])
 const restoring = ref(false)
@@ -494,6 +507,10 @@ const tabs: { id: Tab; label: () => string }[] = [
         </select>
         <input class="input mono" v-model="webhookUrl" :placeholder="t('settings.webhookPh')" style="flex: 1; min-width: 240px" />
         <button class="btn sm primary" :disabled="webhookSaving" @click="saveWebhook">{{ t('common.save') }}</button>
+        <button class="btn sm" :disabled="webhookTesting" :title="t('settings.webhookTestTip')" @click="testWebhook">
+          <span v-if="webhookTesting" class="spin"></span>
+          {{ t('settings.webhookTest') }}
+        </button>
       </div>
     </div>
 

@@ -1230,11 +1230,16 @@ export async function mockInvoke<T>(
       return ['Brewfile-20261031', 'Brewfile-20261030'] as T
     case 'brew_restore':
       return '恢复完成 ✓\nFormula installed (mock)' as T
+    case 'webhook_test':
+      return 'feishu' as T
     case 'metrics_load':
       return Array.from({ length: 40 }, (_, i) => ({
         tsMs: Date.now() - (40 - i) * 60000,
         cpu: 12 + Math.sin(i / 5) * 8,
-        mem: 62 + Math.cos(i / 7) * 5
+        mem: 62 + Math.cos(i / 7) * 5,
+        load1: 2.2 + Math.sin(i / 6) * 1.1,
+        netRx: 120 + Math.sin(i / 4) * 90,
+        netTx: 45 + Math.cos(i / 5) * 30
       })) as T
     case 'list_checkup_reports':
       return [

@@ -251,6 +251,27 @@ pub fn run() {
                             if tick.is_multiple_of(2) {
                                 let (cpu, mem) = crate::sysinfo::cpu_mem_snapshot();
                                 let load1 = crate::sysinfo::read_loadavg().map(|l| l.0);
+                                // 网络速率（H11）：与上次采样的差值 / 间隔
+                                let net_rate = (|| -> Option<(f64, f64)> {
+                                    static LAST_NET: std::sync::Mutex<Option<(u64, u64, std::time::Instant)>> =
+                                        std::sync::Mutex::new(None);
+                                    let totals = crate::sysinfo::read_net_totals()?;
+                                    let mut prev = LAST_NET.lock().ok()?;
+                                    let dt = match *prev {
+                                        Some((_, _, t)) => t.elapsed().as_secs_f64(),
+                                        None => 0.0,
+                                    };
+                                    let rate = if dt > 1.0 {
+                                        Some((
+                                            (totals.0.saturating_sub(prev.map(|p| p.0).unwrap_or(totals.0))) as f64 / dt / 1024.0,
+                                            (totals.1.saturating_sub(prev.map(|p| p.1).unwrap_or(totals.1))) as f64 / dt / 1024.0,
+                                        ))
+                                    } else {
+                                        None
+                                    };
+                                    *prev = Some((totals.0, totals.1, std::time::Instant::now()));
+                                    rate
+                                })();
                                 let mut list = settings::load_metrics_from(&dir);
                                 list.push(settings::MetricsSample {
                                     ts_ms: std::time::SystemTime::now()
@@ -260,6 +281,8 @@ pub fn run() {
                                     cpu,
                                     mem,
                                     load1,
+                                    net_rx: net_rate.map(|n| n.0),
+                                    net_tx: net_rate.map(|n| n.1),
                                 });
                                 settings::save_metrics_to(&dir, &mut list);
                             }
@@ -367,6 +390,7 @@ pub fn run() {
             files::reveal_path,
             files::open_text,
             files::copy_text,
+            notify::webhook_test,
             sysinfo::get_sysinfo,
             settings::get_settings,
             settings::first_run_check,

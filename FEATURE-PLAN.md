@@ -173,3 +173,5 @@
 | 项目框架过滤：Projects 页框架 chips 一键过滤（G8 延伸） | 界面美化 | P3 | 自主规划（G8 延伸） | ✅ 1.0.9 |
 | Redis 键空间统计：info keyspace/memory 解析（db 键数/过期数/内存）+ 键值浏览 tab 统计行 | 功能丰富性 | P3 | 自主规划（对标 FlyEnv Redis 客户端） | ✅ 1.1.0 |
 | 文档站 1.0.x 补录：向导/站点独立日志/批量探活/搜索/Compose 操作/新检查器写入 docs | 文档 | P3 | 自主规划（文档跟进） | ✅ 1.1.0 |
+| Webhook 测试发送：通知卡「发送测试」按钮即时验证 URL/格式（webhook_test 命令） | 操作性 | P3 | 自主规划（排障） | ✅ 1.1.1 |
+| 网络吞吐趋势：netstat -ib 接口去重解析 + MetricsSample net_rx/net_tx（KB/s）+ 总览第 4 tile ↓↑ 读数 + 30s 回读 | 界面美化 | P3 | 自主规划（G6 延伸） | ✅ 1.1.1 |

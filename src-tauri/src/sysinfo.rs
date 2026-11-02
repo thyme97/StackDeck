@@ -114,6 +114,43 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
     parse_memory(&stat, memsize)
 }
 
+/// netstat -ib 解析（H11）：全接口累计收发字节（排除 lo*；同接口多协议行计数相同，按名去重）。
+/// 列从行尾取：Ibytes = 倒数第 5 列、Obytes = 倒数第 2 列（有无 Address/Coll 两种行形都成立）。
+pub fn parse_netstat_ib(text: &str) -> (u64, u64) {
+    let mut rx = 0u64;
+    let mut tx = 0u64;
+    let mut seen = std::collections::HashSet::new();
+    for line in text.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 10 || cols[0].starts_with("lo") {
+            continue;
+        }
+        if !seen.insert(cols[0].to_string()) {
+            continue;
+        }
+        if let (Ok(i), Ok(o)) = (
+            cols[cols.len() - 5].parse::<u64>(),
+            cols[cols.len() - 2].parse::<u64>(),
+        ) {
+            rx = rx.saturating_add(i);
+            tx = tx.saturating_add(o);
+        }
+    }
+    (rx, tx)
+}
+
+/// 全接口累计收发字节（netstat -ib）
+pub fn read_net_totals() -> Option<(u64, u64)> {
+    let out = std::process::Command::new("/usr/sbin/netstat")
+        .args(["-ib"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(parse_netstat_ib(&String::from_utf8_lossy(&out.stdout)))
+}
+
 pub fn read_loadavg() -> Option<(f64, f64, f64)> {
     let out = std::process::Command::new("/usr/sbin/sysctl")
         .args(["-n", "vm.loadavg"])
@@ -174,6 +211,17 @@ pub fn get_sysinfo() -> SysInfo {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_netstat_ib() {
+        let text = "Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll\nlo0        16384 <Link#1>                      100 0 1000 100 0 1000 0\nlo0        16384 127           localhost       100 - 1000 100 - 1000 -\nen0        1500 <Link#2>                     5000 0 900000 4200 0 120000 0\nen0        1500 192           192.168.1.5     5000 - 900000 4200 - 120000 -\n";
+        // lo* 排除；en0 两种行形只计一次 → rx=900000 tx=120000
+        assert_eq!(parse_netstat_ib(text), (900_000, 120_000));
+        assert_eq!(parse_netstat_ib(""), (0, 0));
+        assert_eq!(parse_netstat_ib("Name Mtu\n"), (0, 0));
+    }
+
     use super::*;
 
     const TOP: &str = "Processes: 500 total\nCPU usage: 5.20% user, 3.10% sys, 91.70% idle\nLoad Avg: 1.5, 2.1, 1.8\n";

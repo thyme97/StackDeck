@@ -320,9 +320,12 @@ const sys = ref<SysInfo | null>(null)
 const cpuHistory = ref<number[]>([])
 const memHistory = ref<number[]>([])
 const loadHistory = ref<number[]>([])
+const netNow = ref<{ rx: number; tx: number } | null>(null)
+const netTotalHistory = ref<number[]>([])
+const netMax = computed(() => Math.max(64, ...netTotalHistory.value))
 const HISTORY_MAX = 40
 
-function pushHistory(cpu: number | null, mem: number, load1: number | null) {
+function pushHistory(cpu: number | null, mem: number, load1: number | null, net: { rx: number; tx: number } | null) {
   if (cpu != null) {
     cpuHistory.value.push(cpu)
     if (cpuHistory.value.length > HISTORY_MAX) cpuHistory.value.shift()
@@ -333,8 +336,33 @@ function pushHistory(cpu: number | null, mem: number, load1: number | null) {
     loadHistory.value.push(load1)
     if (loadHistory.value.length > HISTORY_MAX) loadHistory.value.shift()
   }
+  if (net) {
+    netNow.value = net
+    netTotalHistory.value.push(net.rx + net.tx)
+    if (netTotalHistory.value.length > HISTORY_MAX) netTotalHistory.value.shift()
+  }
 }
 let timer: number | undefined
+const tickN = ref(0)
+
+// 回读 metrics 尾样本刷新网络速率（netTotalHistory 与落盘历史对齐，只在样本足够新时追加）
+async function refreshNet() {
+  try {
+    const arr = (await invoke('metrics_load')) as { netRx?: number | null; netTx?: number | null; tsMs?: number }[]
+    if (!Array.isArray(arr) || !arr.length) return
+    const last = arr[arr.length - 1]
+    if (last.netRx == null || last.netTx == null) return
+    netNow.value = { rx: last.netRx, tx: last.netTx }
+    const total = last.netRx + last.netTx
+    const tail = netTotalHistory.value[netTotalHistory.value.length - 1]
+    if (tail === undefined || tail !== total) {
+      netTotalHistory.value.push(total)
+      if (netTotalHistory.value.length > HISTORY_MAX) netTotalHistory.value.shift()
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 async function loadSys() {
   try {
@@ -342,7 +370,8 @@ async function loadSys() {
     pushHistory(
       sys.value?.cpuUsage ?? null,
       sys.value?.memTotal && sys.value?.memUsed != null ? (sys.value.memUsed / sys.value.memTotal) * 100 : 0,
-      sys.value?.load1 ?? null
+      sys.value?.load1 ?? null,
+      null
     )
   } catch {
     /* ignore */
@@ -353,11 +382,14 @@ onMounted(() => {
   // 跨重启趋势：先读落盘指标历史（cap 120，取最近 40 对齐 Sparkline）
   invoke('metrics_load')
     .then((list) => {
-      const arr = list as { cpu: number | null; mem: number; load1?: number | null }[]
+      const arr = list as { cpu: number | null; mem: number; load1?: number | null; netRx?: number | null; netTx?: number | null }[]
       if (Array.isArray(arr) && arr.length) {
         cpuHistory.value = arr.slice(-HISTORY_MAX).filter((x) => x.cpu != null).map((x) => x.cpu as number)
         memHistory.value = arr.slice(-HISTORY_MAX).map((x) => x.mem)
         loadHistory.value = arr.slice(-HISTORY_MAX).filter((x) => x.load1 != null).map((x) => x.load1 as number)
+        const nets = arr.slice(-HISTORY_MAX).filter((x) => x.netRx != null && x.netTx != null)
+        netTotalHistory.value = nets.map((x) => (x.netRx as number) + (x.netTx as number))
+        if (nets.length) netNow.value = { rx: nets[nets.length - 1].netRx as number, tx: nets[nets.length - 1].netTx as number }
       }
     })
     .catch(() => {})
@@ -366,6 +398,9 @@ onMounted(() => {
   timer = window.setInterval(() => {
     loadSys()
     loadProjects()
+    // 网络（H11）：速率来自后端落盘指标，每 6 拍（~30s）回读尾样本
+    tickN.value++
+    if (tickN.value % 6 === 0) refreshNet()
   }, 5000)
   loadEvents()
 })
@@ -455,6 +490,14 @@ async function toggle(id: string, running: boolean) {
         <div class="bar"><i :style="{ width: memPct + '%' }"></i></div>
         <Sparkline :values="memHistory" :max="100" :height="24" color="var(--accent-2)" show-latest />
         <Sparkline v-if="loadHistory.length >= 2" :values="loadHistory" :max="8" :height="24" color="#d98a1f" show-latest />
+      </div>
+      <div class="dash-tile">
+        <div class="num" style="font-size: 17px">
+          {{ netNow ? `↓${netNow.rx.toFixed(0)} ↑${netNow.tx.toFixed(0)}` : '—' }}
+          <span class="muted" style="font-size: 11px">KB/s</span>
+        </div>
+        <div class="label">{{ t('dash.netIo') }}</div>
+        <Sparkline v-if="netTotalHistory.length >= 2" :values="netTotalHistory" :max="netMax" :height="24" color="#3fb6a8" show-latest />
       </div>
       <div class="dash-tile">
         <div class="num" :style="diskPct != null && diskPct >= 90 ? 'color: var(--err)' : ''">
