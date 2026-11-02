@@ -1024,6 +1024,11 @@ export async function mockInvoke<T>(
       ] as T
     case 'files_hash_batch':
       return ((args.paths as string[]) || []).map(p => ({ path: p, hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', ok: true })) as T
+    case 'redis_bigkeys':
+      return [
+        { keyType: 'string', key: 'sess:abc123', size: '1024 bytes' },
+        { keyType: 'list', key: 'job:queue', size: '320 entries' }
+      ] as T
     case 'redis_keyspace':
       return [
         { db: 'db0', keys: 4, expires: 1, usedMemory: '1.02M' },

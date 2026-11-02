@@ -61,6 +61,27 @@ async function loadKeyspace() {
   }
 }
 
+// 大键扫描（L1）
+interface BigKey {
+  keyType: string
+  key: string
+  size: string
+}
+const bigKeys = ref<BigKey[]>([])
+const bigLoading = ref(false)
+const showBig = ref(false)
+async function loadBigKeys() {
+  bigLoading.value = true
+  try {
+    bigKeys.value = await invoke<BigKey[]>('redis_bigkeys', { port: port.value })
+    showBig.value = true
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    bigLoading.value = false
+  }
+}
+
 async function viewKey(key: string) {
   try {
     selectedKey.value = await invoke<RedisValue>('redis_get_value', {
@@ -111,6 +132,19 @@ onMounted(scan)
         <span v-if="loading" class="spin"></span>
         {{ t('common.search') }}
       </button>
+    </div>
+    <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 8px">
+      <button class="btn sm" :disabled="bigLoading" @click="loadBigKeys">
+        <span v-if="bigLoading" class="spin"></span>
+        {{ t('redis.bigKeys') }}
+      </button>
+    </div>
+    <div v-if="showBig && bigKeys.length" class="log-box mono" style="max-height: 160px; font-size: 11.5px; margin-bottom: 8px">
+      <div v-for="bk in bigKeys" :key="bk.key" style="display: flex; gap: 8px; padding: 2px 0">
+        <span class="tag" style="font-size: 9.5px">{{ bk.keyType }}</span>
+        <span style="flex: 1; cursor: pointer" :title="t('redis.viewKeyTip')" @click="viewKey(bk.key)">{{ bk.key }}</span>
+        <span class="muted">{{ bk.size }}</span>
+      </div>
     </div>
     <div v-if="keyspaces.length" class="muted mono" style="font-size: 10.5px; margin-bottom: 8px">
       <span

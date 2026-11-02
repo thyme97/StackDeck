@@ -418,6 +418,19 @@ const tabs: { id: Tab; label: () => string }[] = [
         <button class="btn" :class="settings.settings.theme === 'system' ? 'primary' : ''" @click="save({ theme: 'system' })">
           {{ t('settings.themeSystem') }}
         </button>
+        <input
+          type="color"
+          class="input"
+          style="width: 46px; padding: 2px"
+          :value="settings.settings.accentColor || '#6ee7b7'"
+          :title="t('settings.accentColor')"
+          @input="save({ accentColor: ($event.target as HTMLInputElement).value })"
+        />
+        <button
+          v-if="settings.settings.accentColor"
+          class="btn"
+          @click="save({ accentColor: '' })"
+        >{{ t('settings.accentReset') }}</button>
       </div>
 
       <h3 style="margin-top: 20px">{{ t('settings.language') }}</h3>

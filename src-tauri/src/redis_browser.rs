@@ -80,6 +80,48 @@ pub fn parse_used_memory(text: &str) -> String {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RedisBigKey {
+    pub key_type: String,
+    pub key: String,
+    pub size: String,
+}
+
+/// 解析 `redis-cli --bigkeys` 的 Biggest 行（纯函数）
+/// 形如：Biggest string found 'mykey' has 10 bytes / Biggest list found 'l' has 3 entries
+pub fn parse_bigkeys(text: &str) -> Vec<RedisBigKey> {
+    let mut out = vec![];
+    for line in text.lines() {
+        let l = line.trim();
+        let Some(rest) = l.strip_prefix("Biggest ") else { continue };
+        let Some((t, rest)) = rest.split_once(" found ") else { continue };
+        let Some(k0) = rest.split('\'').nth(1) else { continue };
+        let Some(size) = rest.split(" has ").nth(1) else { continue };
+        out.push(RedisBigKey {
+            key_type: t.to_string(),
+            key: k0.to_string(),
+            size: size.trim_end_matches('.').to_string(),
+        });
+    }
+    out
+}
+
+/// 大键扫描（L1）
+#[tauri::command(async)]
+pub fn redis_bigkeys(port: u16) -> Result<Vec<RedisBigKey>, String> {
+    let bin = redis_cli()?;
+    let port_str = port.to_string();
+    let out = Command::new(&bin)
+        .args(["--raw", "-p", &port_str, "--bigkeys"])
+        .output()
+        .map_err(|e| format!("redis-cli 执行失败: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    Ok(parse_bigkeys(&String::from_utf8_lossy(&out.stdout)))
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RedisKeyspace {
     pub db: String,
     pub keys: u64,
@@ -288,6 +330,18 @@ mod tests {
         assert_eq!(ks[1], ("db1".to_string(), 10, 0));
         assert!(parse_keyspace("").is_empty());
         assert!(parse_keyspace("# Keyspace\n").is_empty());
+    }
+
+    #[test]
+    fn test_parse_bigkeys() {
+        let text = "-------- summary -------\nSampled 5 keys in the keyspace!\n\nBiggest string found 'sess:abc' has 1024 bytes\nBiggest list found 'queue' has 320 entries\nBiggest hash found 'user:1' has 12 fields\n";
+        let ks = parse_bigkeys(text);
+        assert_eq!(ks.len(), 3);
+        assert_eq!(ks[0].key_type, "string");
+        assert_eq!(ks[0].key, "sess:abc");
+        assert_eq!(ks[0].size, "1024 bytes");
+        assert_eq!(ks[2].size, "12 fields");
+        assert!(parse_bigkeys("Sampled 0 keys!\n").is_empty());
     }
 
     #[test]

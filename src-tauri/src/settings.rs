@@ -74,6 +74,9 @@ pub struct Settings {
     /// 项目收藏置顶（J1：id 列表，Projects 页置顶排序）
     #[serde(default)]
     pub pinned_projects: Vec<String>,
+    /// 主题色（L2：空 = 默认 accent；#RRGGBB 覆盖 --accent）
+    #[serde(default)]
+    pub accent_color: String,
     /// 通知 webhook URL（空 = 关闭；告警外送）
     #[serde(default)]
     pub notify_webhook: String,
@@ -123,6 +126,7 @@ impl Default for Settings {
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::new(),
             pinned_projects: Vec::new(),
+            accent_color: String::new(),
             notify_webhook: String::new(),
             notify_webhook_kind: "feishu".into(),
             custom_services: vec![],
@@ -820,6 +824,7 @@ mod tests {
         let s = Settings {
             clipboard_watch: true,
             pinned_projects: Vec::new(),
+            accent_color: String::new(),
             theme: "light".into(),
             locale: "en".into(),
             refresh_sec: 10,

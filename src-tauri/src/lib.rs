@@ -477,6 +477,7 @@ pub fn run() {
             diagnostics::run_diagnostics,
             redis_browser::redis_scan,
             redis_browser::redis_keyspace,
+            redis_browser::redis_bigkeys,
             redis_browser::redis_get_value,
             redis_browser::redis_delete_key,
             redis_browser::redis_expire,
