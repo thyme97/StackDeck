@@ -663,6 +663,82 @@ pub fn site_conf_test(server: String) -> String {
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AccessLogStats {
+    pub ips: Vec<(String, u32)>,
+    pub paths: Vec<(String, u32)>,
+    pub statuses: Vec<(String, u32)>,
+    pub total: usize,
+    pub unparsed: usize,
+}
+
+/// 解析 nginx combined 访问日志（L3：Top 统计，纯函数）
+/// 行形：1.2.3.4 - - [10/Nov/2026:08:00:00 +0800] "GET /path HTTP/1.1" 200 123 "ref" "ua"
+pub fn parse_access_log(text: &str, top: usize) -> AccessLogStats {
+    use std::collections::HashMap;
+    let mut ips: HashMap<String, u32> = HashMap::new();
+    let mut paths: HashMap<String, u32> = HashMap::new();
+    let mut statuses: HashMap<String, u32> = HashMap::new();
+    let mut total = 0usize;
+    let mut unparsed = 0usize;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.is_empty() {
+            continue;
+        }
+        total += 1;
+        let Some((ip, rest)) = l.split_once(' ') else {
+            unparsed += 1;
+            continue;
+        };
+        if ip.is_empty() {
+            unparsed += 1;
+            continue;
+        }
+        *ips.entry(ip.to_string()).or_insert(0) += 1;
+        // "METHOD path PROTO" 取 path（去 query）
+        let path = rest
+            .split('"')
+            .nth(1)
+            .and_then(|req| req.split_whitespace().nth(1))
+            .map(|p| p.split('?').next().unwrap_or(p).to_string())
+            .unwrap_or_else(|| "-".into());
+        *paths.entry(path).or_insert(0) += 1;
+        // 状态码：引号后第一个 token
+        let status = rest
+            .split('"')
+            .nth(2)
+            .and_then(|seg| seg.split_whitespace().next())
+            .unwrap_or("-")
+            .to_string();
+        *statuses.entry(status).or_insert(0) += 1;
+    }
+    let topn = |m: HashMap<String, u32>| -> Vec<(String, u32)> {
+        let mut v: Vec<(String, u32)> = m.into_iter().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v.truncate(top);
+        v
+    };
+    AccessLogStats {
+        ips: topn(ips),
+        paths: topn(paths),
+        statuses: topn(statuses),
+        total,
+        unparsed,
+    }
+}
+
+/// 访问日志分析（L3 命令）：尾读 N 行 + 聚合
+#[tauri::command(async)]
+pub fn analyze_access_log(path: String, lines: Option<u32>) -> Result<AccessLogStats, String> {
+    if path.contains("..") {
+        return Err(format!("非法路径: {path}"));
+    }
+    let n = lines.unwrap_or(1000).clamp(50, 5000);
+    let text = crate::files::tail_file(path, Some(n))?;
+    Ok(parse_access_log(&text, 10))
+}
+
 /// 尽力刷新 nginx（nginx -s reload），返回说明文本
 #[tauri::command(async)]
 pub fn reload_nginx() -> String {
@@ -827,6 +903,18 @@ pub fn open_site_url(domain: String, port: u16, ssl: bool) -> Result<(), String>
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn test_parse_access_log() {
+        let raw = "1.2.3.4 - - [10/Nov/2026:08:00:00 +0800] \"GET /api/x?a=1 HTTP/1.1\" 200 123 \"-\" \"ua\"\n1.2.3.4 - - [10/Nov/2026:08:00:01 +0800] \"GET /api/x HTTP/1.1\" 200 5 \"-\" \"ua\"\n1.2.3.4 - - [10/Nov/2026:08:00:02 +0800] \"POST /api/y HTTP/1.1\" 404 0 \"-\" \"ua\"\n5.6.7.8 - - [10/Nov/2026:08:00:03 +0800] \"GET / HTTP/1.1\" 200 10 \"-\" \"ua\"\n";
+        let st = parse_access_log(raw, 10);
+        assert_eq!(st.total, 4);
+        assert_eq!(st.unparsed, 0);
+        assert_eq!(st.ips[0], ("1.2.3.4".to_string(), 3));
+        assert_eq!(st.paths[0], ("/api/x".to_string(), 2));
+        assert!(st.paths.iter().all(|(p, _)| !p.contains('?')));
+        assert_eq!(st.statuses.iter().find(|(s, _)| s == "404").map(|(_, n)| *n), Some(1));
+    }
     use super::*;
 
     #[test]

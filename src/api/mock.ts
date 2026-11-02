@@ -1175,6 +1175,14 @@ export async function mockInvoke<T>(
       return `已导出到 ${args.dest}（mock 12 条）` as T
     case 'events_clear':
       return 12 as T
+    case 'analyze_access_log':
+      return {
+        ips: [['127.0.0.1', 42], ['192.168.1.8', 17]],
+        paths: [['/api/v1/users', 30], ['/', 12]],
+        statuses: [['200', 48], ['404', 6], ['500', 2]],
+        total: 58,
+        unparsed: 0
+      } as T
     case 'hosts_profile_import':
       return { name: (args as { name: string }).name, savedAtMs: Date.now(), entryCount: 3 } as T
     case 'crontab_validate':

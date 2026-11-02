@@ -438,6 +438,7 @@ pub fn run() {
             sites::sync_sites_hosts_cmd,
             sites::nginx_test,
             sites::site_conf_test,
+            sites::analyze_access_log,
             crontab::get_crontab,
             crontab::cron_snapshots_list,
             crontab::crontab_validate,

@@ -185,6 +185,26 @@ async function checkConfAll() {
   }
 }
 
+// 访问日志分析（L3）
+interface AccessLogStats {
+  ips: [string, number][]
+  paths: [string, number][]
+  statuses: [string, number][]
+  total: number
+  unparsed: number
+}
+const logStats = ref<AccessLogStats | null>(null)
+const logStatsDomain = ref('')
+async function analyzeSite(s: Site) {
+  const path = `/opt/homebrew/var/log/nginx/${s.domain}.access.log`
+  logStatsDomain.value = s.domain
+  try {
+    logStats.value = await invoke<AccessLogStats>('analyze_access_log', { path, lines: 1000 })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 // SSL 证书点击重签（K1）：mkcert 覆盖生成
 async function regenCert(s: Site) {
   if (!(await confirmDialog(t('sites.sslRegenConfirm', { domain: s.domain })))) return
@@ -294,6 +314,7 @@ function siteMenu(e: MouseEvent, s: Site) {
     { label: s.enabled ? t('sites.disableAction') : t('sites.enableAction'), action: () => quickToggle(s) },
     { label: t('sites.errorLog'), action: () => siteLog(s, 'error') },
     { label: t('sites.accessLog'), action: () => siteLog(s, 'access') },
+    { label: t('sites.logAnalyze'), action: () => analyzeSite(s) },
     { label: t('common.copyPath'), action: () => {
       void navigator.clipboard.writeText(s.root).catch(() => invoke('copy_text', { text: s.root }))
       toasts.success(t('common.copied'))
@@ -451,6 +472,7 @@ onMounted(() => {
           {{ t('sites.php') }}<template v-if="!phpRunning()"> ⚠  <Modal v-if="logFile" :title="t('sites.logTitle')" :subtitle="logFile" @close="logFile = ''">
     <FileViewer :path="logFile" />
   </Modal>
+
 </template>
         </span>
         <span
@@ -621,6 +643,29 @@ onMounted(() => {
       <button class="btn" @click="showConf = false">{{ t('common.close') }}</button>
     </template>
   </Modal>
+      <Modal v-if="logStats" :title="t('sites.logAnalyze')" :subtitle="logStatsDomain" @close="logStats = null">
+        <div class="mono" style="font-size: 11.5px; display: grid; gap: 10px">
+          <div class="muted">{{ t('sites.logTotal', { n: logStats.total }) }}</div>
+          <div>
+            <div class="muted" style="margin-bottom: 4px">Top IP</div>
+            <div v-for="[ip, n] in logStats.ips" :key="ip" style="display: flex; padding: 1px 0">
+              <span style="flex: 1">{{ ip }}</span><span class="muted">{{ n }}</span>
+            </div>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom: 4px">{{ t('sites.logTopPaths') }}</div>
+            <div v-for="[pth, n] in logStats.paths" :key="pth" style="display: flex; padding: 1px 0">
+              <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ pth }}</span><span class="muted">{{ n }}</span>
+            </div>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom: 4px">{{ t('sites.logStatuses') }}</div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+              <span v-for="[sc, n] in logStats.statuses" :key="sc" class="tag mono" :class="sc.startsWith('2') ? 'ok' : sc.startsWith('5') ? 'err' : ''" style="font-size: 11px">{{ sc }} ×{{ n }}</span>
+            </div>
+          </div>
+        </div>
+      </Modal>
 </template>
 
 <style scoped>
