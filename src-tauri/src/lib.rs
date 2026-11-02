@@ -554,6 +554,7 @@ pub fn run() {
             docker_cli::docker_container_detail,
             docker_cli::docker_compose_action,
             docker_cli::docker_compose_logs,
+            docker_cli::docker_daemon_status,
             mock_server::mock_server_start,
             mock_server::mock_server_stop,
             mock_server::mock_server_list,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { errText } from '../utils'
+import { useCopy } from '../composables/useCopy'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { invoke, listen } from '../api/client'
@@ -25,6 +26,7 @@ import Sparkline from '../components/Sparkline.vue'
 const services = useServicesStore()
 const settings = useSettingsStore()
 const toasts = useToastStore()
+const { copy } = useCopy()
 const route = useRoute()
 onBeforeUnmount(() => stopResTimer())
 

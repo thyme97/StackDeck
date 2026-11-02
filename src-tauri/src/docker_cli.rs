@@ -356,6 +356,22 @@ pub fn parse_inspect(text: &str) -> Result<ContainerDetail, String> {
     })
 }
 
+/// daemon 可用性（J9：诊断与 Docker 页共用）
+pub fn daemon_ok() -> bool {
+    let Some(bin) = docker_bin() else { return false };
+    std::process::Command::new(&bin)
+        .args(["info", "--format", "ok"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// Docker daemon 状态（J9 命令：installed / running）
+#[tauri::command(async)]
+pub fn docker_daemon_status() -> (bool, bool) {
+    (docker_bin().is_some(), daemon_ok())
+}
+
 /// 容器详情（H18）命令包装
 #[tauri::command(async)]
 pub fn docker_container_detail(name: String) -> Result<ContainerDetail, String> {

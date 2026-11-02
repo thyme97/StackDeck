@@ -165,7 +165,9 @@ const rowsData = ref<TableRows>({ columns: [], rows: [] })
 const schema = ref<[string, string, boolean, boolean][]>([])
 const rowCount = ref(0)
 const page = ref(0)
-const pageSize = 50
+// 每页行数（J14）：可选 20/50/100
+const pageSizeOptions = [20, 50, 100]
+const pageSize = ref(50)
 const browseLoading = ref(false)
 
 async function openBrowse(name: string) {
@@ -198,7 +200,7 @@ async function loadRows() {
     const [rows, n, sch] = await Promise.all([
       invoke<TableRows>('db_table_rows', {
         serviceId: props.serviceId, port: props.port, name: browseDb.value,
-        table: activeTable.value, limit: pageSize, offset: page.value * pageSize
+        table: activeTable.value, limit: pageSize.value, offset: page.value * pageSize.value
       }),
       invoke<number>('db_table_count', {
         serviceId: props.serviceId, port: props.port, name: browseDb.value, table: activeTable.value
@@ -219,7 +221,7 @@ async function loadRows() {
   }
 }
 
-const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize))
+const totalPages = () => Math.max(1, Math.ceil(rowCount.value / pageSize.value))
 
 // ---- 只读 SQL 查询执行器（SELECT/SHOW/DESCRIBE/EXPLAIN 白名单，后端校验）----
 const sqlOpen = ref(false)
@@ -347,6 +349,17 @@ async function copyCsv(columns: string[], rows: string[][]) {
           </table>
         </div>
         <div v-else-if="!browseLoading" class="empty" style="padding: 12px 0">{{ t('db.tableEmpty') }}</div>
+        <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px">
+          <span class="muted" style="font-size: 11.5px">{{ t('db.pageSize') }}</span>
+          <select
+            class="input"
+            style="width: 90px"
+            :value="pageSize"
+            @change="pageSize = Number(($event.target as HTMLSelectElement).value); page = 0; loadRows()"
+          >
+            <option v-for="o in pageSizeOptions" :key="o" :value="o">{{ o }}</option>
+          </select>
+        </div>
         <div v-if="rowCount > pageSize" style="display: flex; gap: 8px; align-items: center">
           <button class="btn sm" :disabled="page === 0 || browseLoading" @click="page--; loadRows()">←</button>
           <span class="muted" style="font-size: 12px">{{ page + 1 }} / {{ totalPages() }}</span>

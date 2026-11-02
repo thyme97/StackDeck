@@ -29,6 +29,17 @@ const loading = ref(false)
 const logLoading = ref(false)
 const logsOfLabel = ref('')
 
+// daemon 状态（J9）
+const daemon = ref<{ installed: boolean; ok: boolean } | null>(null)
+async function loadDaemon() {
+  try {
+    const [installed, ok] = await invoke<[boolean, boolean]>('docker_daemon_status')
+    daemon.value = { installed, ok }
+  } catch {
+    daemon.value = null
+  }
+}
+
 // 容器详情（H18）
 interface ContainerDetail {
   name: string
@@ -161,12 +172,16 @@ async function composeViewLogs(name: string) {
 onMounted(() => {
   load()
   loadCompose()
+  loadDaemon()
 })
 </script>
 
 <template>
   <div class="card">
     <h3>{{ t('docker.title') }}</h3>
+    <div v-if="daemon && daemon.installed && !daemon.ok" class="tag warn" style="display: inline-block; font-size: 11.5px; padding: 5px 10px; margin-bottom: 8px">
+      ⚠ Docker daemon 未运行——启动 Docker Desktop 后可浏览与操作容器
+    </div>
     <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('docker.hint') }}</div>
     <div style="display: flex; gap: 8px; margin-bottom: 10px">
       <button class="btn sm primary" :disabled="loading" @click="load">
