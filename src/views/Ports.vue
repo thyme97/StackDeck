@@ -89,7 +89,27 @@ async function load() {
   }
 }
 
-const sortedWatchedFirst = computed(() => filtered.value)
+// 表头排序（H26）：port/pid/process 三列，点击切换升/降序；未排序保持关注置顶
+const sortKey = ref<'' | 'port' | 'pid' | 'command'>('')
+const sortDir = ref(1)
+function thSort(k: 'port' | 'pid' | 'command') {
+  if (sortKey.value === k) sortDir.value = -sortDir.value
+  else {
+    sortKey.value = k
+    sortDir.value = 1
+  }
+}
+const ind = (k: 'port' | 'pid' | 'command') => (sortKey.value === k ? (sortDir.value === 1 ? ' ▲' : ' ▼') : '')
+const sortedWatchedFirst = computed(() => {
+  const k = sortKey.value
+  if (!k) return filtered.value
+  return [...filtered.value].sort((a, b) => {
+    const va = a[k] as string | number
+    const vb = b[k] as string | number
+    const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb))
+    return cmp * sortDir.value
+  })
+})
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
   const base = entries.value.filter(
@@ -191,10 +211,10 @@ onBeforeUnmount(() => {
     <table class="table mono" v-if="filtered.length">
       <thead>
         <tr>
-          <th style="width: 132px">{{ t('ports.port') }}</th>
+          <th style="width: 132px; cursor: pointer" @click="thSort('port')">{{ t('ports.port') }}{{ ind('port') }}</th>
           <th>{{ t('ports.address') }}</th>
-          <th>{{ t('ports.process') }}</th>
-          <th style="width: 100px">{{ t('ports.pid') }}</th>
+          <th style="cursor: pointer" @click="thSort('command')">{{ t('ports.process') }}{{ ind('command') }}</th>
+          <th style="width: 100px; cursor: pointer" @click="thSort('pid')">{{ t('ports.pid') }}{{ ind('pid') }}</th>
           <th style="width: 110px">{{ t('ports.user') }}</th>
           <th style="width: 90px"></th>
         </tr>

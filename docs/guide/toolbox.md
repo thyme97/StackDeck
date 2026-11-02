@@ -22,4 +22,7 @@ Ping / DNS / HTTP 请求（历史回填）/ 系统代理 / DNS 通配符（dnsma
 
 - 剪贴板历史：1s 采样（可关）、搜索、📌 置顶、导出
 - Docker：容器表 + 日志 + start/stop/restart、Compose 项目（浏览 / start·stop·restart 项目级操作 / 项目日志，v1.0.7-1.0.8）
+- 容器详情（v1.1.5）：inspect 解析端口映射/挂载/重启策略/网络
+- JSON → TypeScript（v1.1.4）：嵌套展开、同形合并、混合 union，纯前端实时生成
+- 对比度检查（v1.1.7）：WCAG AA / AAA 四档判定 + 预览样例
 - 环境：npm/Composer 全局包（行内升级）、**LaunchAgents 自启动清单**
