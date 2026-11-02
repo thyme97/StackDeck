@@ -30,6 +30,16 @@ interface RawRow {
 type Row = EntryRow | RawRow
 
 const rows = ref<Row[]>([])
+// 搜索过滤（H14）：v-show 隐藏不匹配行——行内编辑/removeRow 依赖索引，不动数组
+const hostQuery = ref('')
+function rowVisible(r: Row): boolean {
+  const q = hostQuery.value.trim().toLowerCase()
+  if (!q) return true
+  if (r.type === 'raw') return r.text.toLowerCase().includes(q)
+  return (r.ip + ' ' + r.hostname + ' ' + r.aliases + ' ' + r.comment).toLowerCase().includes(q)
+}
+const entryRowCount = () => rows.value.filter((r) => r.type === 'entry').length
+const matchedCount = () => rows.value.filter(rowVisible).length
 const rawText = ref('')
 const rawMode = ref(false)
 const dirty = ref(false)
@@ -247,6 +257,7 @@ async function delProfile(name: string) {
     <button class="btn sm" :class="rawMode ? 'primary' : ''" @click="switchMode(true)">
       {{ t('hosts.rawMode') }}
     </button>
+    <input class="input" :placeholder="t('hosts.search')" v-model="hostQuery" style="width: 180px" />
   </div>
 
   <div class="card" style="margin-bottom: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
@@ -275,7 +286,7 @@ async function delProfile(name: string) {
       </thead>
       <tbody>
         <template v-for="(r, i) in rows" :key="i">
-          <tr v-if="r.type === 'entry'" :style="r.enabled ? '' : 'opacity: 0.5'">
+          <tr v-if="r.type === 'entry'" v-show="rowVisible(r)" :style="r.enabled ? '' : 'opacity: 0.5'">
             <td><input type="checkbox" v-model="r.enabled" @change="dirty = true" /></td>
             <td><input class="input mono" v-model="r.ip" style="width: 100%" @input="dirty = true" /></td>
             <td><input class="input mono" v-model="r.hostname" style="width: 100%" @input="dirty = true" /></td>
@@ -288,6 +299,9 @@ async function delProfile(name: string) {
         </template>
       </tbody>
     </table>
+    <div v-if="entryRowCount() > 0 && matchedCount() === 0" class="muted" style="text-align: center; padding: 18px 0; font-size: 12px">
+      {{ t('hosts.noMatch') }}
+    </div>
     <div v-else class="empty">{{ t('hosts.noEntries') }}</div>
   </div>
 

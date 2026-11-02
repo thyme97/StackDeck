@@ -171,6 +171,14 @@ function edit(s: Site) {
   syncHosts.value = false
 }
 
+// 克隆（H15）：复制 root/模板/端口/服务器/SSL 到新站点弹窗——域名留空强制填写，保存时生成新 id
+function clone(s: Site) {
+  editing.value = { ...s, id: '', domain: '', createdAt: 0, enabled: true, template: s.template || 'none' }
+  editingOriginal.value = JSON.stringify(editing.value)
+  syncHosts.value = true
+  toasts.success(t('sites.cloneHint'))
+}
+
 // 未保存提醒：弹窗内容与打开时快照不一致时，关闭需确认
 const editingOriginal = ref('')
 const editingDirty = computed(
@@ -228,6 +236,7 @@ function siteMenu(e: MouseEvent, s: Site) {
     { label: t('svc.probe'), action: () => probeSite(s) },
     { label: t('sites.errorLog'), action: () => siteLog(s, 'error') },
     { label: t('sites.accessLog'), action: () => siteLog(s, 'access') },
+    { label: t('sites.clone'), action: () => clone(s) },
     {
       label: t('svc.reveal'),
       action: () => {
