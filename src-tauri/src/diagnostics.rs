@@ -679,6 +679,23 @@ pub fn health_weekly_markdown(rows: &[(String, usize, usize, f64)], days: usize)
         out.push_str(&format!("| {name} | {ups} | {downs} | {rate:.1}% |\n"));
     }
     out.push_str(&format!("\n统计窗口：最近 {days} 天（30s 采样）\n"));
+    // M32：备份执行统计（近 7 天 db-backup 事件）
+    let events = crate::settings::load_service_events(&crate::mcp_data_dir(), 500);
+    let cutoff = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+        .saturating_sub(days as u64 * 86_400_000);
+    let mut ok_n = 0usize;
+    let mut fail_n = 0usize;
+    for e in &events {
+        if e.source == "db-backup" && e.timestamp_ms >= cutoff {
+            if e.ok { ok_n += 1 } else { fail_n += 1 }
+        }
+    }
+    if ok_n + fail_n > 0 {
+        out.push_str(&format!("\n数据库备份（近 {days} 天）：成功 {ok_n} 次 / 失败 {fail_n} 次\n"));
+    }
     out
 }
 
@@ -820,10 +837,13 @@ pub fn build_support_bundle_md() -> String {
     if events.is_empty() {
         out.push_str("## 最近事件\n无\n\n");
     } else {
-        out.push_str("## 最近事件\n| 时间 | 服务 | 动作 |\n| --- | --- | --- |\n");
+        out.push_str("## 最近事件\n| 时间 | 服务 | 动作 | 来源 |\n| --- | --- | --- | --- |\n");
         for e in &events {
             let (y, mo, d, hh, mi, _) = ymd_hms(e.timestamp_ms / 1000);
-            out.push_str(&format!("| {y}-{mo:02}-{d:02} {hh:02}:{mi:02} | {} | {} |\n", e.service, e.action));
+            out.push_str(&format!(
+                "| {y}-{mo:02}-{d:02} {hh:02}:{mi:02} | {} | {} | {} |\n",
+                e.service, e.action, e.source
+            ));
         }
         out.push('\n');
     }

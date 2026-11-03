@@ -507,6 +507,7 @@ pub fn run() {
             projects::project_quick_create,
             projects::open_in_terminal,
             db_backup::db_backup_list,
+            db_backup::db_backup_last_run,
             diagnostics::support_bundle_save_to,
             db::db_list,
             db::db_create,

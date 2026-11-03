@@ -166,6 +166,18 @@ pub fn db_backup_run_now() -> Vec<RunResult> {
     force_all()
 }
 
+/// 上次定时执行日期（M31）：marker 文件内容（YYYYMMDD），格式化展示
+#[tauri::command(async)]
+pub fn db_backup_last_run() -> Option<String> {
+    let marker = crate::mcp_data_dir().join(".db-backup-last");
+    let raw = std::fs::read_to_string(marker).ok()?;
+    let raw = raw.trim().to_string();
+    if raw.len() != 8 || !raw.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("{}-{}-{}", &raw[..4], &raw[4..6], &raw[6..8]))
+}
+
 /// 定时备份文件列表（复用 BackupEntry）
 #[tauri::command(async)]
 pub fn db_backup_list() -> Vec<crate::settings::BackupEntry> {

@@ -121,6 +121,7 @@ interface DbBackupEntry {
   mtimeMs: number
 }
 const dbBackupFiles = ref<DbBackupEntry[]>([])
+const dbBackupLast = ref('')
 
 async function loadDbBackup() {
   dbBackupEnabled.value = settings.settings.dbBackupEnabled ?? false
@@ -130,6 +131,11 @@ async function loadDbBackup() {
     dbBackupFiles.value = (await invoke<DbBackupEntry[]>('db_backup_list')).slice(0, 5)
   } catch {
     dbBackupFiles.value = []
+  }
+  try {
+    dbBackupLast.value = (await invoke<string | null>('db_backup_last_run')) ?? ''
+  } catch {
+    dbBackupLast.value = ''
   }
 }
 
@@ -662,7 +668,10 @@ const tabs: { id: Tab; label: () => string }[] = [
     <!-- 数据库定时备份（M12） -->
     <div class="card">
       <h3>🗄️ {{ t('settings.dbBackup') }}</h3>
-      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.dbBackupHint') }}</p>
+      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">
+        {{ t('settings.dbBackupHint') }}
+        <span v-if="dbBackupLast" style="margin-left: 8px">{{ t('settings.dbBackupLast', { d: dbBackupLast }) }}</span>
+      </p>
       <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
         <label style="display: flex; gap: 6px; align-items: center; font-size: 12.5px">
           <input type="checkbox" v-model="dbBackupEnabled" />
