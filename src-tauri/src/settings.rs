@@ -86,6 +86,13 @@ pub struct Settings {
     /// 日志错误关键字告警开关（M7，默认开）
     #[serde(default = "default_true_watch")]
     pub log_alert_enabled: bool,
+    /// 数据库定时备份（M12）：开关 / 每日执行小时(0-23) / 每 family 保留份数
+    #[serde(default)]
+    pub db_backup_enabled: bool,
+    #[serde(default = "default_db_backup_hour")]
+    pub db_backup_hour: u32,
+    #[serde(default = "default_db_backup_keep")]
+    pub db_backup_keep: u32,
     /// 自定义服务（B4：用户注册的任意服务，只读纳管）
     #[serde(default)]
     pub custom_services: Vec<CustomServiceDef>,
@@ -133,6 +140,9 @@ impl Default for Settings {
             notify_webhook: String::new(),
             notify_webhook_kind: "feishu".into(),
             log_alert_enabled: true,
+            db_backup_enabled: false,
+            db_backup_hour: 3,
+            db_backup_keep: 7,
             custom_services: vec![],
         }
     }
@@ -354,6 +364,23 @@ pub fn load_auto_start(data_dir: &std::path::Path) -> (bool, Option<String>) {
         .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
         .map(|s| (s.auto_start_group, s.default_group_id))
         .unwrap_or((false, None))
+}
+
+fn default_db_backup_hour() -> u32 {
+    3
+}
+
+fn default_db_backup_keep() -> u32 {
+    7
+}
+
+/// 数据库定时备份配置（M12）：(enabled, hour, keep)
+pub fn load_db_backup(data_dir: &std::path::Path) -> (bool, u32, u32) {
+    std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| (s.db_backup_enabled, s.db_backup_hour, s.db_backup_keep))
+        .unwrap_or((false, 3, 7))
 }
 
 /// 日志错误关键字告警开关（M7；缺省开启）
@@ -860,6 +887,9 @@ mod tests {
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::from([("redis".to_string(), "主缓存".to_string())]),
             log_alert_enabled: true,
+            db_backup_enabled: false,
+            db_backup_hour: 3,
+            db_backup_keep: 7,
             custom_services: vec![CustomServiceDef {
                 id: "myapp".into(),
                 name: "My App".into(),

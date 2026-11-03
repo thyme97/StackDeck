@@ -107,6 +107,65 @@ async function saveWebhook() {
   }
 }
 
+// ===== 数据库定时备份（M12）=====
+const dbBackupEnabled = ref(false)
+const dbBackupHour = ref(3)
+const dbBackupKeep = ref(7)
+const dbBackupSaving = ref(false)
+const dbBackupRunning = ref(false)
+const dbBackupMsg = ref('')
+interface DbBackupEntry {
+  name: string
+  path: string
+  size: number
+  mtimeMs: number
+}
+const dbBackupFiles = ref<DbBackupEntry[]>([])
+
+async function loadDbBackup() {
+  dbBackupEnabled.value = settings.settings.dbBackupEnabled ?? false
+  dbBackupHour.value = settings.settings.dbBackupHour ?? 3
+  dbBackupKeep.value = settings.settings.dbBackupKeep ?? 7
+  try {
+    dbBackupFiles.value = (await invoke<DbBackupEntry[]>('db_backup_list')).slice(0, 5)
+  } catch {
+    dbBackupFiles.value = []
+  }
+}
+
+async function saveDbBackup() {
+  dbBackupSaving.value = true
+  try {
+    const hour = Math.min(23, Math.max(0, Math.round(dbBackupHour.value || 0)))
+    const keep = Math.min(90, Math.max(1, Math.round(dbBackupKeep.value || 7)))
+    await settings.save({ dbBackupEnabled: dbBackupEnabled.value, dbBackupHour: hour, dbBackupKeep: keep })
+    dbBackupHour.value = hour
+    dbBackupKeep.value = keep
+    toasts.success(t('settings.dbBackupSaved'))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    dbBackupSaving.value = false
+  }
+}
+
+async function runDbBackupNow() {
+  dbBackupRunning.value = true
+  dbBackupMsg.value = ''
+  try {
+    const rows = await invoke<{ service: string; ok: boolean; message: string }[]>('db_backup_run_now')
+    dbBackupMsg.value = rows.length
+      ? rows.map((r) => `${r.ok ? '✓' : '✕'} ${r.service}: ${r.message}`).join('\n')
+      : t('settings.dbBackupNoTarget')
+    if (rows.some((r) => r.ok)) toasts.success(t('settings.dbBackupDone'))
+    await loadDbBackup()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    dbBackupRunning.value = false
+  }
+}
+
 async function toggleLogAlert(e: Event) {
   const on = (e.target as HTMLInputElement).checked
   try {
@@ -273,6 +332,7 @@ onMounted(async () => {
 
   webhookUrl.value = settings.settings.notifyWebhook ?? ''
   webhookKind.value = settings.settings.notifyWebhookKind || 'feishu'
+  loadDbBackup()
   loadSnapshots()})
 
 // ===== 服务自动恢复看护（watchdog）=====
@@ -557,6 +617,41 @@ const tabs: { id: Tab; label: () => string }[] = [
         {{ t('settings.logAlert') }}
         <span class="muted" style="font-size: 11px">{{ t('settings.logAlertHint') }}</span>
       </label>
+    </div>
+
+    <!-- 数据库定时备份（M12） -->
+    <div class="card">
+      <h3>🗄️ {{ t('settings.dbBackup') }}</h3>
+      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.dbBackupHint') }}</p>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+        <label style="display: flex; gap: 6px; align-items: center; font-size: 12.5px">
+          <input type="checkbox" v-model="dbBackupEnabled" />
+          {{ t('settings.dbBackupEnabled') }}
+        </label>
+        <label style="display: flex; gap: 6px; align-items: center; font-size: 12.5px">
+          {{ t('settings.dbBackupHour') }}
+          <input class="input mono" type="number" min="0" max="23" v-model.number="dbBackupHour" style="width: 64px" />
+        </label>
+        <label style="display: flex; gap: 6px; align-items: center; font-size: 12.5px">
+          {{ t('settings.dbBackupKeep') }}
+          <input class="input mono" type="number" min="1" max="90" v-model.number="dbBackupKeep" style="width: 64px" />
+        </label>
+        <button class="btn sm primary" :disabled="dbBackupSaving" @click="saveDbBackup">
+          <span v-if="dbBackupSaving" class="spin"></span>{{ t('common.save') }}
+        </button>
+        <button class="btn sm" :disabled="dbBackupRunning" @click="runDbBackupNow">
+          <span v-if="dbBackupRunning" class="spin"></span>{{ t('settings.dbBackupNow') }}
+        </button>
+      </div>
+      <div v-if="dbBackupMsg" class="log-box mono" style="padding: 10px; max-height: 140px; margin-top: 10px; white-space: pre-wrap">{{ dbBackupMsg }}</div>
+      <div v-if="dbBackupFiles.length" style="margin-top: 10px">
+        <div class="muted" style="font-size: 11.5px; margin-bottom: 4px">{{ t('settings.dbBackupRecent') }}</div>
+        <div v-for="f in dbBackupFiles" :key="f.path" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12px">
+          <span class="mono">{{ f.name }}</span>
+          <span style="flex: 1"></span>
+          <span class="muted" style="font-size: 11px">{{ fmtSize(f.size) }} · {{ new Date(f.mtimeMs).toLocaleString() }}</span>
+        </div>
+      </div>
     </div>
 
     <!-- 环境快照恢复 -->

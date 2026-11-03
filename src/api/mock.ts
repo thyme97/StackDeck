@@ -707,6 +707,19 @@ export async function mockInvoke<T>(
       ] as T
     case 'devcache_clean':
       return `$ ${args.name} cache clean → ok\n[mock] 已释放缓存空间` as T
+    // 数据库定时备份（mock）
+    case 'db_backup_run_now':
+      return [
+        { service: 'mysql', ok: true, message: '/Users/me/db/mysql/db-mysql-20261103-030001.sql (mock)' },
+        { service: 'postgresql', ok: false, message: '备份失败: connection refused (mock)' }
+      ] as T
+    case 'db_backup_list':
+      return [
+        { name: 'db-mysql-20261103-030001.sql', path: '/mock/backups/db/db-mysql-20261103-030001.sql', size: 5242880, mtimeMs: Date.now() - 3600e3 },
+        { name: 'db-mysql-20261102-030001.sql', path: '/mock/backups/db/db-mysql-20261102-030001.sql', size: 5142272, mtimeMs: Date.now() - 90000e3 }
+      ] as T
+    case 'support_bundle_save_to':
+      return `${args.path} (mock)` as T
     // 数据库连接健康（mock）
     case 'db_health':
       return { ok: true, detail: 'mysqld is alive', latencyMs: 3 } as T

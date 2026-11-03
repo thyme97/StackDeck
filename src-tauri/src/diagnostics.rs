@@ -869,6 +869,17 @@ fn run_checks_inline() -> DiagnosticReport {
     run_checks(&catalog, &sites, &groups, &env, &hosts_raw, disk_free, &overrides, &cron_raw)
 }
 
+/// 诊断包另存为（M13）：生成内容写入用户指定路径
+#[tauri::command(async)]
+pub fn support_bundle_save_to(path: String) -> Result<String, String> {
+    let p = path.trim();
+    if p.is_empty() {
+        return Err("路径为空".into());
+    }
+    std::fs::write(p, build_support_bundle_md()).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(p.to_string())
+}
+
 /// 支持诊断包命令（M1）：落盘 app_data 并 reveal
 #[tauri::command(async)]
 pub fn support_bundle() -> Result<String, String> {

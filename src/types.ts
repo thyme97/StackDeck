@@ -250,6 +250,10 @@ export interface AppSettings {
   notifyWebhookKind?: string
   /** 日志错误关键字告警开关（M7，默认开） */
   logAlertEnabled?: boolean
+  /** 数据库定时备份（M12）：开关 / 每日小时(0-23) / 每 family 保留份数 */
+  dbBackupEnabled?: boolean
+  dbBackupHour?: number
+  dbBackupKeep?: number
 }
 
 export interface EnvVar {

@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { errText } from '../utils'
+import { saveFileDialog } from '../api/dialog'
 import { t } from '../i18n'
 import type { DiagnosticIssue, DiagnosticReport } from '../types'
 import EmptyState from '../components/EmptyState.vue'
@@ -100,6 +101,21 @@ async function exportWeekly() {
 
 // 支持诊断包（M1）
 const bundleBusy = ref(false)
+// 另存为（M13）：生成内容直接写入用户选择路径
+async function makeBundleSaveAs() {
+  const path = await saveFileDialog('support-bundle.md', [{ name: 'Markdown', extensions: ['md'] }])
+  if (!path) return
+  bundleBusy.value = true
+  try {
+    await invoke<string>('support_bundle_save_to', { path })
+    toasts.success(t('checkup.bundleDone') + ': ' + path)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    bundleBusy.value = false
+  }
+}
+
 async function makeBundle() {
   bundleBusy.value = true
   try {
@@ -256,6 +272,9 @@ onMounted(() => {
     <button class="btn" :disabled="bundleBusy" @click="makeBundle">
       <span v-if="bundleBusy" class="spin"></span>
       {{ t('checkup.bundle') }}
+    </button>
+    <button class="btn" :disabled="bundleBusy" @click="makeBundleSaveAs">
+      ⤓ {{ t('checkup.bundleSaveAs') }}
     </button>
     <button class="btn" :disabled="exporting || !report" @click="exportReport">
       <span v-if="exporting" class="spin"></span>
