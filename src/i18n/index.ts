@@ -1229,6 +1229,7 @@ const zh: Dict = {
   'palette.copyMcp': '复制 MCP 配置',
   'palette.supportBundle': '生成支持诊断包',
   'palette.weekly': '生成健康周报',
+  'palette.catProjects': '项目',
   'palette.refreshAll': '刷新全部数据'
 }
 
@@ -2458,6 +2459,7 @@ const en: Dict = {
   'palette.copyMcp': 'Copy MCP config',
   'palette.supportBundle': 'Generate support bundle',
   'palette.weekly': 'Generate health weekly report',
+  'palette.catProjects': 'Projects',
   'palette.refreshAll': 'Refresh all data'
 }
 

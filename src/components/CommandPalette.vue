@@ -31,6 +31,40 @@ interface Item {
   run: () => unknown
 }
 
+// M51：项目条目（懒加载；运行中=停止，未运行=启动）
+const projectItems = ref<Item[]>([])
+onMounted(async () => {
+  try {
+    const list = await invoke<{ id: string; name: string; path: string; running: { pid: number } | null }[]>('get_projects')
+    const out: Item[] = []
+    for (const p of list) {
+      out.push({
+        id: 'proj:' + p.id,
+        icon: '▶',
+        label: p.running ? `${p.name}（运行中 · 停止）` : p.name,
+        category: t('palette.catProjects'),
+        keywords: `project 项目 dev ${p.name} ${p.path}`,
+        run: async () => {
+          try {
+            if (p.running) {
+              await invoke('stop_project', { id: p.id })
+              toasts.success(t('projects.stopped') + ': ' + p.name)
+            } else {
+              await invoke('start_project', { id: p.id })
+              toasts.success(t('projects.started') + ': ' + p.name)
+            }
+          } catch (e) {
+            toasts.error(errText(e))
+          }
+        }
+      })
+    }
+    projectItems.value = out
+  } catch {
+    /* 项目目录不可用时静默 */
+  }
+})
+
 const items = computed<Item[]>(() => {
   const list: Item[] = []
   // 页面
@@ -56,6 +90,7 @@ const items = computed<Item[]>(() => {
   }
   // 服务操作（遵循设置里的可见性：null = 全部）
   const visible = settings.settings.enabledServices
+  list.push(...projectItems.value)
   for (const s of services.flat) {
     if (s.kind !== 'service') continue
     if (visible != null && !visible.includes(s.id)) continue

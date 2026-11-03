@@ -340,6 +340,7 @@ async function importData() {
     // 重新拉取设置与站点（主题/语言/列表即时生效）
     await settings.reload()
     await sites.load().catch(() => {})
+    await services.load().catch(() => {})
   } catch (e) {
     toasts.error(errText(e))
   } finally {
