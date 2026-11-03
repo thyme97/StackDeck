@@ -235,6 +235,8 @@
 | 定时备份失败 webhook 告警（tick 内 notify_async，与 M7 告警同通道） | 操作性 | P3 | 自主规划（备份可靠性） | ✅ 1.4.7 |
 | Laragon 式快速建站：项目页一键 Laravel（composer create-project）/ WordPress（wp core download）/ PHP 静态页骨架 | 功能丰富性 | P2 | 自主规划（对标 Laragon Quick create） | ✅ 1.4.8 |
 | 项目行右键「在终端打开」（open -a Terminal） | 操作性 | P3 | 自主规划 | ✅ 1.4.8 |
+| 快速建站后一键注册本地站点（save_site 复用：name.test 域名 + hosts 同步 + 模板匹配 wp/laravel） | 操作性 | P2 | 自主规划（M16→站点闭环） | ✅ 1.4.9 |
+| 事件时间线一键复制 Markdown 表格（剪贴板，粘进周报/工单即用） | 操作性 | P3 | 自主规划 | ✅ 1.4.9 |
 
 ### L 批：1.3.0 后迭代（自主规划，按优先级滚动）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

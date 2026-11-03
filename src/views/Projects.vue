@@ -37,10 +37,39 @@ async function quickCreate() {
     toasts.success(t('proj.qcDone', { path: p }))
     qcName.value = ''
     await scan()
+    await maybeRegisterSite(name, p)
   } catch (e) {
     toasts.error(errText(e))
   } finally {
     qcBusy.value = false
+  }
+}
+
+// 快速建站后一键注册本地站点（M18）：复用 save_site（nginx vhost + hosts 同步）
+async function maybeRegisterSite(name: string, path: string) {
+  const domain = `${name}.test`
+  if (!(await confirmDialog(t('proj.qcSiteAsk', { domain })))) return
+  try {
+    await invoke('save_site', {
+      site: {
+        id: '',
+        domain,
+        server: 'nginx',
+        root: path,
+        port: 80,
+        php: true,
+        ssl: false,
+        enabled: true,
+        createdAt: Math.floor(Date.now() / 1000),
+        template: qcKind.value === 'wp' ? 'wordpress' : qcKind.value === 'laravel' ? 'laravel' : 'none',
+        mode: 'static',
+        proxyPort: 0
+      },
+      sync_hosts: true
+    })
+    toasts.success(t('proj.qcSiteDone', { domain }))
+  } catch (e) {
+    toasts.error(errText(e))
   }
 }
 

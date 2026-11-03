@@ -265,6 +265,28 @@ async function exportEvents() {
   }
 }
 
+// 复制事件为 Markdown 表格（M19）：粘进周报/工单即用
+async function copyEventsMd() {
+  try {
+    const rows = filteredEvents.value.slice(0, 50)
+    if (!rows.length) return
+    const fmt = (ms: number) => new Date(ms).toLocaleString()
+    const md = [
+      '| 时间 | 服务 | 动作 | 来源 |',
+      '| --- | --- | --- | --- |',
+      ...rows.map((e) => `| ${fmt(e.timestampMs)} | ${e.service} | ${e.action.replace(/\|/g, '\\|')} | ${e.source} |`)
+    ].join('\n')
+    try {
+      await navigator.clipboard.writeText(md)
+    } catch {
+      await invoke('copy_text', { text: md })
+    }
+    toasts.success(t('dash.evCopied', { n: rows.length }))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function clearEvents() {
   if (!(await confirmDialog(t('dash.evClearConfirm')))) return
   try {
@@ -606,6 +628,7 @@ async function toggle(id: string, running: boolean) {
           style="font-size: 10.5px; padding: 2px 8px"
           @click="eventFilter = f"
         >{{ t('dash.ev' + f) }}</button>
+        <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evCopyMd')" @click="copyEventsMd">⧉</button>
         <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evExport')" @click="exportEvents">⤓</button>
         <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evClear')" @click="clearEvents">🗑</button>
       </span>
