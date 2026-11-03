@@ -19,6 +19,31 @@ const loading = ref(false)
 const scanning = ref(false)
 const scanRoot = ref('')
 
+// ===== 快速建站（M16，对标 Laragon Quick create）=====
+const qcKind = ref<'laravel' | 'wp' | 'plain'>('laravel')
+const qcName = ref('')
+const qcBusy = ref(false)
+async function quickCreate() {
+  const name = qcName.value.trim()
+  if (!name) return
+  const parent = scanRoot.value.trim()
+  if (!parent) {
+    toasts.error(t('proj.qcNoParent'))
+    return
+  }
+  qcBusy.value = true
+  try {
+    const p = await invoke<string>('project_quick_create', { kind: qcKind.value, name, parent })
+    toasts.success(t('proj.qcDone', { path: p }))
+    qcName.value = ''
+    await scan()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    qcBusy.value = false
+  }
+}
+
 const editing = ref<Project | null>(null)
 const logFor = ref<ProjectWithState | null>(null)
 const logText = ref('')
@@ -166,6 +191,9 @@ function projectMenu(e: MouseEvent, p: ProjectWithState) {
     })
   }
   items.push({ label: t('projects.log'), action: () => viewLog(p) })
+  items.push({ label: t('projects.openTerminal'), action: () => {
+    invoke('open_in_terminal', { path: p.path }).catch((err) => toasts.error(errText(err)))
+  } })
   items.push({
     label: t('svc.reveal'),
     action: () => {
@@ -256,6 +284,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <div class="card" style="padding: 12px 14px; margin-bottom: 12px">
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+      <h3 style="margin: 0; font-size: 13px">⚡ {{ t('proj.quickCreate') }}</h3>
+      <select class="input" v-model="qcKind" style="width: 150px">
+        <option value="laravel">Laravel</option>
+        <option value="wp">WordPress</option>
+        <option value="plain">{{ t('proj.qcPlain') }}</option>
+      </select>
+      <input
+        class="input mono"
+        v-model="qcName"
+        :placeholder="t('proj.qcNamePh')"
+        style="width: 200px"
+        @keyup.enter="quickCreate"
+      />
+      <button class="btn sm primary" :disabled="qcBusy || !qcName.trim()" @click="quickCreate">
+        <span v-if="qcBusy" class="spin"></span>{{ t('proj.qcGo') }}
+      </button>
+      <span class="muted" style="font-size: 11px">{{ t('proj.qcHint') }}</span>
+    </div>
+  </div>
   <div class="page-head">
     <h1>{{ t('nav.projects') }}</h1>
     <span class="spacer"></span>

@@ -501,6 +501,8 @@ pub fn run() {
             db::db_health,
             db_backup::db_backup_run_now,
             db_backup::db_restore,
+            projects::project_quick_create,
+            projects::open_in_terminal,
             db_backup::db_backup_list,
             diagnostics::support_bundle_save_to,
             db::db_list,

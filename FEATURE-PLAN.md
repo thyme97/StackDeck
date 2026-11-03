@@ -233,6 +233,8 @@
 | 诊断包另存为：生成内容直接写入用户选择路径（saveFileDialog） | 操作性 | P3 | 自主规划（求助工作流） | ✅ 1.4.6 |
 | 备份一键恢复：db_backup_list 行内「恢复」→ mysql stdin / psql -f 回灌（路径限定 backups/ + 双重确认 + 事件记录） | 功能丰富性 | P2 | 自主规划（备份闭环缺恢复半边） | ✅ 1.4.7 |
 | 定时备份失败 webhook 告警（tick 内 notify_async，与 M7 告警同通道） | 操作性 | P3 | 自主规划（备份可靠性） | ✅ 1.4.7 |
+| Laragon 式快速建站：项目页一键 Laravel（composer create-project）/ WordPress（wp core download）/ PHP 静态页骨架 | 功能丰富性 | P2 | 自主规划（对标 Laragon Quick create） | ✅ 1.4.8 |
+| 项目行右键「在终端打开」（open -a Terminal） | 操作性 | P3 | 自主规划 | ✅ 1.4.8 |
 
 ### L 批：1.3.0 后迭代（自主规划，按优先级滚动）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

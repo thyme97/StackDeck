@@ -592,6 +592,101 @@ pub fn parse_framework_from_pkgjson(json_str: &str) -> Option<String> {
     Some(framework.to_string())
 }
 
+/// 项目名白名单（纯函数）：字母/数字/-/_，1~64，不以 - 开头
+pub fn valid_project_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// quick-create 命令构建（纯函数）：(bin 候选, 参数)
+pub fn create_plan(kind: &str, name: &str) -> Result<(Vec<&'static str>, Vec<String>), String> {
+    match kind {
+        "laravel" => Ok((
+            vec!["composer"],
+            vec![
+                "create-project".into(),
+                "--prefer-dist".into(),
+                "laravel/laravel".into(),
+                name.to_string(),
+            ],
+        )),
+        "wp" => Ok((
+            vec!["wp"],
+            vec!["core".into(), "download".into(), format!("--path={name}")],
+        )),
+        _ => Err("未知项目类型".into()),
+    }
+}
+
+/// 快速建站（M16，对标 Laragon Quick create）：laravel/wp 走官方 CLI，plain 生成 PHP 静态骨架
+#[tauri::command(async)]
+pub fn project_quick_create(kind: String, name: String, parent: String) -> Result<String, String> {
+    let n = name.trim();
+    if !valid_project_name(n) {
+        return Err("项目名不合法（仅字母/数字/-/_，1~64 位）".into());
+    }
+    let parent_p = std::path::Path::new(parent.trim());
+    if !parent_p.is_dir() {
+        return Err("父目录不存在".into());
+    }
+    let target = parent_p.join(n);
+    if target.exists() {
+        return Err(format!("目录已存在: {}", target.display()));
+    }
+    if kind == "plain" {
+        std::fs::create_dir_all(&target).map_err(|e| format!("创建失败: {e}"))?;
+        std::fs::write(
+            target.join("index.php"),
+            format!("<?php
+// Created by StackDeck quick-create
+echo 'Hello from {n}';
+"),
+        )
+        .map_err(|e| format!("写入失败: {e}"))?;
+        return Ok(target.to_string_lossy().into_owned());
+    }
+    let (bins, args) = create_plan(&kind, n)?;
+    let Some(bin) = bins
+        .iter()
+        .find_map(|b| crate::util::find_binary(b, false))
+    else {
+        return Err(format!(
+            "未找到 {}（{}）",
+            bins[0],
+            if kind == "wp" { "brew install wp-cli" } else { "brew install composer" }
+        ));
+    };
+    let out = std::process::Command::new(bin)
+        .current_dir(parent_p)
+        .args(&args)
+        .output()
+        .map_err(|e| format!("执行失败: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let tail: String = err.trim().chars().rev().take(400).collect::<Vec<_>>().into_iter().rev().collect();
+        return Err(format!("创建失败: {tail}"));
+    }
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// 在终端打开目录（M17）
+#[tauri::command(async)]
+pub fn open_in_terminal(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(path.trim());
+    if !p.is_dir() {
+        return Err("目录不存在".into());
+    }
+    std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Terminal", &p.to_string_lossy()])
+        .output()
+        .map_err(|e| format!("打开失败: {e}"))?;
+    Ok(())
+}
+
 /// composer.json → Laravel（纯函数）
 pub fn parse_framework_from_composer(json_str: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(json_str).ok()?;
@@ -609,6 +704,28 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn test_valid_project_name() {
+        assert!(valid_project_name("my-app"));
+        assert!(valid_project_name("blog_2026"));
+        assert!(!valid_project_name(""));
+        assert!(!valid_project_name("-lead"));
+        assert!(!valid_project_name("a b"));
+        assert!(!valid_project_name(&"x".repeat(65)));
+    }
+
+    #[test]
+    fn test_create_plan() {
+        let (bins, args) = create_plan("laravel", "shop").unwrap();
+        assert_eq!(bins, vec!["composer"]);
+        assert_eq!(args[2], "laravel/laravel");
+        assert_eq!(args[3], "shop");
+        let (bins2, args2) = create_plan("wp", "blog").unwrap();
+        assert_eq!(bins2, vec!["wp"]);
+        assert_eq!(args2[2], "--path=blog");
+        assert!(create_plan("nope", "x").is_err());
     }
 
     #[test]
