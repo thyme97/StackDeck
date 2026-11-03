@@ -56,6 +56,10 @@ async function applyFix(issue: DiagnosticIssue) {
       case 'sync-hosts':
         await invoke('sync_sites_hosts_cmd')
         break
+      case 'regen-cert':
+        await invoke('mkcert_generate', { domain: issue.fixArg ?? '' })
+        toasts.success(t('sites.sslRegenDone', { domain: issue.fixArg ?? '' }))
+        break
       case 'copy-path-hint': {
         // 从 issue.detail 提取失效目录，生成 sed 风格排查命令复制
         const dirs = (issue.detail.match(/以下目录已不存在：([^。]+)。/) ?? [])[1] ?? ''

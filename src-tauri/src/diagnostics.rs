@@ -570,6 +570,43 @@ fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
     ));
 }
 
+/// 纯函数（M2）：单张证书 → 体检问题。过期=error，30 天内到期=warn，正常=None
+fn cert_issue(domain: &str, expired: bool, expiring_soon: bool, end_date: &str) -> Option<DiagnosticIssue> {
+    if expired {
+        Some(issue(
+            "cert-expired",
+            "error",
+            format!("站点 {domain} 的 SSL 证书已过期"),
+            format!("证书已于 {end_date} 过期，浏览器将直接拒绝访问——请在站点页点击 SSL 徽标重新签发（mkcert）。"),
+            Some("regen-cert"),
+            Some(domain.to_string()),
+        ))
+    } else if expiring_soon {
+        Some(issue(
+            "cert-expiring",
+            "warn",
+            format!("站点 {domain} 的 SSL 证书 30 天内到期"),
+            format!("证书到期时间 {end_date}，到期后浏览器将报证书错误——建议尽快重新签发（mkcert 有效期约 2~3 年）。"),
+            Some("regen-cert"),
+            Some(domain.to_string()),
+        ))
+    } else {
+        None
+    }
+}
+
+/// 检查 19（M2）：启用 SSL 的站点，其证书已过期或 30 天内到期（复用 certs 的 openssl -checkend 判定）
+fn check_cert_expiry(sites: &[crate::sites::Site], out: &mut Vec<DiagnosticIssue>) {
+    let certs = crate::certs::list_certs();
+    for s in sites.iter().filter(|s| s.ssl) {
+        if let Some(c) = certs.iter().find(|c| c.domain == s.domain) {
+            if let Some(i) = cert_issue(&s.domain, c.expired, c.expiring_soon, &c.end_date) {
+                out.push(i);
+            }
+        }
+    }
+}
+
 /// 服务健康周报聚合（L4，纯函数）：最近 N 天每服务可用率与停机次数
 pub fn health_weekly_rows(
     health: &std::collections::HashMap<String, Vec<bool>>,
@@ -647,6 +684,7 @@ pub fn run_checks(
     check_reports_size(&mut issues);
     check_docker_daemon(&mut issues);
     check_crontab_syntax(cron_raw, &mut issues);
+    check_cert_expiry(sites, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -1190,6 +1228,17 @@ mod tests {
             "",
         );
         assert_eq!(report.score, 100);
+    }
+
+    #[test]
+    fn test_cert_issue() {
+        assert!(cert_issue("a.test", false, false, "2030-01-01").is_none());
+        let w = cert_issue("a.test", false, true, "2027-01-01").unwrap();
+        assert_eq!(w.severity, "warn");
+        assert_eq!(w.fix_id.as_deref(), Some("regen-cert"));
+        let e = cert_issue("a.test", true, true, "2020-01-01").unwrap();
+        assert_eq!(e.severity, "error");
+        assert!(e.title.contains("已过期")); // 过期优先于临期
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod data;
 mod db;
 mod db_reset;
 mod diagnostics;
+mod devcache;
 mod dnsmasq;
 mod qr_tool;
 mod redis_browser;
@@ -541,6 +542,8 @@ pub fn run() {
             brew_maintain::brew_upgrade,
             brew_maintain::brew_cleanup_dry,
             brew_maintain::brew_cleanup_run,
+            devcache::devcache_scan,
+            devcache::devcache_clean,
             http_tool::http_request,
             jwt_tool::jwt_decode,
             diff_tool::text_diff,

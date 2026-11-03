@@ -14,6 +14,7 @@ import ToolsSqlite from './tools/ToolsSqlite.vue'
 import ToolsEnv from './tools/ToolsEnv.vue'
 import ToolsDotenv from './tools/ToolsDotenv.vue'
 import ToolsBrew from './tools/ToolsBrew.vue'
+import ToolsCache from './tools/ToolsCache.vue'
 import ToolsClipboard from './tools/ToolsClipboard.vue'
 import ToolsDocker from './tools/ToolsDocker.vue'
 import ToolsHttp from './tools/ToolsHttp.vue'
@@ -170,6 +171,7 @@ watch(query, (q) => {
       <ToolsHttp v-else-if="cat === 'network' && sub === 'http'" />
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />
       <ToolsBrew v-else-if="cat === 'env' && sub === 'brewMaintain'" />
+      <ToolsCache v-else-if="cat === 'env' && sub === 'cacheClean'" />
       <component :is="current().comp" v-else :sub="sub" />
     </div>
   </div>

@@ -696,6 +696,17 @@ export async function mockInvoke<T>(
     }
     case 'env_file_save':
       return '[mock] 已保存（自动备份 .stackdeck-bak）' as T
+    // 开发缓存清理（mock）
+    case 'devcache_scan':
+      return [
+        { name: 'npm', path: '/Users/me/.npm', exists: true, size_mb: 812 },
+        { name: 'pnpm', path: '/Users/me/Library/pnpm/store', exists: true, size_mb: 1536 },
+        { name: 'yarn', path: '/Users/me/Library/Caches/Yarn', exists: false, size_mb: 0 },
+        { name: 'pip', path: '/Users/me/Library/Caches/pip', exists: true, size_mb: 96 },
+        { name: 'composer', path: '/Users/me/Library/Caches/composer', exists: true, size_mb: 43 }
+      ] as T
+    case 'devcache_clean':
+      return `$ ${args.name} cache clean → ok\n[mock] 已释放缓存空间` as T
     // Homebrew 维护（mock）
     case 'brew_outdated':
       return [
