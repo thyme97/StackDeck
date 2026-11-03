@@ -7,6 +7,7 @@ import { useServicesStore } from '../stores/services'
 import { useSitesStore } from '../stores/sites'
 import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/services'
+import { errText } from '../utils'
 import { t } from '../i18n'
 import { TOOL_CATS } from '../toolsRegistry'
 
@@ -149,6 +150,22 @@ const items = computed<Item[]>(() => {
         toasts.success(t('checkup.bundleDone'))
       } catch {
         toasts.error(t('palette.checkupFail'))
+      }
+      router.push('/checkup')
+    }
+  })
+  list.push({
+    id: 'act:weekly',
+    icon: '📈',
+    label: t('palette.weekly'),
+    category: t('palette.catActions'),
+    keywords: 'weekly report health 周报 健康 报告',
+    run: async () => {
+      try {
+        const p = await invoke<string>('health_weekly_export')
+        toasts.success(t('checkup.weeklyExported') + ': ' + p)
+      } catch (e) {
+        toasts.error(errText(e))
       }
       router.push('/checkup')
     }

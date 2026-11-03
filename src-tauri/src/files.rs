@@ -48,6 +48,8 @@ pub fn shell_profiles() -> Vec<(String, String)> {
         (".bashrc", "bashrc"),
         (".gitconfig", "gitconfig"),
         (".config/fish/config.fish", "fish"),
+        ("/etc/hosts", "hosts"),
+        ("/etc/resolv.conf", "resolv"),
     ]
     .iter()
     .filter_map(|(rel, label)| {
