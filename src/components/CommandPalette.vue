@@ -138,6 +138,22 @@ const items = computed<Item[]>(() => {
     }
   })
   list.push({
+    id: 'act:bundle',
+    icon: '📦',
+    label: t('palette.supportBundle'),
+    category: t('palette.catActions'),
+    keywords: 'support bundle diagnostic 诊断包 支持 排障 log',
+    run: async () => {
+      try {
+        await invoke<string>('support_bundle')
+        toasts.success(t('checkup.bundleDone'))
+      } catch {
+        toasts.error(t('palette.checkupFail'))
+      }
+      router.push('/checkup')
+    }
+  })
+  list.push({
     id: 'act:copyMcp',
     icon: '🤖',
     label: t('palette.copyMcp'),

@@ -1150,6 +1150,7 @@ const zh: Dict = {
   'palette.checkupDone': '体检完成：健康分 {score}',
   'palette.checkupFail': '体检运行失败，可到体检页手动运行',
   'palette.copyMcp': '复制 MCP 配置',
+  'palette.supportBundle': '生成支持诊断包',
   'palette.refreshAll': '刷新全部数据'
 }
 
@@ -2300,6 +2301,7 @@ const en: Dict = {
   'palette.checkupDone': 'Checkup done: score {score}',
   'palette.checkupFail': 'Checkup failed — run it manually on the Checkup page',
   'palette.copyMcp': 'Copy MCP config',
+  'palette.supportBundle': 'Generate support bundle',
   'palette.refreshAll': 'Refresh all data'
 }
 

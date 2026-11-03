@@ -570,6 +570,34 @@ fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
     ));
 }
 
+/// 纯函数（M11）：监听地址是否非回环（通配/局域网暴露）
+fn is_wildcard_addr(addr: &str) -> bool {
+    let a = addr.trim_start_matches('*');
+    a.starts_with(':') || a.starts_with("0.0.0.0") || a.starts_with("[::]") || a == "*"
+}
+
+/// 检查 20（M11）：托管服务端口以通配地址监听 → info 级安全提示（不影响健康分）
+fn check_wildcard_listeners(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
+    let entries = crate::ports::get_ports();
+    for e in entries.iter().filter(|e| is_wildcard_addr(&e.addr)) {
+        let Some(owner) = catalog
+            .iter()
+            .flat_map(|g| &g.services)
+            .find(|s| s.running && s.listening_ports.contains(&e.port))
+        else {
+            continue; // 非托管服务端口不提示（Ports 页已有地址列）
+        };
+        out.push(issue(
+            &format!("wildcard-listen-{}", e.port),
+            "info",
+            format!("服务 {} 的端口 {} 对局域网开放监听", owner.id, e.port),
+            format!("监听地址 {}（0.0.0.0/:: 通配）——同网段设备可直接访问。若仅本机使用，建议将服务配置改为绑定 127.0.0.1。", e.addr),
+            None,
+            None,
+        ));
+    }
+}
+
 /// 纯函数（M2）：单张证书 → 体检问题。过期=error，30 天内到期=warn，正常=None
 fn cert_issue(domain: &str, expired: bool, expiring_soon: bool, end_date: &str) -> Option<DiagnosticIssue> {
     if expired {
@@ -685,6 +713,7 @@ pub fn run_checks(
     check_docker_daemon(&mut issues);
     check_crontab_syntax(cron_raw, &mut issues);
     check_cert_expiry(sites, &mut issues);
+    check_wildcard_listeners(catalog, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -783,6 +812,18 @@ pub fn build_support_bundle_md() -> String {
         for c in &certs {
             let status = if c.expired { "已过期" } else if c.expiring_soon { "30 天内到期" } else { "正常" };
             out.push_str(&format!("| {} | {} | {} |\n", c.domain, c.end_date, status));
+        }
+        out.push('\n');
+    }
+    // 最近事件（M10）：时间线尾 10 条，排障上下文
+    let events = crate::settings::load_service_events(&crate::mcp_data_dir(), 10);
+    if events.is_empty() {
+        out.push_str("## 最近事件\n无\n\n");
+    } else {
+        out.push_str("## 最近事件\n| 时间 | 服务 | 动作 |\n| --- | --- | --- |\n");
+        for e in &events {
+            let (y, mo, d, hh, mi, _) = ymd_hms(e.timestamp_ms / 1000);
+            out.push_str(&format!("| {y}-{mo:02}-{d:02} {hh:02}:{mi:02} | {} | {} |\n", e.service, e.action));
         }
         out.push('\n');
     }
@@ -1240,6 +1281,15 @@ mod tests {
             "",
         );
         assert_eq!(report.score, 100);
+    }
+
+    #[test]
+    fn test_is_wildcard_addr() {
+        assert!(is_wildcard_addr("*:3306"));
+        assert!(is_wildcard_addr("0.0.0.0:3306"));
+        assert!(is_wildcard_addr("[::]:3306"));
+        assert!(!is_wildcard_addr("127.0.0.1:3306"));
+        assert!(!is_wildcard_addr("192.168.1.5:8080"));
     }
 
     #[test]
