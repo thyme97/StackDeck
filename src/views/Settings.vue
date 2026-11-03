@@ -127,6 +127,19 @@ interface DbBackupEntry {
 }
 const dbBackupFiles = ref<DbBackupEntry[]>([])
 const dbBackupLast = ref('')
+// M52：下次执行预览（今天未到点=今天 hh:00；已过=明天 hh:00）
+const dbBackupNext = computed(() => {
+  const now = new Date()
+  const h = settings.settings.dbBackupHour ?? 3
+  if (!settings.settings.dbBackupEnabled) return ''
+  const next = new Date(now)
+  next.setHours(h, 0, 0, 0)
+  if (next <= now) next.setDate(next.getDate() + 1)
+  const today = new Date(now)
+  today.setHours(0, 0, 0, 0)
+  const day = next.getTime() - today.getTime() === 0 ? t('settings.nextToday') : t('settings.nextTomorrow')
+  return t('settings.dbBackupNext', { day, time: `${String(h).padStart(2, '0')}:00` })
+})
 
 async function loadDbBackup() {
   dbBackupEnabled.value = settings.settings.dbBackupEnabled ?? false
@@ -677,6 +690,7 @@ const tabs: { id: Tab; label: () => string }[] = [
       <p class="muted" style="font-size: 12px; margin: 4px 0 10px">
         {{ t('settings.dbBackupHint') }}
         <span v-if="dbBackupLast" style="margin-left: 8px">{{ t('settings.dbBackupLast', { d: dbBackupLast }) }}</span>
+        <span v-if="dbBackupNext" style="margin-left: 8px">{{ dbBackupNext }}</span>
       </p>
       <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
         <label style="display: flex; gap: 6px; align-items: center; font-size: 12.5px">

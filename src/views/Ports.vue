@@ -118,9 +118,14 @@ const initSort = loadSort()
 const sortKey = ref<'' | 'port' | 'pid' | 'command'>(initSort.k)
 const sortDir = ref(initSort.d)
 function thSort(k: 'port' | 'pid' | 'command') {
-  if (sortKey.value === k) sortDir.value = -sortDir.value
-  else {
+  // M54：三态循环 升 → 降 → 清除（回扫描序）
+  if (sortKey.value !== k) {
     sortKey.value = k
+    sortDir.value = 1
+  } else if (sortDir.value === 1) {
+    sortDir.value = -1
+  } else {
+    sortKey.value = ''
     sortDir.value = 1
   }
   localStorage.setItem(LS_SORT, JSON.stringify({ k: sortKey.value, d: sortDir.value }))

@@ -26,6 +26,10 @@ const candidates = computed(() =>
 )
 const installedCount = computed(() => services.groups.flatMap((g) => g.services).filter((s) => s.installed !== false).length)
 
+function pickAll(on: boolean) {
+  picked.value = on ? new Set(candidates.value.map((s) => s.id)) : new Set()
+}
+
 function togglePick(id: string) {
   const next = new Set(picked.value)
   if (next.has(id)) next.delete(id)
@@ -111,7 +115,11 @@ defineExpose({ rerun })
 
       <!-- 步骤 2：推荐服务 -->
       <div v-else-if="step === 2" class="modal-body" style="padding: 18px 22px">
-        <p style="margin: 0 0 10px; font-size: 12.5px">{{ t('ob.pickHint') }}</p>
+        <p style="margin: 0 0 10px; font-size: 12.5px">
+          {{ t('ob.pickHint') }}
+          <button class="btn sm" style="margin-left: 8px; font-size: 10.5px; padding: 2px 8px" @click="pickAll(true)">{{ t('ob.selectAll') }}</button>
+          <button class="btn sm" style="margin-left: 4px; font-size: 10.5px; padding: 2px 8px" @click="pickAll(false)">{{ t('ob.clearAll') }}</button>
+        </p>
         <div style="display: flex; flex-direction: column; gap: 4px; max-height: 34vh; overflow-y: auto">
           <label
             v-for="s in candidates"
