@@ -97,10 +97,16 @@ function reveal() {
 </script>
 
 <template>
-  <div v-if="followable" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px">
-    <button class="btn sm" :class="{ primary: following }" @click="toggleFollow">
+  <div v-if="contentLines.length" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px">
+    <button v-if="followable" class="btn sm" :class="{ primary: following }" @click="toggleFollow">
       {{ following ? '⏸ ' + t('common.pause') : '▶ ' + t('files.follow') }}
     </button>
+    <button
+      class="btn sm"
+      :class="{ primary: followFilter.trim().toLowerCase() === 'error' }"
+      :title="t('files.quickErr')"
+      @click="followFilter = followFilter.trim().toLowerCase() === 'error' ? '' : 'error'"
+    >⚡ ERROR</button>
     <input
       v-model="followFilter"
       class="input mono"
@@ -108,6 +114,7 @@ function reveal() {
       :placeholder="t('files.followFilter')"
     />
     <span v-if="following" class="tag ok" style="font-size: 10px">LIVE</span>
+    <span v-if="followFilter.trim() && !followable" class="tag mono" style="font-size: 10px">{{ filteredLines.length }}/{{ contentLines.length }}</span>
     <span v-if="followFilter.trim()" class="tag mono" style="font-size: 10px">{{ filteredLines.length }}/{{ contentLines.length }}</span>
     <button class="btn sm" :title="t('files.jumpBottom')" @click="logBox && (logBox.scrollTop = logBox.scrollHeight)">⤓</button>
   </div>

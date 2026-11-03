@@ -212,10 +212,29 @@ pub fn restore_once(family: &str, port: u16, path: &Path) -> Result<String, Stri
                 path.to_string_lossy().into_owned(),
             ],
         ),
+        "mongo" => (
+            &["mongorestore"],
+            vec![
+                "--host".into(),
+                "127.0.0.1".into(),
+                "--port".into(),
+                port.to_string(),
+                "--archive".into(),
+                path.to_string_lossy().into_owned(),
+                "--drop".into(),
+            ],
+        ),
         _ => return Err("未知数据库类型".into()),
     };
     let Some(bin) = crate::db::client_bin(bins) else {
-        return Err(format!("未找到 {} 客户端", if family == "mysql" { "mysql" } else { "psql" }));
+        return Err(format!(
+            "未找到 {} 客户端",
+            match family {
+                "mysql" => "mysql",
+                "mongo" => "mongorestore",
+                _ => "psql",
+            }
+        ));
     };
     let mut cmd = std::process::Command::new(bin);
     cmd.args(&args);
@@ -223,6 +242,7 @@ pub fn restore_once(family: &str, port: u16, path: &Path) -> Result<String, Stri
         let f = std::fs::File::open(path).map_err(|e| format!("打开备份失败: {e}"))?;
         cmd.stdin(std::process::Stdio::from(f));
     }
+    let _ = family;
     let out = cmd.output().map_err(|e| format!("执行失败: {e}"))?;
     if !out.status.success() {
         return Err(format!(
@@ -241,7 +261,11 @@ pub fn restore_once(family: &str, port: u16, path: &Path) -> Result<String, Stri
 pub fn db_restore(family: String, port: u16, path: String) -> Result<String, String> {
     let root = crate::mcp_data_dir().join("backups");
     let canon = ensure_within(Path::new(&path), &root)?;
-    let service = if family == "mysql" { "mysql" } else { "postgresql" };
+    let service = match family.as_str() {
+        "mysql" => "mysql",
+        "mongo" => "mongodb",
+        _ => "postgresql",
+    };
     let r = restore_once(&family, port, &canon);
     let dir = crate::mcp_data_dir();
     match &r {

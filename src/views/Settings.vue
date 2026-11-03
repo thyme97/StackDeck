@@ -149,6 +149,21 @@ async function saveDbBackup() {
   }
 }
 
+// M24：备份校验和一键复制
+async function copyChecksum(f: DbBackupEntry) {
+  try {
+    const r = await invoke<{ hash: string }>('file_hash', { path: f.path, algo: 'sha256' })
+    try {
+      await navigator.clipboard.writeText(r.hash)
+    } catch {
+      await invoke('copy_text', { text: r.hash })
+    }
+    toasts.success(t('settings.checksumCopied'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 const restoreBusy = ref('')
 // 一键恢复（M14）：从文件名推断 family（db-mysql-* / db-postgres-*），双确认后回灌
 async function restoreBackup(f: DbBackupEntry) {
@@ -675,6 +690,11 @@ const tabs: { id: Tab; label: () => string }[] = [
           <span class="mono">{{ f.name }}</span>
           <span style="flex: 1"></span>
           <span class="muted" style="font-size: 11px">{{ fmtSize(f.size) }} · {{ new Date(f.mtimeMs).toLocaleString() }}</span>
+          <button
+            class="btn sm"
+            title="SHA-256"
+            @click="copyChecksum(f)"
+          >⧉</button>
           <button v-if="f.name.startsWith('db-')" class="btn sm danger" :disabled="restoreBusy !== ''" @click="restoreBackup(f)">
             <span v-if="restoreBusy === f.path" class="spin"></span>{{ t('settings.dbRestore') }}
           </button>
