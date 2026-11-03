@@ -107,6 +107,11 @@ async function saveWebhook() {
   }
 }
 
+// M45：重新运行首次启动向导
+async function rerunWizard() {
+  await settings.save({ onboarded: false })
+}
+
 // ===== 数据库定时备份（M12）=====
 const dbBackupEnabled = ref(false)
 const dbBackupHour = ref(3)
@@ -911,6 +916,7 @@ const tabs: { id: Tab; label: () => string }[] = [
       <p class="muted" style="margin-top: 8px; font-size: 12px">
         Run <code class="mono">npm run app:dev</code> to develop, <code class="mono">npm run app:build</code> to bundle the macOS app.
       </p>
+      <button class="btn sm" style="margin-top: 10px" @click="rerunWizard">🧭 {{ t('ob.rerun') }}</button>
     </div>
   </div>
 </template>

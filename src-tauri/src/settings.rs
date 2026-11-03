@@ -86,6 +86,9 @@ pub struct Settings {
     /// 日志错误关键字告警开关（M7，默认开）
     #[serde(default = "default_true_watch")]
     pub log_alert_enabled: bool,
+    /// 首次启动向导已完成（M45：serde 缺省 true=老用户跳过；Default 新装=false 触发）
+    #[serde(default = "default_true_watch")]
+    pub onboarded: bool,
     /// 数据库定时备份（M12）：开关 / 每日执行小时(0-23) / 每 family 保留份数
     #[serde(default)]
     pub db_backup_enabled: bool,
@@ -140,6 +143,7 @@ impl Default for Settings {
             notify_webhook: String::new(),
             notify_webhook_kind: "feishu".into(),
             log_alert_enabled: true,
+            onboarded: false,
             db_backup_enabled: false,
             db_backup_hour: 3,
             db_backup_keep: 7,
@@ -904,6 +908,7 @@ mod tests {
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::from([("redis".to_string(), "主缓存".to_string())]),
             log_alert_enabled: true,
+            onboarded: true,
             db_backup_enabled: false,
             db_backup_hour: 3,
             db_backup_keep: 7,

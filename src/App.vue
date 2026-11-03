@@ -11,6 +11,7 @@ import { startPortWatch, stopPortWatch } from './composables/portWatch'
 import { t } from './i18n'
 import CommandPalette from './components/CommandPalette.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
+import OnboardingWizard from './components/OnboardingWizard.vue'
 import ContextMenuHost from './components/ContextMenuHost.vue'
 import TaskBar from './components/TaskBar.vue'
 import FirstRunWizard from './components/FirstRunWizard.vue'
@@ -257,6 +258,7 @@ function openDataDir() {
 
     <CommandPalette v-if="paletteOpen" @close="paletteOpen = false" />
     <ConfirmHost />
+    <OnboardingWizard v-if="settings.settings.onboarded === false" />
     <ContextMenuHost />
     <TaskBar />
 
