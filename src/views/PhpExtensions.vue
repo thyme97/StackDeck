@@ -92,6 +92,41 @@ async function toggle(name: string, enable: boolean) {
   }
 }
 
+interface TuningEntry {
+  key: string
+  value: string
+  managed: boolean
+  hint: string
+}
+
+const tuning = ref<TuningEntry[]>([])
+const tuneVals = ref<Record<string, string>>({})
+const tuneBusy = ref(false)
+
+async function loadTuning() {
+  try {
+    tuning.value = await invoke<TuningEntry[]>('php_tuning_get')
+    const v: Record<string, string> = {}
+    tuning.value.forEach((e) => (v[e.key] = e.value))
+    tuneVals.value = v
+  } catch {
+    tuning.value = [] // php 未安装时静默
+  }
+}
+
+async function saveTuning() {
+  tuneBusy.value = true
+  try {
+    await invoke<string>('php_tuning_set', { values: tuneVals.value })
+    toasts.success(t('phpext.tuneSaved'))
+    await loadTuning()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    tuneBusy.value = false
+  }
+}
+
 async function restartPhp() {
   try {
     await services.act('php', 'restart')
@@ -101,7 +136,10 @@ async function restartPhp() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadTuning()
+})
 </script>
 
 <template>
@@ -119,6 +157,23 @@ onMounted(load)
     <div class="muted" style="font-size: 11.5px">{{ t('phpext.hint') }}</div>
 
     <input class="input" v-model="search" :placeholder="t('phpext.searchPlaceholder')" style="max-width: 280px" />
+
+    <div v-if="tuning.length" class="card" style="padding: 12px 14px">
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap">
+        <h3 style="margin: 0; font-size: 13px">⚙️ {{ t('phpext.tuneTitle') }}</h3>
+        <span class="muted" style="font-size: 11px">{{ t('phpext.tuneHint') }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm primary" :disabled="tuneBusy" @click="saveTuning">
+          <span v-if="tuneBusy" class="spin"></span>{{ t('common.save') }}
+        </button>
+      </div>
+      <div v-for="e in tuning" :key="e.key" style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap">
+        <span class="mono" style="font-size: 12px; min-width: 170px; font-weight: 600">{{ e.key }}</span>
+        <input class="input mono" v-model="tuneVals[e.key]" style="width: 130px" :placeholder="e.hint" spellcheck="false" />
+        <span v-if="e.managed" class="tag ok" style="font-size: 10px">{{ t('phpext.tuneManaged') }}</span>
+        <span class="muted" style="font-size: 11px">{{ t('phpext.tuneDefault', { v: e.hint }) }}</span>
+      </div>
+    </div>
 
     <div class="pe-list">
       <div v-for="x in rows" :key="x.name" class="pe-row">

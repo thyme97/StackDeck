@@ -221,6 +221,9 @@
 | 一键支持诊断包：体检+系统信息+服务状态+运行中服务日志尾 → 单个 Markdown 落盘（reports 可从列表查看） | 操作性 | P2 | 自主规划（排障/求助工作流） | ✅ 1.4.1 |
 | 体检新增「SSL 证书临期/已过期」检查项（复用 certs -checkend 判定，过期=error/30 天内=warn，一键重签修复） | 操作性 | P2 | 自主规划（M1 证书盲区补齐） | ✅ 1.4.2 |
 | 开发缓存清理工具：npm/pnpm/yarn/pip/composer 缓存大小扫描 + 逐项/全部一键清理（官方命令，未装跳过） | 功能丰富性 | P3 | 自主规划（对标 DevToys/FlyEnv 空间清理） | ✅ 1.4.2 |
+| 诊断包附加 SSL 证书状态段（域名/到期/状态一览，排障材料闭环） | 操作性 | P3 | 自主规划（M1+M2 闭环） | ✅ 1.4.3 |
+| Crontab 框架调度模板：Laravel schedule:run / WordPress wp-cron 一键插入 | 操作性 | P3 | 自主规划 | ✅ 1.4.3 |
+| PHP 运行参数调优：memory_limit/upload/超时白名单键 → 托管 conf.d/stackdeck-tuning.ini（值校验，绝不改用户 php.ini） | 功能丰富性 | P2 | 自主规划（对标 FlyEnv PHP 调参） | ✅ 1.4.3 |
 
 ### L 批：1.3.0 后迭代（自主规划，按优先级滚动）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

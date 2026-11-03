@@ -605,6 +605,8 @@ pub fn run() {
             hostprofile::hosts_profile_save,
             hostprofile::hosts_profile_read,
             hostprofile::hosts_profile_delete,
+            php_ext::php_tuning_get,
+            php_ext::php_tuning_set,
             php_ext::php_ext_toggle,
             tray::update_tray_menu,
             window_bounds::set_window_title,

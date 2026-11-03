@@ -125,14 +125,165 @@ pub fn parse_ini_extensions(content: &str) -> Vec<IniExtRef> {
     out
 }
 
-/// 托管 ini 路径：scan_dir（或 loaded ini 的父目录）/conf.d/stackdeck-extensions.ini
-pub fn managed_ini_path(scan_dir: Option<&str>, loaded_ini: Option<&str>) -> Option<PathBuf> {
+/// 托管 conf.d ini 通用路径：scan_dir（或 loaded ini 的父目录）/conf.d/<file>
+fn confd_ini_path(scan_dir: Option<&str>, loaded_ini: Option<&str>, file: &str) -> Option<PathBuf> {
     if let Some(dir) = scan_dir {
-        return Some(Path::new(dir).join("conf.d").join("stackdeck-extensions.ini"));
+        return Some(Path::new(dir).join("conf.d").join(file));
     }
     let ini = loaded_ini?;
     let parent = Path::new(ini).parent()?;
-    Some(parent.join("conf.d").join("stackdeck-extensions.ini"))
+    Some(parent.join("conf.d").join(file))
+}
+
+/// 扩展托管 ini 路径
+pub fn managed_ini_path(scan_dir: Option<&str>, loaded_ini: Option<&str>) -> Option<PathBuf> {
+    confd_ini_path(scan_dir, loaded_ini, "stackdeck-extensions.ini")
+}
+
+/// 调优托管 ini 路径（M6，与扩展托管同目录、不同名）
+pub fn tuning_ini_path(scan_dir: Option<&str>, loaded_ini: Option<&str>) -> Option<PathBuf> {
+    confd_ini_path(scan_dir, loaded_ini, "stackdeck-tuning.ini")
+}
+
+// ---------------------------------------------------------------------------
+// 运行参数调优（M6）：只写托管 stackdeck-tuning.ini，绝不改用户 php.ini
+// ---------------------------------------------------------------------------
+
+/// 可调参数白名单：键 + 默认值提示
+pub const TUNING_KEYS: &[(&str, &str)] = &[
+    ("memory_limit", "256M"),
+    ("upload_max_filesize", "64M"),
+    ("post_max_size", "64M"),
+    ("max_execution_time", "120"),
+];
+
+const TUNING_HEADER: &str =
+    "#; Managed by StackDeck — 运行参数调优（内存/上传/超时），请勿手工编辑；删除行恢复 php.ini 默认\n";
+
+/// 调优值合法性（纯函数）：字节类 = 数字+可选 K/M/G 后缀；时间类 = 纯数字；两者均可 -1
+pub fn valid_tuning_value(key: &str, val: &str) -> bool {
+    if val == "-1" {
+        return true;
+    }
+    if val.is_empty() {
+        return false;
+    }
+    let all_digits = val.chars().all(|c| c.is_ascii_digit());
+    match key {
+        "max_execution_time" => all_digits,
+        _ => {
+            let trimmed = match val.chars().last() {
+                Some('K' | 'M' | 'G' | 'k' | 'm' | 'g') => &val[..val.len() - 1],
+                _ => val,
+            };
+            !trimmed.is_empty() && trimmed.chars().all(|ch| ch.is_ascii_digit())
+        }
+    }
+}
+
+/// 解析托管 ini 的 key=value 行（纯函数；忽略注释与空行）
+pub fn parse_managed_kv(content: &str) -> Vec<(String, String)> {
+    content
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            if l.is_empty() || l.starts_with(';') || l.starts_with('#') {
+                return None;
+            }
+            let (k, v) = l.split_once('=')?;
+            Some((k.trim().to_string(), v.trim().to_string()))
+        })
+        .collect()
+}
+
+/// 探测 php 运行时：绝对路径 + loaded ini + scan dir
+fn php_runtime() -> Option<(String, Option<String>, Option<String>)> {
+    let bin = crate::util::find_binary("php", true)?;
+    let bin_str = bin.to_string_lossy().into_owned();
+    let ini_out = run_php(&bin_str, &["--ini"]).unwrap_or_default();
+    let (loaded_ini, scan_dir) = parse_ini_info(&ini_out);
+    Some((bin_str, loaded_ini, scan_dir))
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TuningEntry {
+    pub key: String,
+    /// 当前生效值（php -r ini_get）
+    pub value: String,
+    /// 是否由 StackDeck 托管 ini 设置
+    pub managed: bool,
+    /// 默认值提示
+    pub hint: String,
+}
+
+/// 当前调优参数：生效值 + 托管标记
+#[tauri::command(async)]
+pub fn php_tuning_get() -> Result<Vec<TuningEntry>, String> {
+    let Some((bin, loaded_ini, scan_dir)) = php_runtime() else {
+        return Err("未找到 php，请先安装并启动 PHP 服务".into());
+    };
+    let managed: Vec<(String, String)> = tuning_ini_path(loaded_ini.as_deref(), scan_dir.as_deref())
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|c| parse_managed_kv(&c))
+        .unwrap_or_default();
+    let mut out = vec![];
+    for (key, hint) in TUNING_KEYS {
+        let value = run_php(&bin, &["-r", &format!("echo (string) ini_get(\"{key}\");")])
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let managed = managed.iter().any(|(k, _)| k == key);
+        out.push(TuningEntry {
+            key: (*key).into(),
+            value,
+            managed,
+            hint: (*hint).into(),
+        });
+    }
+    Ok(out)
+}
+
+/// 写入调优托管 ini（白名单键 + 值校验；值传空串 = 从托管中移除该键，恢复 php.ini 默认）
+#[tauri::command(async)]
+pub fn php_tuning_set(values: std::collections::HashMap<String, String>) -> Result<String, String> {
+    let Some((_, loaded_ini, scan_dir)) = php_runtime() else {
+        return Err("未找到 php，请先安装并启动 PHP 服务".into());
+    };
+    let Some(path) = tuning_ini_path(loaded_ini.as_deref(), scan_dir.as_deref()) else {
+        return Err("无法定位 ini 扫描目录（conf.d）".into());
+    };
+    // 本次未提交的既有托管键原样保留
+    let old = std::fs::read_to_string(&path)
+        .map(|c| parse_managed_kv(&c))
+        .unwrap_or_default();
+    let mut kept: Vec<(String, String)> = old
+        .into_iter()
+        .filter(|(k, _)| !values.contains_key(k))
+        .collect();
+    for (k, v) in &values {
+        if !TUNING_KEYS.iter().any(|(tk, _)| tk == k) {
+            return Err(format!("不支持的调优参数: {k}"));
+        }
+        let v = v.trim();
+        if v.is_empty() {
+            continue; // 空 = 移除该键
+        }
+        if !valid_tuning_value(k, v) {
+            return Err(format!("{k} 的值不合法: {v}（字节类如 256M，时间类为秒数，均可 -1）"));
+        }
+        kept.retain(|(ek, _)| ek != k);
+        kept.push((k.clone(), v.to_string()));
+    }
+    kept.sort();
+    let mut content = String::from(TUNING_HEADER);
+    for (k, v) in &kept {
+        content.push_str(&format!("{k}={v}\n"));
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("创建 conf.d 失败: {e}"))?;
+    }
+    std::fs::write(&path, &content).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 /// 从目录列表中提取可用扩展名（*.so 去后缀）
@@ -373,6 +524,34 @@ pub fn toggle(name: &str, enable: bool) -> Result<(bool, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_valid_tuning_value() {
+        assert!(valid_tuning_value("memory_limit", "256M"));
+        assert!(valid_tuning_value("memory_limit", "1G"));
+        assert!(valid_tuning_value("memory_limit", "-1"));
+        assert!(!valid_tuning_value("memory_limit", "256X"));
+        assert!(!valid_tuning_value("memory_limit", ""));
+        assert!(!valid_tuning_value("max_execution_time", "30s"));
+        assert!(valid_tuning_value("max_execution_time", "300"));
+    }
+
+    #[test]
+    fn test_parse_managed_kv() {
+        let kv = parse_managed_kv("; c\n\nmemory_limit=512M\nmax_execution_time = 300\n");
+        assert_eq!(kv.len(), 2);
+        assert_eq!(kv[0], ("memory_limit".into(), "512M".into()));
+        assert_eq!(kv[1], ("max_execution_time".into(), "300".into()));
+    }
+
+    #[test]
+    fn test_tuning_ini_path() {
+        let p = tuning_ini_path(Some("/opt/homebrew/etc/php/8.3"), None).unwrap();
+        assert!(p.to_string_lossy().ends_with("conf.d/stackdeck-tuning.ini"));
+        let q = tuning_ini_path(None, Some("/etc/php.ini")).unwrap();
+        assert!(q.to_string_lossy().ends_with("conf.d/stackdeck-tuning.ini"));
+        assert!(tuning_ini_path(None, None).is_none());
+    }
 
     #[test]
     fn test_parse_modules() {

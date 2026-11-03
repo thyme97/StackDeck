@@ -131,7 +131,9 @@ const examples = [
   { expr: '0 * * * *', key: 'crontab.ex2' },
   { expr: '0 2 * * *', key: 'crontab.ex3' },
   { expr: '0 9 * * 1', key: 'crontab.ex4' },
-  { expr: '0 0 1 * *', key: 'crontab.ex5' }
+  { expr: '0 0 1 * *', key: 'crontab.ex5' },
+  { expr: '* * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1', key: 'crontab.ex6' },
+  { expr: '*/15 * * * * cd /path/to/site && wp cron event run --due-now', key: 'crontab.ex7' }
 ]
 
 function insert(expr: string) {

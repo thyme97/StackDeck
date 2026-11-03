@@ -707,6 +707,16 @@ export async function mockInvoke<T>(
       ] as T
     case 'devcache_clean':
       return `$ ${args.name} cache clean → ok\n[mock] 已释放缓存空间` as T
+    // PHP 运行参数调优（mock）
+    case 'php_tuning_get':
+      return [
+        { key: 'memory_limit', value: '128M', managed: false, hint: '256M' },
+        { key: 'upload_max_filesize', value: '2M', managed: false, hint: '64M' },
+        { key: 'post_max_size', value: '8M', managed: true, hint: '64M' },
+        { key: 'max_execution_time', value: '30', managed: false, hint: '120' }
+      ] as T
+    case 'php_tuning_set':
+      return '/opt/homebrew/etc/php/8.3/conf.d/stackdeck-tuning.ini (mock)' as T
     // Homebrew 维护（mock）
     case 'brew_outdated':
       return [

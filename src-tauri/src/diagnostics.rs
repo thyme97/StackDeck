@@ -774,6 +774,18 @@ pub fn build_support_bundle_md() -> String {
         out.push_str(&format!("- [{}] {}\n", i.severity.to_uppercase(), i.title));
     }
     out.push('\n');
+    // SSL 证书（M4）：到期状态一览
+    let certs = crate::certs::list_certs();
+    if certs.is_empty() {
+        out.push_str("## SSL 证书\n无（未签发过 mkcert 证书）\n\n");
+    } else {
+        out.push_str("## SSL 证书\n| 域名 | 到期时间 | 状态 |\n| --- | --- | --- |\n");
+        for c in &certs {
+            let status = if c.expired { "已过期" } else if c.expiring_soon { "30 天内到期" } else { "正常" };
+            out.push_str(&format!("| {} | {} | {} |\n", c.domain, c.end_date, status));
+        }
+        out.push('\n');
+    }
     // 服务状态 + 运行中日志尾
     out.push_str("## 服务\n| 服务 | 运行 | 版本 |\n| --- | --- | --- |\n");
     let catalog = crate::services::build_catalog(&crate::services::AppState::default());
