@@ -222,6 +222,10 @@ function calcIp() {
 
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
+// F10/F11：注册表并为功能组，组内子导航（同加密面板模式）
+const SECTIONS = [{ k: 'netDiag', label: () => t('tools.netDiag') }, { k: 'parseCalc', label: () => t('tools.parseCalc') }, { k: 'http', label: () => t('tools.http') }, { k: 'proxy', label: () => t('tools.proxy') }, { k: 'mockServer', label: () => t('mock.title') }]
+const KEY_TO_SECTION: Record<string, string> = { ping: 'netDiag', dns: 'netDiag', dnsWild: 'netDiag', urlParse: 'parseCalc', ipCalc: 'parseCalc', netDiag: 'netDiag', parseCalc: 'parseCalc' }
+const section = ref(KEY_TO_SECTION[props.sub ?? SECTIONS[0].k] ?? SECTIONS[0].k)
 // HTTP Mock Server（F8）
 const mkPort = ref(18080)
 const mkStatus = ref(200)
@@ -333,10 +337,15 @@ const mkPreview = (s: string) => {
   return t
 }
 
-const pick = (k: string) => !props.sub || props.sub === k
+const pick = (k: string) => section.value === KEY_TO_SECTION[k]
 </script>
 
 <template>
+  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button v-for="g in SECTIONS" :key="g.k" class="btn sm" :class="section === g.k ? 'primary' : ''" @click="section = g.k">
+      {{ g.label() }}
+    </button>
+  </div>
   <div class="grid-2" style="align-items: start">
     <!-- HTTP Mock Server（F8） -->
     <div v-if="pick('mockServer')" class="card" style="grid-column: 1 / -1">

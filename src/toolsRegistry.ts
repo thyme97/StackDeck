@@ -63,13 +63,10 @@ export const TOOL_CATS: ToolCat[] = [
     id: 'network',
     label: () => t('tools.catNetwork'),
     subs: [
-      { key: 'ping', label: () => t('tools.ping'), desc: () => D('ping') },
-      { key: 'dns', label: () => t('tools.dns'), desc: () => D('dns') },
+      { key: 'netDiag', label: () => t('tools.netDiag'), desc: () => D('ping') },
+      { key: 'parseCalc', label: () => t('tools.parseCalc'), desc: () => D('urlParse') },
       { key: 'http', label: () => t('tools.http'), desc: () => D('http') },
       { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') },
-      { key: 'dnsWild', label: () => t('tools.dnsWild'), desc: () => D('dnsWild') },
-      { key: 'urlParse', label: () => t('tools.urlParse'), desc: () => D('urlParse') },
-      { key: 'ipCalc', label: () => t('tools.ipCalc'), desc: () => D('ipCalc') },
       { key: 'mockServer', label: () => t('mock.title'), desc: () => D('mock') }
     ]
   },
@@ -80,13 +77,11 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'regex', label: () => t('tools.regex'), desc: () => D('regex') },
       { key: 'diskScan', label: () => t('disk.title'), desc: () => D('diskScan') },
       { key: 'markdown', label: () => t('tools.markdown'), desc: () => D('markdown') },
-      { key: 'fileHash', label: () => t('tools.fileHash'), desc: () => D('fileHash') },
+      { key: 'fileConv', label: () => t('tools.fileConv'), desc: () => D('fileHash') },
       { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
-      { key: 'fileB64', label: () => t('tools.fileB64'), desc: () => D('fileB64') },
       { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') },
       { key: 'diff', label: () => t('tools.diff'), desc: () => D('diff') },
-      { key: 'share', label: () => t('tools.share'), desc: () => D('share') },
-      { key: 'textStats', label: () => t('tools.textStats'), desc: () => D('textStats') }
+      { key: 'share', label: () => t('tools.share'), desc: () => D('share') }
     ]
   },
   {

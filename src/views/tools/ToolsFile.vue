@@ -160,6 +160,10 @@ const statsRows = computed(() => {
 
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
+// F11：注册表并为功能组，组内子导航（同加密面板模式）
+const SECTIONS = [{ k: 'regex', label: () => t('tools.regex') }, { k: 'diskScan', label: () => t('disk.title') }, { k: 'markdown', label: () => t('tools.markdown') }, { k: 'fileConv', label: () => t('tools.fileConv') }, { k: 'batchCheck', label: () => t('tools.batchCheck') }, { k: 'sqlite', label: () => t('tools.sqlite') }, { k: 'diff', label: () => t('tools.diff') }, { k: 'share', label: () => t('tools.share') }]
+const KEY_TO_SECTION: Record<string, string> = { fileHash: 'fileConv', fileB64: 'fileConv', fileConv: 'fileConv', textStats: 'fileConv' }
+const section = ref(KEY_TO_SECTION[props.sub ?? SECTIONS[0].k] ?? SECTIONS[0].k)
 // Markdown 预览（F7）
 const mdIn = ref('# 标题\n\n- 列表项 **加粗**\n- 行内 `code`\n\n[链接](https://example.com)\n\n```\ncode block\n```')
 const mdOut = computed(() => mdToHtml(mdIn.value))
@@ -230,10 +234,15 @@ const diskMax = computed(() => Math.max(1, ...(diskOv.value?.dirs.map((d) => d.s
 const diskClassLabel = (c: string) =>
   ({ caches: t('disk.caches'), logs: t('disk.logs'), npm: 'npm', xcode: 'Xcode DerivedData', simulator: t('disk.simulator') })[c] ?? c
 
-const pick = (k: string) => !props.sub || props.sub === k
+const pick = (k: string) => section.value === KEY_TO_SECTION[k]
 </script>
 
 <template>
+  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button v-for="g in SECTIONS" :key="g.k" class="btn sm" :class="section === g.k ? 'primary' : ''" @click="section = g.k">
+      {{ g.label() }}
+    </button>
+  </div>
   <div class="grid-2" style="align-items: start">
     <!-- 磁盘缓存/大文件（F11） -->
     <div v-if="pick('diskScan')" class="card" style="grid-column: 1 / -1">
