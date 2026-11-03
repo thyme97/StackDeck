@@ -724,15 +724,19 @@ pub struct ExportBundle {
     pub version: u32,
     pub settings: Settings,
     pub sites: Vec<crate::sites::Site>,
+    /// M46：v2 起携带项目列表；v1 旧文件导入时缺省为空（向后兼容）
+    #[serde(default)]
+    pub projects: Vec<crate::projects::Project>,
 }
 
 impl Default for ExportBundle {
     fn default() -> Self {
         Self {
             app: "StackDeck".into(),
-            version: 1,
+            version: 2,
             settings: Settings::default(),
             sites: vec![],
+            projects: vec![],
         }
     }
 }
@@ -762,11 +766,13 @@ pub fn settings_export(dest: String, app: AppHandle) -> Result<String, String> {
         .unwrap()
         .clone();
     let sites = crate::sites::load_sites(&app.state::<crate::sites::SitesState>().path);
+    let projects = crate::projects::load_projects_for(&app);
     let bundle = ExportBundle {
         app: "StackDeck".into(),
-        version: 1,
+        version: 2,
         settings,
         sites,
+        projects,
     };
     let json = bundle_to_json(&bundle)?;
     std::fs::write(&dest, json).map_err(|e| format!("写入失败: {e}"))?;
@@ -791,10 +797,23 @@ pub fn settings_import(src: String, app: AppHandle) -> Result<String, String> {
         let json = serde_json::to_string_pretty(&bundle.sites).map_err(|e| e.to_string())?;
         std::fs::write(&state.path, json).map_err(|e| format!("写入失败: {e}"))?;
     }
+    // 3) projects.json 覆盖（M46：v1 旧包 projects 为空则不动本地）
+    if !bundle.projects.is_empty() {
+        let path = app
+            .path()
+            .app_data_dir()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            .join("projects.json");
+        crate::projects::save_projects(&path, &bundle.projects).map_err(|e| e.to_string())?;
+    }
     if let Ok(dir) = app.path().app_data_dir() {
         record_service_event(&dir, "settings", "import", "config", true);
     }
-    Ok(format!("已导入（站点 {} 个），重启托盘/界面即生效", bundle.sites.len()))
+    Ok(format!(
+        "已导入（站点 {} 个、项目 {} 个），重启托盘/界面即生效",
+        bundle.sites.len(),
+        bundle.projects.len()
+    ))
 }
 
 #[cfg(test)]
@@ -979,12 +998,13 @@ mod tests {
     fn test_export_bundle_roundtrip() {
         let mut bundle = ExportBundle {
             app: "StackDeck".into(),
-            version: 1,
+            version: 2,
             settings: Settings {
                 refresh_sec: 9,
                 service_overrides: std::collections::HashMap::new(),
                 ..Settings::default()
             },
+            projects: vec![],
             sites: vec![crate::sites::Site {
                 id: "s1".into(),
                 domain: "a.test".into(),
@@ -994,7 +1014,10 @@ mod tests {
         bundle.settings.service_order = vec!["redis".into()];
         let json = bundle_to_json(&bundle).unwrap();
         let back = parse_bundle(&json).unwrap();
-        assert_eq!(back.version, 1);
+        assert_eq!(back.version, 2);
+        // v1 旧包兼容：无 projects 字段 → 缺省为空
+        let old = r#"{"app":"StackDeck","version":1,"settings":{},"sites":[]}"#;
+        assert_eq!(parse_bundle(old).unwrap().projects.len(), 0);
         assert_eq!(back.settings.refresh_sec, 9);
         assert_eq!(back.settings.service_order, vec!["redis"]);
         assert_eq!(back.sites.len(), 1);

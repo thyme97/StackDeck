@@ -58,6 +58,15 @@ pub struct ProjectsState {
     path: Mutex<Option<PathBuf>>,
 }
 
+/// M46：供数据迁移读取项目列表（app_data_dir/projects.json）
+pub fn load_projects_for(app: &AppHandle) -> Vec<Project> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    load_projects(&dir.join("projects.json"))
+}
+
 pub fn init(app: &AppHandle) -> ProjectsState {
     let dir = app
         .path()
@@ -109,7 +118,7 @@ fn load_projects(path: &Path) -> Vec<Project> {
         .unwrap_or_default()
 }
 
-fn save_projects(path: &Path, projects: &[Project]) -> Result<(), String> {
+pub fn save_projects(path: &Path, projects: &[Project]) -> Result<(), String> {
     let json = serde_json::to_string_pretty(projects).map_err(|e| e.to_string())?;
     std::fs::write(path, json).map_err(|e| e.to_string())
 }
