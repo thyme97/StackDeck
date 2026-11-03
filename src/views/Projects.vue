@@ -20,7 +20,7 @@ const scanning = ref(false)
 const scanRoot = ref('')
 
 // ===== 快速建站（M16，对标 Laragon Quick create）=====
-const qcKind = ref<'laravel' | 'wp' | 'plain'>('laravel')
+const qcKind = ref<'laravel' | 'wp' | 'thinkphp' | 'plain'>('laravel')
 const qcName = ref('')
 const qcBusy = ref(false)
 async function quickCreate() {
@@ -61,7 +61,7 @@ async function maybeRegisterSite(name: string, path: string) {
         ssl: false,
         enabled: true,
         createdAt: Math.floor(Date.now() / 1000),
-        template: qcKind.value === 'wp' ? 'wordpress' : qcKind.value === 'laravel' ? 'laravel' : 'none',
+        template: qcKind.value === 'wp' ? 'wordpress' : qcKind.value === 'laravel' ? 'laravel' : qcKind.value === 'thinkphp' ? 'thinkphp' : 'none',
         mode: 'static',
         proxyPort: 0
       },
@@ -332,6 +332,7 @@ onBeforeUnmount(() => {
       <select class="input" v-model="qcKind" style="width: 150px">
         <option value="laravel">Laravel</option>
         <option value="wp">WordPress</option>
+        <option value="thinkphp">ThinkPHP</option>
         <option value="plain">{{ t('proj.qcPlain') }}</option>
       </select>
       <input

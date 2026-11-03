@@ -618,6 +618,15 @@ pub fn create_plan(kind: &str, name: &str) -> Result<(Vec<&'static str>, Vec<Str
             vec!["wp"],
             vec!["core".into(), "download".into(), format!("--path={name}")],
         )),
+        "thinkphp" => Ok((
+            vec!["composer"],
+            vec![
+                "create-project".into(),
+                "--prefer-dist".into(),
+                "topthink/think".into(),
+                name.into(),
+            ],
+        )),
         _ => Err("未知项目类型".into()),
     }
 }
@@ -725,6 +734,9 @@ mod tests {
         let (bins2, args2) = create_plan("wp", "blog").unwrap();
         assert_eq!(bins2, vec!["wp"]);
         assert_eq!(args2[2], "--path=blog");
+        let (bins3, args3) = create_plan("thinkphp", "tp").unwrap();
+        assert_eq!(bins3, vec!["composer"]);
+        assert_eq!(args3[2], "topthink/think");
         assert!(create_plan("nope", "x").is_err());
     }
 

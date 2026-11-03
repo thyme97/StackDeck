@@ -105,14 +105,25 @@ async function load() {
 }
 
 // 表头排序（H26）：port/pid/process 三列，点击切换升/降序；未排序保持关注置顶
-const sortKey = ref<'' | 'port' | 'pid' | 'command'>('')
-const sortDir = ref(1)
+// M39：排序持久化
+const LS_SORT = 'stackdeck.portsSort'
+function loadSort(): { k: '' | 'port' | 'pid' | 'command'; d: number } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_SORT) ?? 'null')
+    if (raw && ['port', 'pid', 'command'].includes(raw.k)) return { k: raw.k, d: raw.d === -1 ? -1 : 1 }
+  } catch { /* ignore */ }
+  return { k: '', d: 1 }
+}
+const initSort = loadSort()
+const sortKey = ref<'' | 'port' | 'pid' | 'command'>(initSort.k)
+const sortDir = ref(initSort.d)
 function thSort(k: 'port' | 'pid' | 'command') {
   if (sortKey.value === k) sortDir.value = -sortDir.value
   else {
     sortKey.value = k
     sortDir.value = 1
   }
+  localStorage.setItem(LS_SORT, JSON.stringify({ k: sortKey.value, d: sortDir.value }))
 }
 const ind = (k: 'port' | 'pid' | 'command') => (sortKey.value === k ? (sortDir.value === 1 ? ' ▲' : ' ▼') : '')
 const sortedWatchedFirst = computed(() => {
