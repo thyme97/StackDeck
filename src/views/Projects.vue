@@ -20,7 +20,7 @@ const scanning = ref(false)
 const scanRoot = ref('')
 
 // ===== 快速建站（M16，对标 Laragon Quick create）=====
-const qcKind = ref<'laravel' | 'wp' | 'thinkphp' | 'plain'>('laravel')
+const qcKind = ref<'laravel' | 'wp' | 'thinkphp' | 'codeigniter' | 'plain'>('laravel')
 const qcName = ref('')
 const qcBusy = ref(false)
 async function quickCreate() {
@@ -333,6 +333,7 @@ onBeforeUnmount(() => {
         <option value="laravel">Laravel</option>
         <option value="wp">WordPress</option>
         <option value="thinkphp">ThinkPHP</option>
+        <option value="codeigniter">CodeIgniter</option>
         <option value="plain">{{ t('proj.qcPlain') }}</option>
       </select>
       <input

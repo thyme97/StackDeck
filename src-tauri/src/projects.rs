@@ -627,6 +627,15 @@ pub fn create_plan(kind: &str, name: &str) -> Result<(Vec<&'static str>, Vec<Str
                 name.into(),
             ],
         )),
+        "codeigniter" => Ok((
+            vec!["composer"],
+            vec![
+                "create-project".into(),
+                "--prefer-dist".into(),
+                "codeigniter4/appstarter".into(),
+                name.into(),
+            ],
+        )),
         _ => Err("未知项目类型".into()),
     }
 }
@@ -737,6 +746,9 @@ mod tests {
         let (bins3, args3) = create_plan("thinkphp", "tp").unwrap();
         assert_eq!(bins3, vec!["composer"]);
         assert_eq!(args3[2], "topthink/think");
+        let (bins4, args4) = create_plan("codeigniter", "ci").unwrap();
+        assert_eq!(bins4, vec!["composer"]);
+        assert_eq!(args4[2], "codeigniter4/appstarter");
         assert!(create_plan("nope", "x").is_err());
     }
 

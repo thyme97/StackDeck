@@ -4,6 +4,7 @@ import { errText } from '../utils'
 import { computed, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore } from '../stores/services'
+import Modal from '../components/Modal.vue'
 import { t } from '../i18n'
 import type { HostEntry, HostsProfile } from '../types'
 
@@ -218,6 +219,31 @@ async function saveProfile() {
   }
 }
 
+// M42：方案切换前 diff 预览（当前 hosts vs 方案内容）
+interface DiffLine {
+  tag: string
+  text: string
+}
+const diffBusy = ref('')
+const diffOpen = ref(false)
+const diffName = ref('')
+const diffLines = ref<DiffLine[]>([])
+async function previewProfile(name: string) {
+  diffBusy.value = name
+  try {
+    const raw = await invoke<string>('hosts_profile_read', { name })
+    const curResp = await invoke<{ raw: string }>('read_hosts')
+    const [lines] = await invoke<[DiffLine[], unknown]>('text_diff', { a: curResp.raw, b: raw })
+    diffLines.value = lines
+    diffName.value = name
+    diffOpen.value = true
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    diffBusy.value = ''
+  }
+}
+
 async function applyProfile(name: string) {
   if (!(await confirmDialog(t('hosts.profileApplyConfirm', { name })))) return
   profileBusy.value = true
@@ -376,10 +402,22 @@ async function exportProfile(name: string) {
         <span class="muted" style="font-size: 11.5px">{{ t('hosts.profileEntries', { n: p.entryCount }) }}</span>
         <span class="muted mono" style="font-size: 11px">{{ new Date(p.savedAtMs).toLocaleString() }}</span>
         <span style="flex: 1"></span>
+        <button class="btn sm" :disabled="profileBusy" @click="previewProfile(p.name)">{{ t('hosts.profileDiff') }}</button>
         <button class="btn sm primary" :disabled="profileBusy" @click="applyProfile(p.name)">{{ t('hosts.profileApply') }}</button>
         <button class="btn sm danger" :disabled="profileBusy" @click="delProfile(p.name)">✕</button>
       </div>
     </div>
     <div v-else class="muted" style="font-size: 12.5px">{{ t('hosts.profileEmpty') }}</div>
   </div>
+
+  <Modal v-if="diffOpen" :title="t('hosts.profileDiffTitle', { name: diffName })" @close="diffOpen = false">
+    <div class="mono" style="max-height: 46vh; overflow: auto; font-size: 11.5px; border: 1px solid var(--line); border-radius: 8px; padding: 10px">
+      <div v-if="!diffLines.length" class="muted">{{ t('hosts.profileDiffSame') }}</div>
+      <div
+        v-for="(l, i) in diffLines"
+        :key="i"
+        :style="l.tag === 'add' ? 'color: var(--ok)' : l.tag === 'del' ? 'color: var(--err)' : ''"
+      >{{ l.tag === 'add' ? '+' : l.tag === 'del' ? '-' : ' ' }} {{ l.text }}</div>
+    </div>
+  </Modal>
 </template>

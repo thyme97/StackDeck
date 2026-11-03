@@ -273,6 +273,8 @@
 | M38 快速建站 ThinkPHP 模板（composer topthink/think；站点注册映射 thinkphp） | 功能丰富性 | P3 | 自主规划（站点模板对齐） | ✅ 1.5.10 |
 | M39 端口页排序持久化（localStorage） | 界面美化 | P3 | 自主规划 | ✅ 1.5.10 |
 | M40 定时备份行「Finder 显示」按钮（与手动备份列表对称） | 操作性 | P3 | 自主规划 | ✅ 1.5.10 |
+| M41 快速建站 CodeIgniter 模板（composer codeigniter4/appstarter） | 功能丰富性 | P3 | 自主规划（模板矩阵补全） | ✅ 1.5.11 |
+| M42 Hosts 方案切换前 diff 预览（行内「对比」→ text_diff 弹窗，复用 Crontab 样式） | 操作性 | P3 | 自主规划（误切换防线） | ✅ 1.5.11 |
 
 ### L 批：1.3.0 后迭代（自主规划，按优先级滚动）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |
