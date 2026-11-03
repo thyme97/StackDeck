@@ -149,6 +149,31 @@ async function saveDbBackup() {
   }
 }
 
+const restoreBusy = ref('')
+// 一键恢复（M14）：从文件名推断 family（db-mysql-* / db-postgres-*），双确认后回灌
+async function restoreBackup(f: DbBackupEntry) {
+  const family = f.name.startsWith('db-postgres-') ? 'postgres' : f.name.startsWith('db-mysql-') ? 'mysql' : null
+  if (!family) {
+    toasts.error(t('settings.dbRestoreUnknown'))
+    return
+  }
+  if (!(await confirmDialog(t('settings.dbRestoreConfirm1', { name: f.name })))) return
+  if (!(await confirmDialog(t('settings.dbRestoreConfirm2')))) return
+  restoreBusy.value = f.path
+  try {
+    const msg = await invoke<string>('db_restore', {
+      family,
+      port: family === 'mysql' ? 3306 : 5432,
+      path: f.path
+    })
+    toasts.success(msg)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    restoreBusy.value = ''
+  }
+}
+
 async function runDbBackupNow() {
   dbBackupRunning.value = true
   dbBackupMsg.value = ''
@@ -650,6 +675,9 @@ const tabs: { id: Tab; label: () => string }[] = [
           <span class="mono">{{ f.name }}</span>
           <span style="flex: 1"></span>
           <span class="muted" style="font-size: 11px">{{ fmtSize(f.size) }} · {{ new Date(f.mtimeMs).toLocaleString() }}</span>
+          <button v-if="f.name.startsWith('db-')" class="btn sm danger" :disabled="restoreBusy !== ''" @click="restoreBackup(f)">
+            <span v-if="restoreBusy === f.path" class="spin"></span>{{ t('settings.dbRestore') }}
+          </button>
         </div>
       </div>
     </div>

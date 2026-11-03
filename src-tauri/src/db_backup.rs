@@ -152,6 +152,85 @@ pub fn db_backup_list() -> Vec<crate::settings::BackupEntry> {
     crate::settings::list_backups_in(&backup_dir())
 }
 
+/// 恢复路径护栏（纯校验）：绝对路径 + 必须位于 backups/ 目录内
+pub fn ensure_within(path: &Path, root: &Path) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err("路径必须是绝对路径".into());
+    }
+    let canon = path.canonicalize().map_err(|e| format!("文件不存在: {e}"))?;
+    let root_canon = std::fs::create_dir_all(root)
+        .map(|_| root.canonicalize().unwrap_or_else(|_| root.to_path_buf()))
+        .map_err(|e| e.to_string())?;
+    if !canon.starts_with(&root_canon) {
+        return Err("只允许恢复 backups/ 目录内的备份文件".into());
+    }
+    Ok(canon)
+}
+
+/// 一键恢复（M14）：mysql/mariadb → 客户端 stdin 回灌；postgres → psql -f 脚本执行
+pub fn restore_once(family: &str, port: u16, path: &Path) -> Result<String, String> {
+    let (bins, args): (&[&str], Vec<String>) = match family {
+        "mysql" => (
+            &["mysql", "mariadb"],
+            vec![
+                "-h127.0.0.1".into(),
+                "-P".into(),
+                port.to_string(),
+                "-uroot".into(),
+            ],
+        ),
+        "postgres" => (
+            &["psql"],
+            vec![
+                "-h".into(),
+                "127.0.0.1".into(),
+                "-p".into(),
+                port.to_string(),
+                "-v".into(),
+                "ON_ERROR_STOP=1".into(),
+                "-f".into(),
+                path.to_string_lossy().into_owned(),
+            ],
+        ),
+        _ => return Err("未知数据库类型".into()),
+    };
+    let Some(bin) = crate::db::client_bin(bins) else {
+        return Err(format!("未找到 {} 客户端", if family == "mysql" { "mysql" } else { "psql" }));
+    };
+    let mut cmd = std::process::Command::new(bin);
+    cmd.args(&args);
+    if family == "mysql" {
+        let f = std::fs::File::open(path).map_err(|e| format!("打开备份失败: {e}"))?;
+        cmd.stdin(std::process::Stdio::from(f));
+    }
+    let out = cmd.output().map_err(|e| format!("执行失败: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "恢复失败: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(format!(
+        "已从 {} 恢复",
+        path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    ))
+}
+
+/// 恢复命令（M14）：护栏 → 执行 → 记事件
+#[tauri::command(async)]
+pub fn db_restore(family: String, port: u16, path: String) -> Result<String, String> {
+    let root = crate::mcp_data_dir().join("backups");
+    let canon = ensure_within(Path::new(&path), &root)?;
+    let service = if family == "mysql" { "mysql" } else { "postgresql" };
+    let r = restore_once(&family, port, &canon);
+    let dir = crate::mcp_data_dir();
+    match &r {
+        Ok(m) => crate::settings::record_service_event(&dir, service, &format!("备份恢复 {m}"), "db-restore", true),
+        Err(e) => crate::settings::record_service_event(&dir, service, &format!("备份恢复失败：{e}"), "db-restore", false),
+    }
+    r
+}
+
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -200,6 +279,10 @@ fn tick() -> Result<(), String> {
             format!("定时备份失败：{}", r.message)
         };
         crate::settings::record_service_event(&dir, &r.service, &action, "db-backup", r.ok);
+        if !r.ok {
+            // M15：失败走 webhook 外送（与日志告警同通道）
+            crate::notify::notify_async(&dir, &format!("{} 定时备份失败", r.service), &r.message);
+        }
     }
     Ok(())
 }
@@ -235,6 +318,22 @@ mod tests {
         assert!(dir.join("db-mysql-20261102-030000.sql").exists());
         assert!(dir.join("db-postgres-20261103-030000.sql").exists());
         assert!(dir.join("other.txt").exists());
+    }
+
+    #[test]
+    fn test_ensure_within() {
+        let root = std::env::temp_dir().join(format!("stackdeck-restore-{}", std::process::id()));
+        let sub = root.join("db");
+        std::fs::create_dir_all(&sub).unwrap();
+        let f = sub.join("db-mysql-20261103-030000.sql");
+        std::fs::write(&f, "x").unwrap();
+        assert!(ensure_within(&f, &root).is_ok());
+        let outside = std::env::temp_dir().join(format!("stackdeck-restore-out-{}.txt", std::process::id()));
+        std::fs::write(&outside, "x").unwrap();
+        assert!(ensure_within(&outside, &root).is_err());
+        assert!(ensure_within(Path::new("relative.sql"), &root).is_err());
+        let missing = root.join("db").join("nope.sql");
+        assert!(ensure_within(&missing, &root).is_err());
     }
 
     #[test]

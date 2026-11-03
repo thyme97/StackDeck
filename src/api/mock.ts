@@ -718,6 +718,8 @@ export async function mockInvoke<T>(
         { name: 'db-mysql-20261103-030001.sql', path: '/mock/backups/db/db-mysql-20261103-030001.sql', size: 5242880, mtimeMs: Date.now() - 3600e3 },
         { name: 'db-mysql-20261102-030001.sql', path: '/mock/backups/db/db-mysql-20261102-030001.sql', size: 5142272, mtimeMs: Date.now() - 90000e3 }
       ] as T
+    case 'db_restore':
+      return `已从 ${(args.path as string).split('/').pop()} 恢复 (mock)` as T
     case 'support_bundle_save_to':
       return `${args.path} (mock)` as T
     // 数据库连接健康（mock）

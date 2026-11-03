@@ -500,6 +500,7 @@ pub fn run() {
             php_ext::php_ext_list,
             db::db_health,
             db_backup::db_backup_run_now,
+            db_backup::db_restore,
             db_backup::db_backup_list,
             diagnostics::support_bundle_save_to,
             db::db_list,
