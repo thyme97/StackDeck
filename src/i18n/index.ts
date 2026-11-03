@@ -253,6 +253,7 @@ const zh: Dict = {
   'ports.pid': 'PID',
   'ports.user': '用户',
   'ports.port': '端口',
+  'ports.svcTag': 'StackDeck 托管服务',
   'ports.killed': '已结束进程',
   'ports.checkResult': '端口 {port}：{result}',
 
@@ -435,6 +436,8 @@ const zh: Dict = {
   'dash.evCopied': '已复制 {n} 条事件',
   'proj.qcSiteAsk': '同时注册为本地站点 {domain}（nginx vhost + hosts 同步）？',
   'proj.qcSiteDone': '站点已注册: {domain}',
+  'proj.qcSiteAlive': '探活成功: {domain}（{ms}ms）',
+  'proj.qcSiteDead': '站点暂未响应: {domain}（nginx 未启动？）',
   'dash.evClear': '清空事件时间线',
   'dash.evSearchPh': '搜索事件（服务/动作/来源）…',
   'dash.selfHeal': '本月自动恢复 {n} 次',
@@ -1443,6 +1446,7 @@ const en: Dict = {
   'ports.pid': 'PID',
   'ports.user': 'User',
   'ports.port': 'Port',
+  'ports.svcTag': 'Managed by StackDeck',
   'ports.killed': 'Process killed',
   'ports.checkResult': 'Port {port}: {result}',
 
@@ -1625,6 +1629,8 @@ const en: Dict = {
   'dash.evCopied': 'Copied {n} events',
   'proj.qcSiteAsk': "Also register as local site {domain} (nginx vhost + hosts sync)?",
   'proj.qcSiteDone': 'Site registered: {domain}',
+  'proj.qcSiteAlive': 'Alive: {domain} ({ms}ms)',
+  'proj.qcSiteDead': 'No response yet: {domain} (nginx running?)',
   'dash.groupScript': 'Export as shell start script (copies to clipboard)',
   'dash.groupScriptCopied': 'Start script copied',
   'dash.evClear': 'Clear event timeline',

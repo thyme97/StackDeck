@@ -9,10 +9,11 @@ pub fn backup_dir() -> PathBuf {
     crate::mcp_data_dir().join("backups").join("db")
 }
 
-/// 备份文件名（纯函数）：db-<family>-YYYYMMDD-HHMMSS.sql
+/// 备份文件名（纯函数）：db-<family>-YYYYMMDD-HHMMSS.<sql|archive>
 pub fn backup_filename(family: &str, now: u64) -> String {
     let (y, m, d, hh, mm, ss) = crate::diagnostics::ymd_hms(now);
-    format!("db-{family}-{y:04}{m:02}{d:02}-{hh:02}{mm:02}{ss:02}.sql")
+    let ext = if family == "mongo" { "archive" } else { "sql" };
+    format!("db-{family}-{y:04}{m:02}{d:02}-{hh:02}{mm:02}{ss:02}.{ext}")
 }
 
 /// 执行一次全实例备份（family: mysql | postgres）
@@ -34,12 +35,26 @@ pub fn backup_once(family: &str, port: u16) -> Result<String, String> {
             &["pg_dumpall"],
             vec!["-h".into(), "127.0.0.1".into(), "-p".into(), port.to_string()],
         ),
+        "mongo" => (
+            &["mongodump"],
+            vec![
+                "--host".into(),
+                "127.0.0.1".into(),
+                "--port".into(),
+                port.to_string(),
+                "--archive".into(),
+            ],
+        ),
         _ => return Err("未知数据库类型".into()),
     };
     let Some(bin) = crate::db::client_bin(bins) else {
         return Err(format!(
             "未找到 {} 客户端",
-            if family == "mysql" { "mysqldump" } else { "pg_dumpall" }
+            match family {
+                "mysql" => "mysqldump",
+                "mongo" => "mongodump",
+                _ => "pg_dumpall",
+            }
         ));
     };
     let out = std::process::Command::new(bin)
@@ -72,7 +87,7 @@ pub fn prune_in(dir: &Path, keep: u32) -> usize {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            if !(name.starts_with("db-") && name.ends_with(".sql")) {
+            if !(name.starts_with("db-") && (name.ends_with(".sql") || name.ends_with(".archive"))) {
                 return None;
             }
             Some((name, e.path()))
@@ -106,9 +121,14 @@ pub fn targets() -> Vec<(String, String, u16)> {
         .flat_map(|g| &g.services)
         .filter(|s| s.running)
         .filter_map(|s| {
-            let family = crate::db::db_family(&s.id)?;
-            let port = s.ports.first().copied()?;
-            Some((s.id.clone(), family.to_string(), port))
+            if let Some(family) = crate::db::db_family(&s.id) {
+                return s.ports.first().map(|p| (s.id.clone(), family.to_string(), *p));
+            }
+            // M20：MongoDB 纳入定时备份
+            if s.id == "mongodb" {
+                return s.ports.first().map(|p| (s.id.clone(), "mongo".to_string(), *p));
+            }
+            None
         })
         .collect()
 }
@@ -298,6 +318,7 @@ mod tests {
         assert!(name.starts_with("db-mysql-20261103-"));
         assert!(name.ends_with(".sql"));
         assert!(backup_filename("postgres", 1793709296).starts_with("db-postgres-"));
+        assert!(backup_filename("mongo", 1793709296).ends_with(".archive"));
     }
 
     #[test]
@@ -309,14 +330,16 @@ mod tests {
             "db-mysql-20261102-030000.sql",
             "db-mysql-20261103-030000.sql",
             "db-postgres-20261103-030000.sql",
+            "db-mongo-20261102-030000.archive",
             "other.txt",
         ] {
             std::fs::write(dir.join(n), "x").unwrap();
         }
-        assert_eq!(prune_in(&dir, 2), 1); // mysql 保留 2 删 1；postgres 只 1 不动；other 不参与
+        assert_eq!(prune_in(&dir, 2), 1); // mysql 保留 2 删 1；postgres/mongo 各只 1 不动；other 不参与
         assert!(!dir.join("db-mysql-20261101-030000.sql").exists());
         assert!(dir.join("db-mysql-20261102-030000.sql").exists());
         assert!(dir.join("db-postgres-20261103-030000.sql").exists());
+        assert!(dir.join("db-mongo-20261102-030000.archive").exists());
         assert!(dir.join("other.txt").exists());
     }
 

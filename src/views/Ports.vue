@@ -3,7 +3,7 @@ import { confirmDialog } from '../composables/confirm'
 import { errText } from '../utils'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
-import { useToastStore } from '../stores/services'
+import { useToastStore, useServicesStore } from '../stores/services'
 import { useCopy } from '../composables/useCopy'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { useSettingsStore } from '../stores/settings'
@@ -73,6 +73,19 @@ const KNOWN_PORTS: Record<number, string> = {
   8108: 'Typesense',
   8500: 'Consul'
 }
+// M22：托管服务端口 → 服务名映射（归属徽标）
+const services = useServicesStore()
+const svcPortMap = computed(() => {
+  const m = new Map<number, string>()
+  for (const g of services.groups) {
+    for (const s of g.services) {
+      for (const p of s.ports) m.set(p, s.id)
+    }
+  }
+  return m
+})
+const svcOf = (port: number) => svcPortMap.value.get(port)
+
 const entries = ref<PortEntry[]>([])
 const loading = ref(false)
 const search = ref('')
@@ -233,6 +246,7 @@ onBeforeUnmount(() => {
           @contextmenu="portMenu($event, e)"
         >
           <td style="font-weight: 700; white-space: nowrap">
+            <span v-if="svcOf(e.port)" class="tag ok" style="font-size: 9.5px; margin-right: 6px" :title="t('ports.svcTag')">{{ svcOf(e.port) }}</span>
             <button
               class="btn sm"
               style="padding: 0 5px; border: none; background: none; font-size: 13px"

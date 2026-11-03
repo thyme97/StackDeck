@@ -68,6 +68,19 @@ async function maybeRegisterSite(name: string, path: string) {
       sync_hosts: true
     })
     toasts.success(t('proj.qcSiteDone', { domain }))
+    // M21：注册后自动探活（nginx :80）
+    try {
+      const pr = await invoke<{ ok: boolean; latencyMs: number | null }>('probe_port', {
+        port: 80,
+        http: true,
+        path: '/',
+        ssl: false
+      })
+      if (pr.ok) toasts.success(t('proj.qcSiteAlive', { domain, ms: pr.latencyMs ?? 0 }))
+      else toasts.push(t('proj.qcSiteDead', { domain }), 'info')
+    } catch {
+      /* 探活失败不打断 */
+    }
   } catch (e) {
     toasts.error(errText(e))
   }
