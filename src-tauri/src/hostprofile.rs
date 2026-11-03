@@ -56,6 +56,25 @@ pub fn list_profiles() -> Vec<HostsProfile> {
 }
 
 /// 保存当前 /etc/hosts 为方案（同名覆盖）
+/// M47：列全部方案内容（数据迁移用）
+pub fn list_profile_contents() -> Vec<(String, String)> {
+    list_profiles()
+        .into_iter()
+        .filter_map(|p| read_profile(&p.name).ok().map(|c| (p.name, c)))
+        .collect()
+}
+
+/// M47：按内容写方案（数据迁移导入用；非法名拒绝）
+pub fn save_profile_content(name: &str, content: &str) -> Result<(), String> {
+    if !valid_profile_name(name) {
+        return Err(format!("非法方案名: {name}"));
+    }
+    let dir = profiles_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    std::fs::write(profile_path(name), content).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(())
+}
+
 pub fn save_profile(name: &str) -> Result<HostsProfile, String> {
     if !valid_profile_name(name) {
         return Err(format!("非法方案名: {name}（字母/数字/下划线/连字符，≤32）"));

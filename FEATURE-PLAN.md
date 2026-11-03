@@ -277,6 +277,8 @@
 | M42 Hosts 方案切换前 diff 预览（行内「对比」→ text_diff 弹窗，复用 Crontab 样式） | 操作性 | P3 | 自主规划（误切换防线） | ✅ 1.5.11 |
 | M45 首次启动引导向导（ROADMAP v1.0 项）：brew 检测 → 推荐服务启动 → 默认启动组；onboarded 字段新装 false/老用户 serde 默认 true | 功能丰富性 | P2 | ROADMAP v1.0（最后可做项） | ✅ 1.6.0 |
 | M46 数据迁移包补全 projects（bundle 版本 1→2，serde default 兼容旧文件导入） | 功能丰富性 | P2 | 自主规划（迁移完整性） | ✅ 1.6.1 |
+| M47 迁移包纳入 Hosts 方案（hosts_profiles: name+content，serde default 兼容） | 功能丰富性 | P3 | 自主规划（迁移完整性收尾） | ✅ 1.6.2 |
+| M48 服务页状态筛选（全部/运行中/已停止） | 界面美化 | P3 | 自主规划 | ✅ 1.6.2 |
 | M43 Hosts diff 弹窗内一键「应用此方案」（预览即切换，免二次找按钮） | 操作性 | P3 | 自主规划（M42 闭环） | ✅ 1.5.12 |
 | M44 项目运行中自动提取 dev server URL（日志正则）→ 可点击打开 | 操作性 | P3 | 自主规划 | ✅ 1.5.12 |
 

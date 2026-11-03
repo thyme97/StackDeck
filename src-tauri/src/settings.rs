@@ -727,6 +727,9 @@ pub struct ExportBundle {
     /// M46：v2 起携带项目列表；v1 旧文件导入时缺省为空（向后兼容）
     #[serde(default)]
     pub projects: Vec<crate::projects::Project>,
+    /// M47：v2 起携带 Hosts 方案（名称, 内容）
+    #[serde(default)]
+    pub hosts_profiles: Vec<(String, String)>,
 }
 
 impl Default for ExportBundle {
@@ -737,6 +740,7 @@ impl Default for ExportBundle {
             settings: Settings::default(),
             sites: vec![],
             projects: vec![],
+            hosts_profiles: vec![],
         }
     }
 }
@@ -767,12 +771,14 @@ pub fn settings_export(dest: String, app: AppHandle) -> Result<String, String> {
         .clone();
     let sites = crate::sites::load_sites(&app.state::<crate::sites::SitesState>().path);
     let projects = crate::projects::load_projects_for(&app);
+    let hosts_profiles = crate::hostprofile::list_profile_contents();
     let bundle = ExportBundle {
         app: "StackDeck".into(),
         version: 2,
         settings,
         sites,
         projects,
+        hosts_profiles,
     };
     let json = bundle_to_json(&bundle)?;
     std::fs::write(&dest, json).map_err(|e| format!("写入失败: {e}"))?;
@@ -796,6 +802,10 @@ pub fn settings_import(src: String, app: AppHandle) -> Result<String, String> {
         let state = app.state::<crate::sites::SitesState>();
         let json = serde_json::to_string_pretty(&bundle.sites).map_err(|e| e.to_string())?;
         std::fs::write(&state.path, json).map_err(|e| format!("写入失败: {e}"))?;
+    }
+    // 2.5) Hosts 方案落盘（M47：空则不动本地）
+    for (name, content) in &bundle.hosts_profiles {
+        let _ = crate::hostprofile::save_profile_content(name, content);
     }
     // 3) projects.json 覆盖（M46：v1 旧包 projects 为空则不动本地）
     if !bundle.projects.is_empty() {
@@ -1005,6 +1015,7 @@ mod tests {
                 ..Settings::default()
             },
             projects: vec![],
+            hosts_profiles: vec![],
             sites: vec![crate::sites::Site {
                 id: "s1".into(),
                 domain: "a.test".into(),

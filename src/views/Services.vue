@@ -168,6 +168,8 @@ async function batchAction(action: 'start' | 'stop') {
 
 // 左列搜索过滤（数字查询同时匹配端口号）+ 自定义排序
 const searchQuery = ref('')
+// M48：状态筛选 all | running | stopped
+const statusFilter = ref<'all' | 'running' | 'stopped'>('all')
 const serviceOrder = computed(() => settings.settings.serviceOrder ?? [])
 function orderIndexOf(id: string): number {
   const idx = serviceOrder.value.indexOf(id)
@@ -182,6 +184,8 @@ const filteredGroups = computed(() => {
       services: g.services
         .filter((s) => {
           if (!isVisible(s.id)) return false
+          if (statusFilter.value === 'running' && !s.running) return false
+          if (statusFilter.value === 'stopped' && s.running) return false
           if (!q) return true
           return (
             s.id.toLowerCase().includes(q) ||
@@ -813,6 +817,11 @@ onMounted(() => {
     <div class="svc-list">
       <div style="display: flex; gap: 8px; margin-bottom: 8px">
         <input class="input" :placeholder="t('common.search')" v-model="searchQuery" style="flex: 1; min-width: 0" />
+        <select class="input" v-model="statusFilter" style="width: 110px">
+          <option value="all">{{ t('svc.filterAll') }}</option>
+          <option value="running">{{ t('svc.filterRunning') }}</option>
+          <option value="stopped">{{ t('svc.filterStopped') }}</option>
+        </select>
         <button
           class="btn sm"
           style="flex: none"
