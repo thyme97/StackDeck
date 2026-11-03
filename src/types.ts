@@ -100,6 +100,8 @@ export interface SysInfo {
   diskTotalMb: number | null
   diskUsedMb: number | null
   diskUsedPct: number | null
+  /** 系统开机 epoch 秒（M35） */
+  bootSecs: number | null
 }
 
 export interface DiagnosticIssue {

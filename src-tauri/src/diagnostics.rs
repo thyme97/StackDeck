@@ -696,6 +696,19 @@ pub fn health_weekly_markdown(rows: &[(String, usize, usize, f64)], days: usize)
     if ok_n + fail_n > 0 {
         out.push_str(&format!("\n数据库备份（近 {days} 天）：成功 {ok_n} 次 / 失败 {fail_n} 次\n"));
     }
+    // M34：证书状态
+    let certs = crate::certs::list_certs();
+    if !certs.is_empty() {
+        let expired = certs.iter().filter(|c| c.expired).count();
+        let soon = certs.iter().filter(|c| !c.expired && c.expiring_soon).count();
+        out.push_str(&format!(
+            "\nSSL 证书：共 {} 张，正常 {}，30 天内到期 {}，已过期 {}\n",
+            certs.len(),
+            certs.len() - expired - soon,
+            soon,
+            expired
+        ));
+    }
     out
 }
 

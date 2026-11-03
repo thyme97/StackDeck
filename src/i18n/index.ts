@@ -212,6 +212,8 @@ const zh: Dict = {
   'svc.groupRuntime': '运行时',
 
   'dash.runningServices': '运行中服务',
+  'dash.uptimeDays': '系统已运行 {d} 天 {h} 小时',
+  'dash.uptimeHours': '系统已运行 {h} 小时 {m} 分',
   'dash.netIo': '网络',
   'dash.listeningPorts': '监听端口',
   'dash.cpuUsage': 'CPU 占用',
@@ -1412,6 +1414,8 @@ const en: Dict = {
   'svc.groupRuntime': 'Runtimes',
 
   'dash.runningServices': 'Running services',
+  'dash.uptimeDays': 'Uptime {d}d {h}h',
+  'dash.uptimeHours': 'Uptime {h}h {m}m',
   'dash.listeningPorts': 'Listening ports',
   'dash.cpuUsage': 'CPU usage',
   'dash.memory': 'Memory',

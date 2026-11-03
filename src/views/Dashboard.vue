@@ -368,6 +368,18 @@ const sys = ref<SysInfo | null>(null)
 const cpuHistory = ref<number[]>([])
 const memHistory = ref<number[]>([])
 const loadHistory = ref<number[]>([])
+// M35：系统运行时长（boot_secs → 天/时）
+const uptimeText = computed(() => {
+  const boot = sys.value?.bootSecs
+  if (!boot) return ''
+  const secs = Math.max(0, Math.floor(Date.now() / 1000) - boot)
+  const d = Math.floor(secs / 86400)
+  const h = Math.floor((secs % 86400) / 3600)
+  if (d > 0) return t('dash.uptimeDays', { d, h })
+  const m = Math.floor((secs % 3600) / 60)
+  return t('dash.uptimeHours', { h, m })
+})
+
 const netNow = ref<{ rx: number; tx: number } | null>(null)
 // F2：网络速率历史（KB/s，前端每 tick 对 net_sample 差分；落盘样本 prefell 同语义）
 const netRateHistory = ref<number[]>([])
@@ -542,7 +554,10 @@ async function toggle(id: string, running: boolean) {
   <div class="dash-hero" style="margin-bottom: 14px">
     <div class="dash-hero-main">
       <div class="dash-hero-num">{{ running }}<span class="dash-hero-total">/ {{ total }}</span></div>
-      <div class="dash-hero-label">{{ t('dash.runningServices') }}</div>
+      <div class="dash-hero-label">
+        {{ t('dash.runningServices') }}
+        <span v-if="uptimeText" class="muted" style="margin-left: 8px; font-size: 11px">⏱ {{ uptimeText }}</span>
+      </div>
     </div>
     <div class="dash-hero-tiles">
       <div class="dash-tile">

@@ -378,6 +378,7 @@ const sysinfo: SysInfo = {
   load1: 1.85,
   load5: 2.1,
   load15: 1.94,
+  bootSecs: Math.floor(Date.now() / 1000) - 3 * 86400 - 5 * 3600,
   diskTotalMb: 494384,
   diskUsedMb: 79420,
   diskUsedPct: 16.1

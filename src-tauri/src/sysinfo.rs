@@ -15,6 +15,28 @@ pub struct SysInfo {
     pub disk_total_mb: Option<u64>,
     pub disk_used_mb: Option<u64>,
     pub disk_used_pct: Option<f32>,
+    /// 系统开机 epoch 秒（M35；总览显示运行时长）
+    pub boot_secs: Option<u64>,
+}
+
+/// 解析 `sysctl -n kern.boottime` 的 sec= 秒数（纯函数）
+pub fn parse_boottime_secs(out: &str) -> Option<u64> {
+    let idx = out.find("sec = ")?; // { sec = 1730000000, usec = ... }
+    let rest = &out[idx + 6..];
+    let end = rest.find(',')?;
+    rest[..end].trim().parse::<u64>().ok()
+}
+
+/// 系统开机时间（epoch 秒）
+pub fn read_boot_secs() -> Option<u64> {
+    let out = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "kern.boottime"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_boottime_secs(&String::from_utf8_lossy(&out.stdout))
 }
 
 /// 提取 keyword 前最近的百分比数字，如 "CPU usage: 5.20% user" & "user" → 5.20
@@ -202,6 +224,7 @@ pub fn get_sysinfo() -> SysInfo {
     let (mem_used, mem_total) = read_memory();
     let load = read_loadavg();
     let (disk_total_mb, disk_used_mb, disk_used_pct) = read_disk();
+    let boot_secs = read_boot_secs();
     SysInfo {
         cpu_usage,
         mem_used,
@@ -212,6 +235,7 @@ pub fn get_sysinfo() -> SysInfo {
         disk_total_mb,
         disk_used_mb,
         disk_used_pct,
+        boot_secs,
     }
 }
 
@@ -229,6 +253,12 @@ mod tests {
     }
 
     const TOP: &str = "Processes: 500 total\nCPU usage: 5.20% user, 3.10% sys, 91.70% idle\nLoad Avg: 1.5, 2.1, 1.8\n";
+
+    #[test]
+    fn test_parse_boottime() {
+        assert_eq!(parse_boottime_secs("{ sec = 1730000000, usec = 123456 } Wed"), Some(1730000000));
+        assert_eq!(parse_boottime_secs("garbage"), None);
+    }
 
     #[test]
     fn test_parse_cpu_usage() {
