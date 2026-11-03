@@ -353,11 +353,66 @@ async function sm2Verify() {
 }
 
 const props = defineProps<{ sub?: string }>()
-const pick = (k: string) => !props.sub || props.sub === k
+// F3：注册表并为 6 组，旧卡片键映射到组（面板内子导航 + 对称加密模式下拉）
+const SECTIONS = [
+  { k: 'hashHmac', label: () => t('tools.hash') + ' / HMAC' },
+  { k: 'symmetric', label: () => t('tools.symCrypt') },
+  { k: 'asymmetric', label: () => t('tools.asymCrypt') },
+  { k: 'keygen', label: () => t('tools.keygen') },
+  { k: 'jwt', label: () => t('tools.jwt') },
+  { k: 'jasyptGroup', label: () => t('tools.jasyptGroup') }
+]
+const KEY_TO_SECTION: Record<string, string> = {
+  hash: 'hashHmac',
+  hmac: 'hashHmac',
+  aes: 'symmetric',
+  aesModes: 'symmetric',
+  sm4: 'symmetric',
+  rsa: 'asymmetric',
+  sm2: 'asymmetric',
+  password: 'keygen',
+  randomKey: 'keygen',
+  jwt: 'jwt',
+  jasypt: 'jasyptGroup',
+  jsonFields: 'jasyptGroup',
+  hashHmac: 'hashHmac',
+  symmetric: 'symmetric',
+  asymmetric: 'asymmetric',
+  keygen: 'keygen',
+  jasyptGroup: 'jasyptGroup'
+}
+const section = ref(KEY_TO_SECTION[props.sub ?? 'hashHmac'] ?? 'hashHmac')
+const pick = (k: string) => section.value === KEY_TO_SECTION[k]
+const symMode = ref<'gcm' | 'cbc' | 'ecb' | 'sm4'>('gcm')
 </script>
 
 <template>
+  <!-- F3：分组子导航 -->
+  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button
+      v-for="s in SECTIONS"
+      :key="s.k"
+      class="btn sm"
+      :class="section === s.k ? 'primary' : ''"
+      @click="section = s.k"
+    >
+      {{ s.label() }}
+    </button>
+  </div>
   <div class="grid-2" style="align-items: start">
+    <!-- 对称加密模式选择（F3） -->
+    <div v-if="section === 'symmetric'" class="card" style="grid-column: 1 / -1; padding: 10px 14px">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <span class="muted" style="font-size: 12px">{{ t('tools.symMode') }}</span>
+        <select class="input" v-model="symMode" style="width: 220px">
+          <option value="gcm">AES-256-GCM（{{ t('tools.symRec') }}）</option>
+          <option value="cbc">AES-CBC</option>
+          <option value="ecb">AES-ECB</option>
+          <option value="sm4">SM4-CBC（国密）</option>
+        </select>
+      </div>
+    </div>
+
     <!-- 哈希 -->
     <div v-if="pick('hash')" class="card">
       <h3>{{ t('tools.hash') }}</h3>
@@ -394,7 +449,7 @@ const pick = (k: string) => !props.sub || props.sub === k
     </div>
 
     <!-- AES -->
-    <div v-if="pick('aes')" class="card">
+    <div v-if="pick('aes') && symMode === 'gcm'" class="card">
       <h3>{{ t('tools.aes') }}</h3>
       <input class="input mono" v-model="aesKey" :placeholder="t('tools.aesKey')" style="width: 100%; margin-bottom: 8px" />
       <textarea class="input mono" rows="3" v-model="aesIn" :placeholder="t('tools.input') + ' / ' + t('tools.cipherPlaceholder')" />
@@ -407,7 +462,7 @@ const pick = (k: string) => !props.sub || props.sub === k
     </div>
 
     <!-- AES-CBC / ECB -->
-    <div v-if="pick('aesModes')" class="card">
+    <div v-if="pick('aesModes') && (symMode === 'cbc' || symMode === 'ecb')" class="card">
       <h3>{{ t('tools.aesModes') }}</h3>
       <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.aesModesHint') }}</div>
       <div style="display: flex; gap: 8px; margin-bottom: 8px">
@@ -582,7 +637,7 @@ const pick = (k: string) => !props.sub || props.sub === k
     </div>
 
     <!-- SM4 -->
-    <div v-if="pick('sm4')" class="card">
+    <div v-if="pick('sm4') && symMode === 'sm4'" class="card">
       <h3>{{ t('tools.sm4') }}</h3>
       <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.sm4Hint') }}</div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px">

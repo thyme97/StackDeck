@@ -682,64 +682,6 @@ const tabs: { id: Tab; label: () => string }[] = [
       </div>
     </div>
 
-    <!-- 环境快照恢复 -->
-    <div class="card" v-if="snapshots.length">
-      <h3>📦 {{ t('settings.snapshots') }} ({{ snapshots.length }})</h3>
-      <div v-for="f in snapshots" :key="f" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
-        <span class="mono" style="font-weight: 600">{{ f }}</span>
-        <span class="muted" style="font-size: 11px">brew bundle install</span>
-        <span style="flex: 1"></span>
-        <button class="btn sm" :disabled="restoring" @click="restoreSnapshot(f)">{{ t('settings.restore') }}</button>
-      </div>
-      <pre v-if="restoreMsg" class="log-box mono" style="padding: 10px; max-height: 200px; margin-top: 8px">{{ restoreMsg }}</pre>
-    </div>
-
-    <!-- 数据迁移：设置+站点 导出/导入 -->
-    <div class="card">
-      <h3>{{ t('settings.dataMigrate') }}</h3>
-      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.dataMigrateHint') }}</p>
-      <div style="display: flex; gap: 8px; flex-wrap: wrap">
-        <button class="btn sm" :disabled="migrating" @click="exportData">{{ t('settings.exportData') }}</button>
-        <button class="btn sm" :disabled="migrating" @click="importData">{{ t('settings.importData') }}</button>
-      </div>
-    </div>
-
-    <!-- 备份文件（数据库/SQLite 备份落盘） -->
-    <div class="card" v-if="backups.length">
-      <h3>
-        🗄 {{ t('settings.backups') }} ({{ backups.length }})
-        <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">backups/</span>
-      </h3>
-      <div v-for="b in backups" :key="b.path" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
-        <span class="mono" style="font-weight: 600">{{ b.name }}</span>
-        <span class="muted" style="font-size: 11px">{{ fmtSize(b.size) }} · {{ new Date(b.mtimeMs).toLocaleString() }}</span>
-        <span style="flex: 1"></span>
-        <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: b.path }).catch((e) => toasts.error(String(e)))">📂</button>
-        <button class="btn sm danger" @click="removeBackup(b)">✕</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>{{ t('settings.about') }}</h3>
-      <div class="info-grid">
-        <div class="kv">
-          <span class="k">StackDeck</span>
-          <span class="v mono">v{{ settings.appInfo?.version ?? '0.1.0' }}</span>
-        </div>
-        <div class="kv">
-          <span class="k">{{ t('settings.brewVersion') }}</span>
-          <span class="v mono">{{ settings.appInfo?.brewVersion ?? t('status.noBrew') }}</span>
-        </div>
-        <div class="kv">
-          <span class="k">{{ t('settings.brewPath') }}</span>
-          <span class="v mono">{{ settings.appInfo?.brewPath ?? '—' }}</span>
-        </div>
-        <div class="kv">
-          <span class="k">{{ t('settings.dataDir') }}</span>
-          <span class="v"><button class="btn sm" @click="openDataDir">{{ t('common.open') }}</button></span>
-        </div>
-      </div>
-    </div>
   </div>
 
   <!-- 服务 -->
@@ -813,6 +755,45 @@ const tabs: { id: Tab; label: () => string }[] = [
 
   <!-- 数据与集成 -->
   <div v-if="tab === 'data'" class="grid-2">
+    <!-- 数据类设置（F5：自通用区迁入） -->
+    <!-- 环境快照恢复 -->
+    <div class="card" v-if="snapshots.length">
+      <h3>📦 {{ t('settings.snapshots') }} ({{ snapshots.length }})</h3>
+      <div v-for="f in snapshots" :key="f" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
+        <span class="mono" style="font-weight: 600">{{ f }}</span>
+        <span class="muted" style="font-size: 11px">brew bundle install</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" :disabled="restoring" @click="restoreSnapshot(f)">{{ t('settings.restore') }}</button>
+      </div>
+      <pre v-if="restoreMsg" class="log-box mono" style="padding: 10px; max-height: 200px; margin-top: 8px">{{ restoreMsg }}</pre>
+    </div>
+
+    <!-- 数据迁移：设置+站点 导出/导入 -->
+    <div class="card">
+      <h3>{{ t('settings.dataMigrate') }}</h3>
+      <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.dataMigrateHint') }}</p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button class="btn sm" :disabled="migrating" @click="exportData">{{ t('settings.exportData') }}</button>
+        <button class="btn sm" :disabled="migrating" @click="importData">{{ t('settings.importData') }}</button>
+      </div>
+    </div>
+
+    <!-- 备份文件（数据库/SQLite 备份落盘） -->
+    <div class="card" v-if="backups.length">
+      <h3>
+        🗄 {{ t('settings.backups') }} ({{ backups.length }})
+        <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">backups/</span>
+      </h3>
+      <div v-for="b in backups" :key="b.path" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
+        <span class="mono" style="font-weight: 600">{{ b.name }}</span>
+        <span class="muted" style="font-size: 11px">{{ fmtSize(b.size) }} · {{ new Date(b.mtimeMs).toLocaleString() }}</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: b.path }).catch((e) => toasts.error(String(e)))">📂</button>
+        <button class="btn sm danger" @click="removeBackup(b)">✕</button>
+      </div>
+    </div>
+
+
     <div class="card" style="grid-column: 1 / -1">
       <h3>📦 {{ t('settings.storage') }}<span class="muted" style="font-size: 12px; font-weight: 400"> · {{ fmtSize(usageTotal) }}</span></h3>
       <div v-if="usage.length" class="log-box mono" style="max-height: 220px; font-size: 11.5px">

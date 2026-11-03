@@ -151,6 +151,12 @@ pub fn read_net_totals() -> Option<(u64, u64)> {
     Some(parse_netstat_ib(&String::from_utf8_lossy(&out.stdout)))
 }
 
+/// 网络累计字节实时采样（F2）：前端每 tick 差分算速率
+#[tauri::command(async)]
+pub fn net_sample() -> Option<(u64, u64)> {
+    read_net_totals()
+}
+
 pub fn read_loadavg() -> Option<(f64, f64, f64)> {
     let out = std::process::Command::new("/usr/sbin/sysctl")
         .args(["-n", "vm.loadavg"])

@@ -475,6 +475,8 @@ pub fn run() {
             data::import_data,
             netutil::ping_host,
             netutil::dns_lookup,
+            sysinfo::net_sample,
+            files::shell_profiles,
             tools::hash_text,
             tools::hmac_text,
             tools::aes_gcm_encrypt,

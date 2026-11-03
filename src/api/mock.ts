@@ -707,6 +707,17 @@ export async function mockInvoke<T>(
       ] as T
     case 'devcache_clean':
       return `$ ${args.name} cache clean → ok\n[mock] 已释放缓存空间` as T
+    // shell 配置文件（mock）
+    case 'shell_profiles':
+      return [
+        ['zshrc', '/Users/me/.zshrc'],
+        ['zprofile', '/Users/me/.zprofile']
+      ] as T
+    // 网络实时采样（mock）：累计字节每次 +6MB/2MB
+    case 'net_sample': {
+      const t = Date.now()
+      return [10_000_000_000 + Math.floor(t / 1000) * 6144, 5_000_000_000 + Math.floor(t / 1000) * 2048] as T
+    }
     // 数据库定时备份（mock）
     case 'db_backup_run_now':
       return [

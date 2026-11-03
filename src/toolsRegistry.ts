@@ -33,19 +33,12 @@ export const TOOL_CATS: ToolCat[] = [
     id: 'crypto',
     label: () => t('tools.catCrypto'),
     subs: [
-      { key: 'hash', label: () => t('tools.hash'), desc: () => D('hash') },
-      { key: 'hmac', label: () => t('tools.hmac'), desc: () => D('hmac') },
-      { key: 'aes', label: () => t('tools.aes'), desc: () => D('aes') },
-      { key: 'aesModes', label: () => t('tools.aesModes'), desc: () => D('aesModes') },
-      { key: 'rsa', label: () => t('tools.rsa'), desc: () => D('rsa') },
-      { key: 'password', label: () => t('tools.password'), desc: () => D('password') },
-      { key: 'randomKey', label: () => t('tools.randomKey'), desc: () => D('randomKey') },
+      { key: 'hashHmac', label: () => t('tools.hash') + ' / HMAC', desc: () => D('hash') },
+      { key: 'symmetric', label: () => t('tools.symCrypt'), desc: () => D('aesModes') },
+      { key: 'asymmetric', label: () => t('tools.asymCrypt'), desc: () => D('rsa') },
+      { key: 'keygen', label: () => t('tools.keygen'), desc: () => D('randomKey') },
       { key: 'jwt', label: () => t('tools.jwt'), desc: () => D('jwt') },
-      { key: 'jasypt', label: () => t('tools.jasypt'), desc: () => D('jasypt') },
-      { key: 'jsonFields', label: () => t('tools.jsonFields'), desc: () => D('jsonFields') },
-      { key: 'sm3', label: () => t('tools.sm3'), desc: () => D('sm3') },
-      { key: 'sm4', label: () => t('tools.sm4'), desc: () => D('sm4') },
-      { key: 'sm2', label: () => t('tools.sm2'), desc: () => D('sm2') }
+      { key: 'jasyptGroup', label: () => t('tools.jasyptGroup'), desc: () => D('jasypt') }
     ]
   },
   {

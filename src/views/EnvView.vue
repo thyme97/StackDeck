@@ -4,6 +4,7 @@ import { invoke } from '../api/client'
 import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
+import FileViewer from '../components/FileViewer.vue'
 import type { EnvInfo } from '../types'
 
 const settings = useSettingsStore()
@@ -18,6 +19,17 @@ const overrides = ref<{ key: string; value: string }[]>([])
 const saving = ref(false)
 
 const VALID_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+// 关键 shell 文件快捷查看（F4）
+const shellFiles = ref<{ label: string; path: string }[]>([])
+const shellFile = ref('')
+async function loadShellFiles() {
+  try {
+    shellFiles.value = (await invoke<[string, string][]>('shell_profiles')).map(([label, path]) => ({ label, path }))
+  } catch {
+    shellFiles.value = []
+  }
+}
 
 function loadOverrides() {
   overrides.value = Object.entries(settings.settings.envOverrides ?? {}).map(([key, value]) => ({
@@ -82,6 +94,7 @@ const filteredVars = computed(() => {
 onMounted(() => {
   loadOverrides()
   refreshInfo()
+  loadShellFiles()
 })
 </script>
 
@@ -93,6 +106,23 @@ onMounted(() => {
       <span v-if="loading" class="spin"></span>
       {{ t('common.refresh') }}
     </button>
+  </div>
+
+  <!-- 关键 shell 文件快捷查看（F4） -->
+  <div v-if="shellFiles.length" class="card" style="padding: 10px 14px; margin-bottom: 14px">
+    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+      <span class="muted" style="font-size: 12px">{{ t('env.shellFiles') }}</span>
+      <button
+        v-for="f in shellFiles"
+        :key="f.path"
+        class="btn sm mono"
+        :class="shellFile === f.path ? 'primary' : ''"
+        @click="shellFile = shellFile === f.path ? '' : f.path"
+      >
+        {{ f.label }}
+      </button>
+    </div>
+    <FileViewer v-if="shellFile" :path="shellFile" style="margin-top: 10px" />
   </div>
 
   <!-- 应用级覆盖 -->

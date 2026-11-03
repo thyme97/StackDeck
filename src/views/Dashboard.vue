@@ -369,8 +369,9 @@ const cpuHistory = ref<number[]>([])
 const memHistory = ref<number[]>([])
 const loadHistory = ref<number[]>([])
 const netNow = ref<{ rx: number; tx: number } | null>(null)
-const netTotalHistory = ref<number[]>([])
-const netMax = computed(() => Math.max(64, ...netTotalHistory.value))
+// F2：网络速率历史（KB/s，前端每 tick 对 net_sample 差分；落盘样本 prefell 同语义）
+const netRateHistory = ref<number[]>([])
+const netMax = computed(() => Math.max(64, ...netRateHistory.value))
 const HISTORY_MAX = 40
 
 function pushHistory(cpu: number | null, mem: number, load1: number | null, net: { rx: number; tx: number } | null) {
@@ -386,8 +387,8 @@ function pushHistory(cpu: number | null, mem: number, load1: number | null, net:
   }
   if (net) {
     netNow.value = net
-    netTotalHistory.value.push(net.rx + net.tx)
-    if (netTotalHistory.value.length > HISTORY_MAX) netTotalHistory.value.shift()
+    netRateHistory.value.push(net.rx + net.tx)
+    if (netRateHistory.value.length > HISTORY_MAX) netRateHistory.value.shift()
   }
 }
 let timer: number | undefined
@@ -411,20 +412,24 @@ onMounted(() => {
   if (evAuto.value) evTimer = window.setInterval(loadEvents, 10000)
 })
 
-// 回读 metrics 尾样本刷新网络速率（netTotalHistory 与落盘历史对齐，只在样本足够新时追加）
-async function refreshNet() {
+// F2：每 tick 对 net_sample 差分 → 实时速率（不依赖 60s 落盘采样）
+let lastTotals: { rx: number; tx: number; at: number } | null = null
+async function sampleNet() {
   try {
-    const arr = (await invoke('metrics_load')) as { netRx?: number | null; netTx?: number | null; tsMs?: number }[]
-    if (!Array.isArray(arr) || !arr.length) return
-    const last = arr[arr.length - 1]
-    if (last.netRx == null || last.netTx == null) return
-    netNow.value = { rx: last.netRx, tx: last.netTx }
-    const total = last.netRx + last.netTx
-    const tail = netTotalHistory.value[netTotalHistory.value.length - 1]
-    if (tail === undefined || tail !== total) {
-      netTotalHistory.value.push(total)
-      if (netTotalHistory.value.length > HISTORY_MAX) netTotalHistory.value.shift()
+    const s = await invoke<[number, number]>('net_sample')
+    if (!s || s.length !== 2) return
+    const now = Date.now()
+    if (lastTotals) {
+      const dt = (now - lastTotals.at) / 1000
+      if (dt > 1) {
+        const rx = Math.max(0, (s[0] - lastTotals.rx) / dt / 1024)
+        const tx = Math.max(0, (s[1] - lastTotals.tx) / dt / 1024)
+        netNow.value = { rx, tx }
+        netRateHistory.value.push(rx + tx)
+        if (netRateHistory.value.length > HISTORY_MAX) netRateHistory.value.shift()
+      }
     }
+    lastTotals = { rx: s[0], tx: s[1], at: now }
   } catch {
     /* ignore */
   }
@@ -454,7 +459,7 @@ onMounted(() => {
         memHistory.value = arr.slice(-HISTORY_MAX).map((x) => x.mem)
         loadHistory.value = arr.slice(-HISTORY_MAX).filter((x) => x.load1 != null).map((x) => x.load1 as number)
         const nets = arr.slice(-HISTORY_MAX).filter((x) => x.netRx != null && x.netTx != null)
-        netTotalHistory.value = nets.map((x) => (x.netRx as number) + (x.netTx as number))
+        netRateHistory.value = nets.map((x) => (x.netRx as number) + (x.netTx as number))
         if (nets.length) netNow.value = { rx: nets[nets.length - 1].netRx as number, tx: nets[nets.length - 1].netTx as number }
       }
     })
@@ -464,9 +469,9 @@ onMounted(() => {
   timer = window.setInterval(() => {
     loadSys()
     loadProjects()
-    // 网络（H11）：速率来自后端落盘指标，每 6 拍（~30s）回读尾样本
+    // 网络（F2）：每拍实时差分采样
     tickN.value++
-    if (tickN.value % 6 === 0) refreshNet()
+    sampleNet()
   }, 5000)
   loadEvents()
 })
@@ -564,7 +569,7 @@ async function toggle(id: string, running: boolean) {
           <span class="muted" style="font-size: 11px">KB/s</span>
         </div>
         <div class="label">{{ t('dash.netIo') }}</div>
-        <Sparkline v-if="netTotalHistory.length >= 2" :values="netTotalHistory" :max="netMax" :height="24" color="#3fb6a8" show-latest />
+        <Sparkline v-if="netRateHistory.length >= 2" :values="netRateHistory" :max="netMax" :height="24" color="#3fb6a8" show-latest />
       </div>
       <div class="dash-tile">
         <div class="num" :style="diskPct != null && diskPct >= 90 ? 'color: var(--err)' : ''">
@@ -641,11 +646,14 @@ async function toggle(id: string, running: boolean) {
       </button>
     </div>
     <div v-if="!filteredEvents.length" class="muted" style="font-size: 11.5px; padding: 6px 0">{{ t('dash.evNone') }}</div>
-    <div v-for="(e, i) in filteredEvents" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
+    <div v-for="(e, i) in filteredEvents.slice(0, 4)" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
       <span class="dot" :class="e.action === 'start' ? 'ok' : ''" style="width: 7px; height: 7px"></span>
       <span class="mono" style="font-weight: 600">{{ e.service }}</span>
       <span class="muted">{{ e.action === 'start' ? t('svc.start') : e.action === 'stop' ? t('svc.stop') : e.action }}</span>
       <span class="muted" style="font-size: 11px; margin-left: auto" :title="new Date(e.timestampMs).toLocaleString()">via {{ e.source }} · {{ fmtTime(e.timestampMs) }}</span>
+    </div>
+    <div v-if="filteredEvents.length > 4" class="muted" style="font-size: 11px; padding-top: 2px">
+      {{ t('dash.evMore', { n: filteredEvents.length - 4 }) }}
     </div>
   </div>
 

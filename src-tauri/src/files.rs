@@ -37,6 +37,26 @@ fn list_dir(path: &str) -> Vec<PathInfo> {
     out
 }
 
+/// 常用 shell 配置文件清单（F4）：存在才返回（名称, 绝对路径）
+#[tauri::command(async)]
+pub fn shell_profiles() -> Vec<(String, String)> {
+    let Some(home) = dirs::home_dir() else { return vec![] };
+    [
+        (".zshrc", "zshrc"),
+        (".zprofile", "zprofile"),
+        (".bash_profile", "bash_profile"),
+        (".bashrc", "bashrc"),
+        (".gitconfig", "gitconfig"),
+        (".config/fish/config.fish", "fish"),
+    ]
+    .iter()
+    .filter_map(|(rel, label)| {
+        let p = home.join(rel);
+        p.is_file().then(|| (label.to_string(), p.to_string_lossy().into_owned()))
+    })
+    .collect()
+}
+
 #[tauri::command(async)]
 pub fn read_path(path: String) -> Result<ReadResult, String> {
     let p = Path::new(&path);
