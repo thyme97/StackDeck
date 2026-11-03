@@ -117,10 +117,19 @@ function jsonValidate() {
 
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
-const pick = (k: string) => !props.sub || props.sub === k
+// F7/F8/F9：注册表并为功能组，组内子导航（同加密面板模式）
+const SECTIONS = [{ k: 'codec', label: () => t('tools.codec') }, { k: 'jsonTools', label: () => t('tools.jsonTools') }]
+const KEY_TO_SECTION: Record<string, string> = { codec: 'codec', hex: 'codec', url: 'codec', jsonEscape: 'jsonTools', json: 'jsonTools', jsonTools: 'jsonTools' }
+const section = ref(KEY_TO_SECTION[props.sub ?? SECTIONS[0].k] ?? SECTIONS[0].k)
+const pick = (k: string) => section.value === KEY_TO_SECTION[k]
 </script>
 
 <template>
+  <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button v-for="g in SECTIONS" :key="g.k" class="btn sm" :class="section === g.k ? 'primary' : ''" @click="section = g.k">
+      {{ g.label() }}
+    </button>
+  </div>
   <div class="grid-2" style="align-items: start">
     <!-- Base64 -->
     <div v-if="pick('base64')" class="card">

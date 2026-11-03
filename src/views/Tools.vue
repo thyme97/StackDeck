@@ -164,9 +164,14 @@ watch(query, (q) => {
       <ToolsSqlite v-if="cat === 'file' && sub === 'sqlite'" />
       <ToolsDiff v-else-if="cat === 'file' && sub === 'diff'" />
       <ToolsShare v-else-if="cat === 'file' && sub === 'share'" />
-      <ToolsJsonYaml v-else-if="cat === 'convert' && sub === 'jsonYaml'" />
-      <ToolsJson2Ts v-else-if="cat === 'convert' && sub === 'json2ts'" />
-      <ToolsContrast v-else-if="cat === 'convert' && sub === 'contrast'" />
+      <div v-else-if="cat === 'convert' && sub === 'jsonConv'" style="display: grid; gap: 12px">
+        <ToolsJsonYaml />
+        <ToolsJson2Ts />
+      </div>
+      <div v-else-if="cat === 'convert' && sub === 'colorTools'" style="display: grid; gap: 12px">
+        <ToolsConvert sub="color" />
+        <ToolsContrast />
+      </div>
       <ToolsTextStats v-else-if="cat === 'encode' && sub === 'textStats'" />
       <ToolsHttp v-else-if="cat === 'network' && sub === 'http'" />
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />

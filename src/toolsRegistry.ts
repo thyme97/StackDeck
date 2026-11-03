@@ -21,11 +21,8 @@ export const TOOL_CATS: ToolCat[] = [
     id: 'encode',
     label: () => t('tools.catEncode'),
     subs: [
-      { key: 'base64', label: () => t('tools.base64'), desc: () => D('base64') },
-      { key: 'hex', label: () => t('tools.hex'), desc: () => D('hex') },
-      { key: 'url', label: () => t('tools.url'), desc: () => D('url') },
-      { key: 'jsonEscape', label: () => t('tools.jsonEscape'), desc: () => D('jsonEscape') },
-      { key: 'json', label: () => t('tools.jsonFmt'), desc: () => D('json') },
+      { key: 'codec', label: () => t('tools.codec'), desc: () => D('base64') },
+      { key: 'jsonTools', label: () => t('tools.jsonTools'), desc: () => D('json') },
       { key: 'textStats', label: () => t('tools.textStats'), desc: () => D('textStats') }
     ]
   },
@@ -45,8 +42,7 @@ export const TOOL_CATS: ToolCat[] = [
     id: 'generate',
     label: () => t('tools.catGenerate'),
     subs: [
-      { key: 'uuid', label: () => t('tools.uuid'), desc: () => D('uuid') },
-      { key: 'snowflake', label: () => t('tools.snowflake'), desc: () => D('snowflake') },
+      { key: 'ids', label: () => t('tools.idsGen'), desc: () => D('uuid') },
       { key: 'fake', label: () => t('tools.fake'), desc: () => D('fake') },
       { key: 'qrcode', label: () => t('tools.qrcode'), desc: () => D('qrcode') }
     ]
@@ -58,11 +54,9 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'timestamp', label: () => t('tools.timestamp'), desc: () => D('timestamp') },
       { key: 'cron', label: () => t('tools.cron'), desc: () => D('cron') },
       { key: 'base', label: () => t('tools.base'), desc: () => D('base') },
-      { key: 'color', label: () => t('tools.color'), desc: () => D('color') },
-      { key: 'contrast', label: () => t('tools.contrast'), desc: () => D('contrast') },
+      { key: 'colorTools', label: () => t('tools.colorTools'), desc: () => D('color') },
       { key: 'case', label: () => t('tools.case'), desc: () => D('case') },
-      { key: 'jsonYaml', label: () => t('tools.jsonYaml'), desc: () => D('jsonYaml') },
-      { key: 'json2ts', label: () => t('tools.json2ts'), desc: () => D('json2ts') }
+      { key: 'jsonConv', label: () => t('tools.jsonConv'), desc: () => D('jsonYaml') }
     ]
   },
   {
