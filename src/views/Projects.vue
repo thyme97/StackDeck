@@ -86,6 +86,25 @@ async function maybeRegisterSite(name: string, path: string) {
   }
 }
 
+// M44：从运行日志提取 dev server URL（Vite/CRA/Next 等首现地址）
+const URL_RE = /https?:\/\/(?:localhost|127\.0\.0\.1):\d+(?:\/[^\s"']*)?/
+const lastLogUrls = ref<Record<string, string>>({})
+function urlFromLog(p: ProjectWithState): string | null {
+  if (!p.running) return null
+  const cached = (lastLogUrls.value ?? {})[p.id]
+  if (cached) return cached.replace(/\/$/, '')
+  const m = ((lastLogs.value ?? {})[p.id] ?? '').match(URL_RE)
+  return m ? m[0].replace(/\/$/, '') : null
+}
+function openProjectUrl(p: ProjectWithState) {
+  const url = urlFromLog(p)
+  if (!url) return
+  const m = url.match(/^https?:\/\/[^:]+:(\d+)/)
+  invoke('open_site_url', { domain: 'localhost', port: m ? Number(m[1]) : 80, ssl: url.startsWith('https') }).catch((e) =>
+    toasts.error(errText(e))
+  )
+}
+
 const editing = ref<Project | null>(null)
 const logFor = ref<ProjectWithState | null>(null)
 const logText = ref('')
@@ -116,9 +135,12 @@ async function refreshLastLogs(list: ProjectWithState[]) {
       continue
     }
     try {
-      const text = await invoke<string>('project_log', { id: p.id, lines: 3 })
+      const text = await invoke<string>('project_log', { id: p.id, lines: 8 })
       const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
       lastLogs.value[p.id] = lines.length ? lines[lines.length - 1] : ''
+      const um = text.match(URL_RE)
+      if (um) lastLogUrls.value[p.id] = um[0]
+      else delete lastLogUrls.value[p.id]
     } catch {
       /* 忽略 */
     }
@@ -393,6 +415,13 @@ onBeforeUnmount(() => {
       <span v-if="p.framework" class="tag" style="background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 10px">{{ p.framework }}</span>
       <span v-if="p.autoDetected" class="tag">{{ t('projects.autoBadge') }}</span>
       <span v-if="p.running" class="tag ok">● {{ t('projects.running') }} · {{ t('projects.pid') }} {{ p.running.pid }}</span>
+      <button
+        v-if="urlFromLog(p)"
+        class="btn sm mono"
+        :title="t('projects.openUrl')"
+        style="font-size: 10.5px; padding: 2px 8px"
+        @click="openProjectUrl(p)"
+      >↗ {{ urlFromLog(p)!.replace('http://', '').replace('https://', '') }}</button>
       <span class="muted mono" style="font-size: 11px; flex: 1; text-align: left">{{ p.path }}</span>
       <span class="mono muted" style="font-size: 11.5px">{{ p.command || '—' }}</span>
       <span

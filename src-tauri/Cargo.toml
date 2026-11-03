@@ -1,6 +1,6 @@
 [package]
 name = "stackdeck"
-version = "1.5.11"
+version = "1.5.12"
 description = "StackDeck — 本地开发环境管理台"
 edition = "2021"
 

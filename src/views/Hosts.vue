@@ -419,5 +419,11 @@ async function exportProfile(name: string) {
         :style="l.tag === 'add' ? 'color: var(--ok)' : l.tag === 'del' ? 'color: var(--err)' : ''"
       >{{ l.tag === 'add' ? '+' : l.tag === 'del' ? '-' : ' ' }} {{ l.text }}</div>
     </div>
+    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px">
+      <button class="btn sm" @click="diffOpen = false">{{ t('common.cancel') }}</button>
+      <button class="btn sm primary" :disabled="profileBusy" @click="applyProfile(diffName); diffOpen = false">
+        {{ t('hosts.profileDiffApply') }}
+      </button>
+    </div>
   </Modal>
 </template>

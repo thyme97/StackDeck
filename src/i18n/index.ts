@@ -593,6 +593,7 @@ const zh: Dict = {
   'hosts.profileDiff': '对比',
   'hosts.profileDiffTitle': '方案对比：当前 → {name}',
   'hosts.profileDiffSame': '与当前 hosts 一致',
+  'hosts.profileDiffApply': '应用此方案',
   'hosts.profileApplyConfirm': '应用方案「{name}」将覆盖当前 /etc/hosts（自动备份），继续？',
   'hosts.profileDeleteConfirm': '删除方案「{name}」？',
   'hosts.profileSaved': '方案已保存',
@@ -1173,6 +1174,7 @@ const zh: Dict = {
   'redis.bigKeys': '大键扫描',
   'redis.viewKeyTip': '点击查看值',
   'projects.autoBadge': '自动发现',
+  'projects.openUrl': '打开 dev server',
   'projects.search': '搜索名称/路径…',
   'projects.noMatch': '没有匹配的项目',
 
@@ -1801,6 +1803,7 @@ const en: Dict = {
   'hosts.profileDiff': 'Diff',
   'hosts.profileDiffTitle': 'Profile diff: current → {name}',
   'hosts.profileDiffSame': 'Identical to current hosts',
+  'hosts.profileDiffApply': 'Apply this profile',
   'hosts.profileApplyConfirm': 'Applying "{name}" will overwrite /etc/hosts (auto backup). Continue?',
   'hosts.profileDeleteConfirm': 'Delete profile "{name}"?',
   'hosts.profileSaved': 'Profile saved',
@@ -2382,6 +2385,7 @@ const en: Dict = {
   'redis.bigKeys': 'Big keys scan',
   'redis.viewKeyTip': 'Click to view value',
   'projects.autoBadge': 'auto',
+  'projects.openUrl': 'Open dev server',
   'projects.search': 'Search name or path…',
   'projects.noMatch': 'No matching projects',
 
