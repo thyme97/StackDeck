@@ -509,6 +509,7 @@ pub fn run() {
             db_backup::db_backup_list,
             db_backup::db_backup_last_run,
             diagnostics::support_bundle_save_to,
+            diagnostics::checkup_trend_export_csv,
             db::db_list,
             db::db_create,
             db::db_drop,

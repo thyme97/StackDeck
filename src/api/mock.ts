@@ -709,6 +709,8 @@ export async function mockInvoke<T>(
     case 'devcache_clean':
       return `$ ${args.name} cache clean → ok\n[mock] 已释放缓存空间` as T
     // shell 配置文件（mock）
+    case 'checkup_trend_export_csv':
+      return '/Users/me/reports/score-trend-20261104-1200.csv (mock)' as T
     case 'db_backup_last_run':
       return '2026-11-03' as T
     case 'res_metrics_export_csv':
@@ -1391,10 +1393,6 @@ export async function mockInvoke<T>(
       ] as T
     case 'clipboard_clear':
       return undefined as T
-    case 'cron_describe_expr':
-      return '工作日 09:00–17:00 每 15 分钟（mock）' as T
-    case 'cron_next_times':
-      return [1761980400, 1761981300, 1761982200, 1761983100, 1761984000] as T
     case 'cron_describe_expr':
       return '工作日 09:00–17:00 每 15 分钟（mock）' as T
     case 'cron_next_times':

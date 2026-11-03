@@ -15,7 +15,7 @@ import ServiceIcon from '../components/ServiceIcon.vue'
 
 // 最近服务事件（启停时间线）
 const recentEvents = ref<{ timestampMs: number; service: string; action: string; source: string; ok: boolean }[]>([])
-const eventFilter = ref<'all' | 'service' | 'config'>('all')
+const eventFilter = ref<'all' | 'service' | 'config' | 'alerts'>('all')
 // F24：关键字搜索 + 加载更多
 const eventQuery = ref('')
 const eventCount = ref(8)
@@ -47,11 +47,14 @@ const selfHeal = computed(() => {
 })
 
 const isConfigEvent = (e: { source: string }) => e.source === 'watch' || e.source === 'config'
+const isAlertEvent = (e: { source: string; ok: boolean }) => e.source === 'log-alert' || e.source === 'db-backup' || e.source === 'db-restore'
 const filteredEvents = computed(() => {
   const base =
     eventFilter.value === 'all'
       ? recentEvents.value
-      : recentEvents.value.filter((e) => (eventFilter.value === 'config' ? isConfigEvent(e) : !isConfigEvent(e)))
+      : eventFilter.value === 'alerts'
+        ? recentEvents.value.filter(isAlertEvent)
+        : recentEvents.value.filter((e) => (eventFilter.value === 'config' ? isConfigEvent(e) : !isConfigEvent(e)))
   const q = eventQuery.value.trim().toLowerCase()
   if (!q) return base
   return base.filter(
@@ -641,7 +644,7 @@ async function toggle(id: string, running: boolean) {
       {{ t('dash.recentEvents') }}
       <span style="margin-left: auto; display: flex; gap: 4px">
         <button
-          v-for="f in (['all', 'service', 'config'] as const)"
+          v-for="f in (['all', 'service', 'config', 'alerts'] as const)"
           :key="f"
           class="btn sm"
           :class="{ primary: eventFilter === f }"

@@ -241,6 +241,22 @@ interface CheckupScore {
 }
 const scores = ref<CheckupScore[]>([])
 const fmtDate = (d: string) => (d.length === 8 ? `${d.slice(4, 6)}-${d.slice(6)}` : d)
+
+// M55：健康分趋势导出 CSV（reports/ 落盘 + reveal）
+const trendExporting = ref(false)
+async function exportTrend() {
+  if (!scores.value.length) return
+  trendExporting.value = true
+  try {
+    const path = await invoke<string>('checkup_trend_export_csv')
+    toasts.success(t('checkup.trendExported') + ': ' + path)
+    await invoke('reveal_path', { path }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    trendExporting.value = false
+  }
+}
 async function loadScores() {
   try {
     scores.value = await invoke<CheckupScore[]>('checkup_scores')
@@ -431,6 +447,7 @@ onMounted(() => {
   <div class="card" v-if="scores.length >= 2" style="margin-top: 14px">
     <h3>
       📈 {{ t('checkup.scoreTrend') }}
+      <button class="btn sm" style="margin-left: 8px; font-weight: 400; font-size: 10.5px" :disabled="trendExporting" @click="exportTrend">⤓ CSV</button>
       <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">
         {{ fmtDate(scores[0].date) }} → {{ fmtDate(scores[scores.length - 1].date) }} ·
         {{ t('checkup.scoreLatest', { n: String(scores[scores.length - 1].score) }) }}

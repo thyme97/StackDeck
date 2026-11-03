@@ -1963,3 +1963,26 @@ pub fn parse_checkup_scores(dir: &std::path::Path) -> Vec<CheckupScore> {
 pub fn checkup_scores() -> Vec<CheckupScore> {
     parse_checkup_scores(&crate::mcp_data_dir().join("reports"))
 }
+
+/// 健康分趋势导出 CSV（M55）：落盘 reports/ 并返回路径
+#[tauri::command(async)]
+pub fn checkup_trend_export_csv() -> Result<String, String> {
+    let scores = checkup_scores();
+    if scores.is_empty() {
+        return Err("暂无趋势数据（先跑一次自动体检）".into());
+    }
+    let dir = crate::mcp_data_dir().join("reports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, d, hh, mi, _) = ymd_hms(ts);
+    let path = dir.join(format!("score-trend-{y:04}{m:02}{d:02}-{hh:02}{mi:02}.csv"));
+    let mut csv = String::from("date,score\n");
+    for s in &scores {
+        csv.push_str(&format!("{},{}\n", s.date, s.score));
+    }
+    std::fs::write(&path, csv).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
