@@ -21,6 +21,67 @@ pub struct DbResult {
     pub message: String,
 }
 
+/// 连接健康探测结果（M8）
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DbHealth {
+    pub ok: bool,
+    pub detail: String,
+    pub latency_ms: u64,
+}
+
+/// 解析 ping/ready 探测输出关键词（纯函数）
+pub fn parse_probe_alive(out: &str) -> bool {
+    out.contains("alive") || out.contains("accepting connections")
+}
+
+/// 单库健康探测：mysqladmin/mariadb-admin ping 或 pg_isready
+pub fn health_once(family: &str, port: u16) -> DbHealth {
+    let t0 = std::time::Instant::now();
+    let port_s = port.to_string();
+    let (bins, args): (&[&str], Vec<&str>) = match family {
+        "mysql" => (
+            &["mysqladmin", "mariadb-admin"],
+            vec!["-h", "127.0.0.1", "-P", &port_s, "-u", "root", "ping"],
+        ),
+        "postgres" => (&["pg_isready"], vec!["-h", "127.0.0.1", "-p", &port_s]),
+        _ => {
+            return DbHealth {
+                ok: false,
+                detail: "未知数据库类型".into(),
+                latency_ms: 0,
+            }
+        }
+    };
+    let Some(bin) = client_bin(bins) else {
+        return DbHealth {
+            ok: false,
+            detail: "客户端未安装".into(),
+            latency_ms: 0,
+        };
+    };
+    let Ok(o) = Command::new(bin).args(&args).output() else {
+        return DbHealth {
+            ok: false,
+            detail: "执行失败".into(),
+            latency_ms: 0,
+        };
+    };
+    let ms = t0.elapsed().as_millis() as u64;
+    let text = if o.status.success() {
+        String::from_utf8_lossy(&o.stdout).trim().to_string()
+    } else {
+        String::from_utf8_lossy(&o.stderr).trim().to_string()
+    };
+    let ok = o.status.success() && parse_probe_alive(&text);
+    let detail = if text.is_empty() {
+        if ok { "alive".into() } else { "no response".into() }
+    } else {
+        text
+    };
+    DbHealth { ok, detail, latency_ms: ms }
+}
+
 /// mysql 系（mysql/mariadb）还是 postgresql
 pub fn db_family(service_id: &str) -> Option<&'static str> {
     match service_id {
@@ -241,6 +302,15 @@ mod tests {
         assert!(a.contains(&"3306".to_string()));
         assert!(a.last().unwrap() == "SHOW DATABASES");
     }
+}
+
+/// 连接健康探测命令（M8）
+#[tauri::command(async)]
+pub fn db_health(service_id: String, port: u16) -> Result<DbHealth, String> {
+    let Some(family) = db_family(&service_id) else {
+        return Err("该服务不是数据库".into());
+    };
+    Ok(health_once(family, port))
 }
 
 #[tauri::command(async)]

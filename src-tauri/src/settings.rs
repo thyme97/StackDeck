@@ -83,6 +83,9 @@ pub struct Settings {
     /// webhook 消息格式：feishu | dingtalk | slack
     #[serde(default)]
     pub notify_webhook_kind: String,
+    /// 日志错误关键字告警开关（M7，默认开）
+    #[serde(default = "default_true_watch")]
+    pub log_alert_enabled: bool,
     /// 自定义服务（B4：用户注册的任意服务，只读纳管）
     #[serde(default)]
     pub custom_services: Vec<CustomServiceDef>,
@@ -129,6 +132,7 @@ impl Default for Settings {
             accent_color: String::new(),
             notify_webhook: String::new(),
             notify_webhook_kind: "feishu".into(),
+            log_alert_enabled: true,
             custom_services: vec![],
         }
     }
@@ -350,6 +354,15 @@ pub fn load_auto_start(data_dir: &std::path::Path) -> (bool, Option<String>) {
         .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
         .map(|s| (s.auto_start_group, s.default_group_id))
         .unwrap_or((false, None))
+}
+
+/// 日志错误关键字告警开关（M7；缺省开启）
+pub fn load_log_alert(data_dir: &std::path::Path) -> bool {
+    std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+        .map(|s| s.log_alert_enabled)
+        .unwrap_or(true)
 }
 
 pub fn load_locale(data_dir: &std::path::Path) -> String {
@@ -846,6 +859,7 @@ mod tests {
             share_dir: "/tmp/share".into(),
             service_overrides: std::collections::HashMap::new(),
             service_notes: std::collections::HashMap::from([("redis".to_string(), "主缓存".to_string())]),
+            log_alert_enabled: true,
             custom_services: vec![CustomServiceDef {
                 id: "myapp".into(),
                 name: "My App".into(),

@@ -107,6 +107,16 @@ async function saveWebhook() {
   }
 }
 
+async function toggleLogAlert(e: Event) {
+  const on = (e.target as HTMLInputElement).checked
+  try {
+    await settings.save({ logAlertEnabled: on })
+    toasts.success(t(on ? 'settings.logAlertOn' : 'settings.logAlertOff'))
+  } catch (err) {
+    toasts.error(errText(err))
+  }
+}
+
 const webhookTesting = ref(false)
 async function testWebhook() {
   webhookTesting.value = true
@@ -542,6 +552,11 @@ const tabs: { id: Tab; label: () => string }[] = [
           {{ t('settings.webhookTest') }}
         </button>
       </div>
+      <label style="display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 12.5px; cursor: pointer">
+        <input type="checkbox" :checked="settings.settings.logAlertEnabled ?? true" @change="toggleLogAlert" />
+        {{ t('settings.logAlert') }}
+        <span class="muted" style="font-size: 11px">{{ t('settings.logAlertHint') }}</span>
+      </label>
     </div>
 
     <!-- 环境快照恢复 -->

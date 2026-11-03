@@ -10,6 +10,7 @@ mod db;
 mod db_reset;
 mod diagnostics;
 mod devcache;
+mod log_alert;
 mod dnsmasq;
 mod qr_tool;
 mod redis_browser;
@@ -165,6 +166,8 @@ pub fn run() {
             clipboard_watch::spawn_watcher();
             // 端口监听变更事件流（F6）
             port_watch::spawn_watcher();
+            // 服务日志错误关键字告警（M7）
+            log_alert::spawn_watcher();
 
             // 「默认组自动启动」：应用启动 3 秒后按组成员顺序启动（可选开关，默认关）
             {
@@ -492,6 +495,7 @@ pub fn run() {
             redis_browser::redis_delete_key,
             redis_browser::redis_expire,
             php_ext::php_ext_list,
+            db::db_health,
             db::db_list,
             db::db_create,
             db::db_drop,

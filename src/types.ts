@@ -248,6 +248,8 @@ export interface AppSettings {
   notifyWebhook?: string
   /** webhook 格式：feishu | dingtalk | slack */
   notifyWebhookKind?: string
+  /** 日志错误关键字告警开关（M7，默认开） */
+  logAlertEnabled?: boolean
 }
 
 export interface EnvVar {

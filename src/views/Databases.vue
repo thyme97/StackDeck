@@ -26,6 +26,25 @@ const connStr = computed(() => {
   return ''
 })
 
+// ---- 连接健康探测（M8）：mysqladmin/pg_isready 单击探测 ----
+interface DbHealth {
+  ok: boolean
+  detail: string
+  latencyMs: number
+}
+const health = ref<DbHealth | null>(null)
+const healthBusy = ref(false)
+async function loadHealth() {
+  healthBusy.value = true
+  try {
+    health.value = await invoke<DbHealth>('db_health', { serviceId: props.serviceId, port: props.port })
+  } catch (e) {
+    health.value = { ok: false, detail: errText(e), latencyMs: 0 }
+  } finally {
+    healthBusy.value = false
+  }
+}
+
 const resetOpen = ref(false)
 const resetPwd = ref('')
 const resetPwd2 = ref('')
@@ -142,6 +161,7 @@ async function backup(name: string) {
 }
 
 onMounted(load)
+onMounted(loadHealth)
 
 // ---- 表浏览（MySQL/MariaDB 只读）----
 interface TableRows {
@@ -274,6 +294,16 @@ async function copyCsv(columns: string[], rows: string[][]) {
   <div v-if="connStr" style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
     <span class="mono muted" style="font-size: 11px">{{ connStr }}</span>
     <button class="btn sm" @click="copy(connStr); toasts.success(t('db.connCopied'))">{{ t('db.copyConn') }}</button>
+  </div>
+
+  <div v-if="health" style="display: flex; gap: 8px; align-items: center; margin-bottom: 10px">
+    <span class="tag" :class="health.ok ? 'ok' : 'err'" style="font-size: 11px">
+      {{ health.ok ? '●' : '○' }} {{ t('db.health') }}<template v-if="health.ok"> · {{ health.latencyMs }}ms</template>
+    </span>
+    <span class="mono muted" style="font-size: 11px">{{ health.detail }}</span>
+    <button class="btn sm" :disabled="healthBusy" @click="loadHealth">
+      <span v-if="healthBusy" class="spin"></span>{{ t('db.healthRetry') }}
+    </button>
   </div>
 <div class="db-toolbar">
       <input
