@@ -558,6 +558,23 @@ pub fn load_res_metrics_from(dir: &std::path::Path) -> ResMap {
         .unwrap_or_default()
 }
 
+/// 服务资源历史导出 CSV（M30）：时间(本地无时区, 用 epoch 秒) + cpu% + mem MB
+#[tauri::command(async)]
+pub fn res_metrics_export_csv(id: String, dest: String) -> Result<String, String> {
+    if dest.trim().is_empty() {
+        return Err("路径为空".into());
+    }
+    let dir = crate::mcp_data_dir();
+    let map = load_res_metrics_from(&dir);
+    let entries = map.get(&id).cloned().unwrap_or_default();
+    let mut csv = String::from("epoch_sec,cpu_pct,mem_mb\n");
+    for e in entries {
+        csv.push_str(&format!("{},{:.1},{:.1}\n", e.ts, e.cpu, e.mb));
+    }
+    std::fs::write(&dest, csv).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(dest)
+}
+
 pub fn save_res_metrics_to(dir: &std::path::Path, map: &mut ResMap) {
     for v in map.values_mut() {
         trim_res(v);

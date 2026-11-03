@@ -257,6 +257,8 @@ const zh: Dict = {
   'ports.svcTag': 'StackDeck 托管服务',
   'ports.managedOnly': '只看托管',
   'ports.openBrowser': '浏览器打开 localhost',
+  'svc.resExport': '导出资源历史 CSV',
+  'svc.resExported': '资源历史已导出',
   'ports.killed': '已结束进程',
   'ports.checkResult': '端口 {port}：{result}',
 
@@ -1454,6 +1456,8 @@ const en: Dict = {
   'ports.svcTag': 'Managed by StackDeck',
   'ports.managedOnly': 'Managed only',
   'ports.openBrowser': 'Open localhost in browser',
+  'svc.resExport': 'Export resource history CSV',
+  'svc.resExported': 'Resource history exported',
   'ports.killed': 'Process killed',
   'ports.checkResult': 'Port {port}: {result}',
 

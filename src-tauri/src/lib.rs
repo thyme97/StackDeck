@@ -435,6 +435,7 @@ pub fn run() {
             settings::list_backups,
             settings::delete_backup,
             settings::events_clear,
+            settings::res_metrics_export_csv,
             settings::open_data_dir,
             probe::probe_port,
             sites::get_sites,

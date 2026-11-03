@@ -827,6 +827,24 @@ pub fn build_support_bundle_md() -> String {
         }
         out.push('\n');
     }
+    // 服务覆盖配置摘要（M29）：配置漂移可见；排序保证稳定输出
+    let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
+    let total: usize = overrides.values().map(|m| m.len()).sum();
+    if total == 0 {
+        out.push_str("## 服务覆盖配置\n无\n\n");
+    } else {
+        out.push_str(&format!("## 服务覆盖配置（共 {total} 项，每服务至多列 10）\n| 服务 | 配置 | 值 |\n| --- | --- | --- |\n"));
+        let mut svcs: Vec<_> = overrides.iter().collect();
+        svcs.sort_by(|a, b| a.0.cmp(b.0));
+        for (svc, map) in svcs.iter().take(15) {
+            let mut kvs: Vec<_> = map.iter().collect();
+            kvs.sort_by(|a, b| a.0.cmp(b.0));
+            for (k, v) in kvs.iter().take(10) {
+                out.push_str(&format!("| {svc} | {k} | {v} |\n"));
+            }
+        }
+        out.push('\n');
+    }
     // 服务状态 + 运行中日志尾
     out.push_str("## 服务\n| 服务 | 运行 | 版本 |\n| --- | --- | --- |\n");
     let catalog = crate::services::build_catalog(&crate::services::AppState::default());

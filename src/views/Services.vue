@@ -10,6 +10,7 @@ import { overrideFields } from '../serviceOverrideSchema'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { confirmDialog } from '../composables/confirm'
 import { withTask } from '../composables/tasks'
+import { saveFileDialog } from '../api/dialog'
 import { t } from '../i18n'
 import type { InstallProgress, PortEditInfo, ProbeResult, ResourceUsage, ServiceInfo, VersionInfo } from '../types'
 import Modal from '../components/Modal.vue'
@@ -247,6 +248,24 @@ const versionsLoading = ref(false)
 // 探活结果：port → result
 const probeMap = ref<Record<number, ProbeResult>>({})
 const probing = ref(false)
+
+// M30：资源历史导出 CSV（res_metrics 全量落盘数据）
+const resExporting = ref(false)
+async function exportResCsv() {
+  const id = selected.value?.id
+  if (!id) return
+  const dest = await saveFileDialog(`res-metrics-${id}.csv`, [{ name: 'CSV', extensions: ['csv'] }])
+  if (!dest) return
+  resExporting.value = true
+  try {
+    const p = await invoke<string>('res_metrics_export_csv', { id, dest })
+    toasts.success(t('svc.resExported') + ': ' + p)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    resExporting.value = false
+  }
+}
 
 // 资源占用（运行中服务）+ 历史曲线（40 点，详情页停留时 5s 采样）
 const resources = ref<ResourceUsage | null>(null)
@@ -1096,6 +1115,7 @@ onMounted(() => {
             <button class="btn sm" style="margin-left: 8px" @click="loadResources(selected.id)">
               {{ t('common.refresh') }}
             </button>
+            <button class="btn sm" :disabled="resExporting" :title="t('svc.resExport')" @click="exportResCsv">⤓</button>
             <Sparkline
               v-if="resHistory.length >= 2"
               :values="resHistory"

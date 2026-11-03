@@ -708,6 +708,8 @@ export async function mockInvoke<T>(
     case 'devcache_clean':
       return `$ ${args.name} cache clean → ok\n[mock] 已释放缓存空间` as T
     // shell 配置文件（mock）
+    case 'res_metrics_export_csv':
+      return `${args.dest} (mock)` as T
     case 'shell_profiles':
       return [
         ['zshrc', '/Users/me/.zshrc'],
