@@ -28,9 +28,9 @@ async function toggleWatch(port: number) {
 // 端口右键菜单
 // 监听列表导出 CSV（复制：端口/PID/用户/地址/进程）
 async function exportPortsCsv() {
-  if (!entries.value.length) return
+  if (!filtered.value.length) return
   const rows = ['port,pid,user,addr,command']
-  for (const e of entries.value) {
+  for (const e of sortedWatchedFirst.value) {
     const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
     rows.push([e.port, e.pid, e.user, e.addr, esc(e.command)].join(','))
   }

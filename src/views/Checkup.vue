@@ -240,6 +240,9 @@ interface CheckupScore {
   score: number
 }
 const scores = ref<CheckupScore[]>([])
+// M58：问题清单 severity 筛选
+const sevFilter = ref<'all' | 'error' | 'warn' | 'info'>('all')
+const filteredIssues = computed(() => (sevFilter.value === 'all' ? issues.value : issues.value.filter((i: DiagnosticIssue) => i.severity === sevFilter.value)))
 const fmtDate = (d: string) => (d.length === 8 ? `${d.slice(4, 6)}-${d.slice(6)}` : d)
 
 // M55：健康分趋势导出 CSV（reports/ 落盘 + reveal）
@@ -344,9 +347,20 @@ onMounted(() => {
   </div>
 
   <div class="card" v-if="issues.length" style="margin-top: 14px">
-    <h3>{{ t('checkup.issues') }} ({{ issues.length }})</h3>
+    <h3>
+      {{ t('checkup.issues') }} ({{ issues.length }})
+      <span style="margin-left: 8px"></span>
+      <button
+        v-for="f in (['all', 'error', 'warn', 'info'] as const)"
+        :key="f"
+        class="btn sm"
+        :class="{ primary: sevFilter === f }"
+        style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"
+        @click="sevFilter = f"
+      >{{ t('checkup.sev' + f) }}</button>
+    </h3>
     <div
-      v-for="i in issues"
+      v-for="i in filteredIssues"
       :key="i.id"
       class="path-row"
       style="align-items: flex-start"
