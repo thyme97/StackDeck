@@ -45,6 +45,7 @@ async function exportPortsCsv() {
 
 function portMenu(ev: MouseEvent, e: PortEntry) {
   const items: ContextMenuItem[] = [
+    { label: t('ports.openBrowser'), action: () => { invoke('open_site_url', { domain: 'localhost', port: e.port, ssl: false }).catch((err) => toasts.error(errText(err))) } },
     { label: t('ports.kill'), danger: true, action: () => kill(e) },
     { label: `PID ${e.pid}`, action: () => copy(String(e.pid)) },
     { label: t('ports.copyKill'), action: () => copy(`kill -9 ${e.pid}`) },
@@ -125,10 +126,13 @@ const sortedWatchedFirst = computed(() => {
   })
 })
 const watchedOnly = ref(false)
+const managedOnly = ref(false)
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
   const watchedSet = new Set(settings.settings.watchedPorts ?? [])
-  let base = entries.value.filter((e) => !watchedOnly.value || watchedSet.has(e.port))
+  let base = entries.value.filter(
+    (e) => (!watchedOnly.value || watchedSet.has(e.port)) && (!managedOnly.value || svcPortMap.value.has(e.port))
+  )
   base = base.filter(
     (e) =>
       !q ||
@@ -203,6 +207,10 @@ onBeforeUnmount(() => {
     <label class="muted" style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; cursor: pointer">
       <input v-model="watchedOnly" type="checkbox" /> {{ t('ports.watchedOnly') }}
     </label>
+        <label style="display: flex; gap: 4px; align-items: center; font-size: 12px; cursor: pointer">
+          <input type="checkbox" v-model="managedOnly" />
+          {{ t('ports.managedOnly') }}
+        </label>
     <span style="flex: 1"></span>
     <input
       class="input mono"

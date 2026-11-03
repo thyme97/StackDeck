@@ -255,6 +255,8 @@ const zh: Dict = {
   'ports.user': '用户',
   'ports.port': '端口',
   'ports.svcTag': 'StackDeck 托管服务',
+  'ports.managedOnly': '只看托管',
+  'ports.openBrowser': '浏览器打开 localhost',
   'ports.killed': '已结束进程',
   'ports.checkResult': '端口 {port}：{result}',
 
@@ -1450,6 +1452,8 @@ const en: Dict = {
   'ports.user': 'User',
   'ports.port': 'Port',
   'ports.svcTag': 'Managed by StackDeck',
+  'ports.managedOnly': 'Managed only',
+  'ports.openBrowser': 'Open localhost in browser',
   'ports.killed': 'Process killed',
   'ports.checkResult': 'Port {port}: {result}',
 

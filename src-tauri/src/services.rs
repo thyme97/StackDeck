@@ -776,7 +776,13 @@ pub fn service_action(
     id: String,
     action: String,
 ) -> Result<serde_json::Value, String> {
-    let r = service_action_inner(&id, &action)?;
+    let r = service_action_inner(&id, &action);
+    // M26：start/restart 失败自动附最近日志尾，排障免翻页
+    let r = match (&r, action.as_str()) {
+        (Err(e), a) if a == "start" || a == "restart" => Err(enrich_with_log_tail(&id, e)),
+        _ => r,
+    };
+    let r = r?;
     invalidate_catalog_cache(&state);
     // 事件时间线：记录应用内服务操作
     let data_dir = app
@@ -832,6 +838,31 @@ pub fn service_backend() -> &'static dyn ServiceBackend {
 }
 
 /// 核心实现（GUI / 托盘 / MCP 共用；缓存失效由调用方负责）
+/// M26：启动失败时读取该服务首个存在的日志尾 10 行，拼进错误消息
+fn enrich_with_log_tail(id: &str, err: &str) -> String {
+    let Some(def) = catalog::find(id) else {
+        return err.to_string();
+    };
+    let Some(log) = def.logs.iter().find(|p| std::path::Path::new(**p).is_file()) else {
+        return err.to_string();
+    };
+    match crate::files::tail_file((*log).to_string(), Some(10)) {
+        Ok(text) if !text.trim().is_empty() => {
+            let tail: String = text
+                .lines()
+                .rev()
+                .take(10)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!("{err}\n—— 最近日志（{id}）——\n{tail}")
+        }
+        _ => err.to_string(),
+    }
+}
+
 pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value, String> {
     let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
     if def.kind != Kind::Service {
