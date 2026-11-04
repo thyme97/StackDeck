@@ -298,6 +298,8 @@ src/
 
 > **1.8.1**（2026-11-05）：修复点叉隐藏后 Dock 图标点击无反应（RunEvent::Reopen 恢复窗口）；修复窗口无法拖拽（core:window:default 不含 allow-start-dragging 导致 startDragging 被 ACL 静默拒绝——补授权 + main 区顶部全宽拖拽带）。
 
+> **1.9.0**（2026-11-05）：DB 浏览器表数据一键落盘导出 CSV/JSON（reports/ 目录 + Finder 定位）；体检「⚡ 一键修复」批量执行全部安全项（重启服务/启动 PHP/同步 Hosts/重签证书）并自动重跑体检。
+
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
 - 写入 hosts 时 macOS 会弹出管理员密码窗口（经 osascript），旧文件自动备份

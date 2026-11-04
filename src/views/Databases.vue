@@ -286,6 +286,22 @@ async function copyCsv(columns: string[], rows: string[][]) {
     toasts.success(t('common.copied'))
   }
 }
+
+// M71：表数据（当前分页）落盘导出 CSV/JSON → reports/ + reveal
+async function exportRows(ext: 'csv' | 'json') {
+  if (!rowsData.value.rows.length) return
+  const content =
+    ext === 'csv'
+      ? toCsv(rowsData.value.columns, rowsData.value.rows)
+      : JSON.stringify({ columns: rowsData.value.columns, rows: rowsData.value.rows }, null, 2)
+  try {
+    const p = await invoke<string>('db_table_rows_export', { content, ext })
+    toasts.success(`${t('db.exported')}: ${p.split('/').pop()}`)
+    await invoke('reveal_path', { path: p }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
 </script>
 
 <template>
@@ -357,6 +373,18 @@ async function copyCsv(columns: string[], rows: string[][]) {
             class="btn sm"
             @click="copyCsv(rowsData.columns, rowsData.rows)"
           >📋 {{ t('common.copyCsv') }}</button>
+          <button
+            v-if="rowsData.rows.length"
+            class="btn sm"
+            :title="t('db.rowsExportHint')"
+            @click="exportRows('csv')"
+          >⬇ {{ t('db.exportCsv') }}</button>
+          <button
+            v-if="rowsData.rows.length"
+            class="btn sm"
+            :title="t('db.rowsExportHint')"
+            @click="exportRows('json')"
+          >⬇ {{ t('db.exportJson') }}</button>
         </div>
         <input
           v-if="rowsData.rows.length"

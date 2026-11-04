@@ -610,6 +610,7 @@ pub fn run() {
             db_browser::db_tables,
             db_browser::db_table_count,
             db_browser::db_table_rows,
+            db_browser::db_table_rows_export,
             db_browser::db_table_schema,
             db_browser::db_backup,
             db_browser::db_query,

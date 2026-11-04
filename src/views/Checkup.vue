@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 诊断体检中心：一键健康检查 + 健康分 + 问题清单 + 修复
 import { computed, onMounted, ref } from 'vue'
+import { confirmDialog } from '../composables/confirm'
 import { invoke } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { errText } from '../utils'
@@ -43,41 +44,72 @@ const scoreColor = computed(() => {
   return 'var(--err)'
 })
 
+// M72：修复动作核心（无 fixing/run 管理），批量与单条共用
+async function applyFixCore(issue: DiagnosticIssue) {
+  if (!issue.fixId) return
+  switch (issue.fixId) {
+    case 'restart-service':
+      await services.act(issue.fixArg ?? '', 'restart')
+      break
+    case 'start-php':
+      await services.act('php', 'start')
+      break
+    case 'sync-hosts':
+      await invoke('sync_sites_hosts_cmd')
+      break
+    case 'regen-cert':
+      await invoke('mkcert_generate', { domain: issue.fixArg ?? '' })
+      toasts.success(t('sites.sslRegenDone', { domain: issue.fixArg ?? '' }))
+      break
+    case 'copy-path-hint': {
+      // 从 issue.detail 提取失效目录，生成 sed 风格排查命令复制
+      const dirs = (issue.detail.match(/以下目录已不存在：([^。]+)。/) ?? [])[1] ?? ''
+      const cmd = `grep -rn -- "$(echo '${dirs.split(', ')[0].replace(/'/g, "\'")}') " ~/.zshrc ~/.zprofile ~/.bash_profile 2>/dev/null || echo '目录在 PATH 缓存或系统级配置中'`
+      await invoke('copy_text', { text: cmd })
+      toasts.success(t('checkup.pathHintCopied'))
+      break
+    }
+    default:
+      toasts.error(`未知修复动作: ${issue.fixId}`)
+  }
+}
+
 async function applyFix(issue: DiagnosticIssue) {
   if (!issue.fixId) return
   fixing.value = issue.id
   try {
-    switch (issue.fixId) {
-      case 'restart-service':
-        await services.act(issue.fixArg ?? '', 'restart')
-        break
-      case 'start-php':
-        await services.act('php', 'start')
-        break
-      case 'sync-hosts':
-        await invoke('sync_sites_hosts_cmd')
-        break
-      case 'regen-cert':
-        await invoke('mkcert_generate', { domain: issue.fixArg ?? '' })
-        toasts.success(t('sites.sslRegenDone', { domain: issue.fixArg ?? '' }))
-        break
-      case 'copy-path-hint': {
-        // 从 issue.detail 提取失效目录，生成 sed 风格排查命令复制
-        const dirs = (issue.detail.match(/以下目录已不存在：([^。]+)。/) ?? [])[1] ?? ''
-        const cmd = `grep -rn -- "$(echo '${dirs.split(', ')[0].replace(/'/g, "\'")}') " ~/.zshrc ~/.zprofile ~/.bash_profile 2>/dev/null || echo '目录在 PATH 缓存或系统级配置中'`
-        await invoke('copy_text', { text: cmd })
-        toasts.success(t('checkup.pathHintCopied'))
-        break
-      }
-      default:
-        toasts.error(`未知修复动作: ${issue.fixId}`)
-    }
+    await applyFixCore(issue)
     await run()
   } catch (e) {
     toasts.error(errText(e))
   } finally {
     fixing.value = ''
   }
+}
+
+// M72：一键批量修复安全项（幂等动作循环，完成后重跑一次体检）
+const SAFE_FIX_IDS = new Set(['restart-service', 'start-php', 'sync-hosts', 'regen-cert'])
+const bulkFixing = ref(false)
+const bulkSafeCount = computed(() => issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId)).length)
+async function fixAllSafe() {
+  const list = issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId))
+  if (!list.length || bulkFixing.value) return
+  if (!await confirmDialog(t('checkup.bulkConfirm', { n: list.length }))) return
+  bulkFixing.value = true
+  let ok = 0
+  let fail = 0
+  for (const i of list) {
+    try {
+      await applyFixCore(i)
+      ok++
+    } catch (e) {
+      toasts.error(`${i.id}: ${errText(e)}`)
+      fail++
+    }
+  }
+  bulkFixing.value = false
+  toasts.push(t('checkup.bulkDone', { ok, fail }), fail ? 'info' : 'success')
+  await run()
 }
 
 const severityIcon = (s: string) => (s === 'error' ? '✕' : s === 'warn' ? '⚠' : 'ℹ')
@@ -358,6 +390,14 @@ onMounted(() => {
         style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"
         @click="sevFilter = f"
       >{{ t('checkup.sev' + f) }}</button>
+      <button
+        v-if="bulkSafeCount"
+        class="btn sm primary"
+        style="font-size: 10.5px; padding: 2px 8px"
+        :disabled="bulkFixing"
+        :title="t('checkup.bulkHint')"
+        @click="fixAllSafe"
+      >⚡ {{ t('checkup.bulkFix') }} ({{ bulkSafeCount }})</button>
     </h3>
     <div
       v-for="i in filteredIssues"

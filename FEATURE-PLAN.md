@@ -299,6 +299,8 @@
 | M67 项目卡片 git 状态徽标：分支 + 未提交变更数（projects_git_status 批量） | 功能丰富性 | P2 | 自主规划（日常工作流） | ✅ 1.8.0 |
 | M68 点叉后 Dock 图标点击无反应：CloseRequested 藏窗（既有）+ RunEvent::Reopen 处理（show+focus） | 操作性 | P1 | 用户反馈 | ✅ 1.8.1 |
 | M69 窗口无法拖拽：根因 core:window:default 不含 allow-start-dragging（v0.17.0 换 startDragging API 后被 ACL 静默拒绝）→ capabilities 显式授权 + main 区顶部全宽拖拽带 | 操作性 | P1 | 用户反馈 | ✅ 1.8.1 |
+| M71 DB 浏览器表数据落盘导出 CSV/JSON（reports/ + reveal，导出当前分页） | 操作性 | P2 | 自主规划（日常取数工作流） | ✅ 1.9.0 |
+| M72 体检一键批量修复安全项（restart/start-php/sync-hosts/regen-cert 幂等循环，完成后自动重跑体检） | 操作性 | P2 | 自主规划（逐条点修太繁琐） | ✅ 1.9.0 |
 | M43 Hosts diff 弹窗内一键「应用此方案」（预览即切换，免二次找按钮） | 操作性 | P3 | 自主规划（M42 闭环） | ✅ 1.5.12 |
 | M44 项目运行中自动提取 dev server URL（日志正则）→ 可点击打开 | 操作性 | P3 | 自主规划 | ✅ 1.5.12 |
 

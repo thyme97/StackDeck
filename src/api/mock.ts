@@ -733,6 +733,8 @@ export async function mockInvoke<T>(
         dirty: [0, 2, 5, 0][i % 4],
         isRepo: true
       })) as T
+    case 'db_table_rows_export':
+      return `/Users/me/reports/db-rows-20261105-120000.${(args.ext as string) ?? 'csv'}` as T
     case 'db_backup_last_run':
       return '2026-11-03' as T
     case 'db_backup_prune_preview':

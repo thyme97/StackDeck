@@ -607,3 +607,26 @@ pub fn db_backup(service_id: String, port: u16, name: String, dest: String) -> R
 pub fn db_query(service_id: String, port: u16, name: String, sql: String) -> Result<TableRows, String> {
     query_sql(&service_id, port, &name, &sql)
 }
+
+
+/// 表数据导出落盘（M71）：前端生成 CSV/JSON 内容 → 落盘 reports/ → 返回完整路径
+#[tauri::command(async)]
+pub fn db_table_rows_export(content: String, ext: String) -> Result<String, String> {
+    let ext = match ext.as_str() {
+        "csv" | "json" => ext.to_string(),
+        _ => return Err("ext 仅支持 csv/json".into()),
+    };
+    if content.trim().is_empty() {
+        return Err("导出内容为空".into());
+    }
+    let dir = crate::mcp_data_dir().join("reports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let (y, m, d, hh, mi, ss) = crate::diagnostics::ymd_hms(ts);
+    let path = dir.join(format!("db-rows-{y:04}{m:02}{d:02}-{hh:02}{mi:02}{ss:02}.{ext}"));
+    std::fs::write(&path, &content).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
