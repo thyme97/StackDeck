@@ -1,6 +1,6 @@
 [package]
 name = "stackdeck"
-version = "1.13.0"
+version = "1.14.0"
 description = "StackDeck — 本地开发环境管理台"
 edition = "2021"
 
@@ -32,6 +32,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 toml = "0.8"
 serde_yaml = "0.9"
 notify = "6"
+tauri-plugin-notification = "2"
 
 [profile.release]
 strip = true

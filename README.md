@@ -308,6 +308,8 @@ src/
 
 > **1.13.0**（2026-11-05）：设置页搜索（关键词匹配卡片名，命中 chip 直达对应 tab）；体检忽略项管理弹层（已忽略列表逐条恢复）。
 
+> **1.14.0**（2026-11-05）：桌面系统通知（tauri-plugin-notification 替换 WKWebView 中失效的 web Notification——看护恢复/体检告警弹系统横幅，设置可关）；体检问题清单 CSV 导出。
+
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
 - 写入 hosts 时 macOS 会弹出管理员密码窗口（经 osascript），旧文件自动备份

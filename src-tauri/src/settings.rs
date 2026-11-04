@@ -77,6 +77,9 @@ pub struct Settings {
     /// 主题色（L2：空 = 默认 accent；#RRGGBB 覆盖 --accent）
     #[serde(default)]
     pub accent_color: String,
+    /// 桌面系统通知（watchdog 恢复/体检告警等；默认开）
+    #[serde(default = "default_true_watch")]
+    pub desktop_notify: bool,
     /// 通知 webhook URL（空 = 关闭；告警外送）
     #[serde(default)]
     pub notify_webhook: String,
@@ -125,6 +128,7 @@ impl Default for Settings {
             refresh_sec: 5,
             env_overrides: std::collections::HashMap::new(),
             clipboard_watch: true,
+            desktop_notify: true,
             enabled_services: None,
             service_groups: vec![],
             default_group_id: None,
@@ -912,6 +916,7 @@ mod tests {
     #[test]
     fn test_settings_roundtrip() {
         let s = Settings {
+            desktop_notify: true,
             clipboard_watch: true,
             pinned_projects: Vec::new(),
             accent_color: String::new(),

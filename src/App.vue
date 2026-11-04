@@ -80,11 +80,13 @@ onMounted(async () => {
     if (!p?.id) return
     if (p.ok) {
       toasts.push(t('svc.watchdogRestarted').replace('{id}', p.id), 'warn')
-      try {
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          new Notification('StackDeck', { body: t('svc.watchdogRestarted').replace('{id}', p.id) })
-        }
-      } catch { /* 通知失败静默（toast 已兜底） */ }
+      // M82：桌面系统通知走插件（web Notification 在 WKWebView 中不存在，原实现静默失效）
+      if (isTauri) {
+        invoke('desktop_notify', {
+          title: 'StackDeck',
+          text: t('svc.watchdogRestarted').replace('{id}', p.id)
+        }).catch(() => {})
+      }
     } else {
       toasts.push(t('svc.watchdogFailed').replace('{id}', p.id), 'error')
     }
@@ -97,11 +99,10 @@ onMounted(async () => {
       .replace('{score}', String(p?.score ?? '?'))
       .replace('{errors}', String(p?.errors ?? 0))
     toasts.push(text, 'warn')
-    try {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        new Notification('StackDeck', { body: text })
-      }
-    } catch { /* 系统通知失败静默（toast 已兜底） */ }
+    // M82：体检告警桌面通知走插件
+    if (isTauri) {
+      invoke('desktop_notify', { title: 'StackDeck', text }).catch(() => {})
+    }
   })
   startPortWatch()
   if (!isTauri) {

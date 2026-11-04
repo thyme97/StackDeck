@@ -148,6 +148,7 @@ fn show_main(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(settings::init(app.handle()));
@@ -419,6 +420,7 @@ pub fn run() {
             files::open_text,
             files::copy_text,
             notify::webhook_test,
+            notify::desktop_notify,
             notify::notify_custom,
             settings::storage_usage,
             settings::res_metrics_load,

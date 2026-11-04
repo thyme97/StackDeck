@@ -111,3 +111,25 @@ mod tests {
         assert!(build_payload("other", "t", "x").contains("msg_type"));
     }
 }
+
+
+/// 桌面系统通知（M82）：受设置 desktop_notify 开关控制；插件渲染原生通知
+#[tauri::command(async)]
+pub fn desktop_notify(app: tauri::AppHandle, title: String, text: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    let dir = crate::projects::app_data_dir(&app);
+    let on = std::fs::read_to_string(dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok())
+        .map(|s| s.desktop_notify)
+        .unwrap_or(true);
+    if !on {
+        return Ok(());
+    }
+    app.notification()
+        .builder()
+        .title(title)
+        .body(text)
+        .show()
+        .map_err(|e| e.to_string())
+}

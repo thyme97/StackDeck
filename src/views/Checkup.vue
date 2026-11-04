@@ -97,6 +97,20 @@ async function applyFix(issue: DiagnosticIssue) {
 const SAFE_FIX_IDS = new Set(['restart-service', 'start-php', 'sync-hosts', 'regen-cert'])
 const bulkFixing = ref(false)
 const bulkSafeCount = computed(() => issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId)).length)
+// M83：问题清单 CSV 导出（id/severity/title/fixId → reports/）
+async function exportIssuesCsv() {
+  if (!issues.value.length) return
+  const rows = issues.value.map((i: DiagnosticIssue) => [i.id, i.severity, i.title.replace(/"/g, '""'), i.fixId ?? ''])
+  const csv = 'id,severity,title,fixId\n' + rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n')
+  try {
+    const p = await invoke<string>('db_table_rows_export', { content: csv, ext: 'csv' })
+    toasts.success(`${t('db.exported')}: ${p.split('/').pop()}`)
+    await invoke('reveal_path', { path: p }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function fixAllSafe() {
   const list = issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId))
   if (!list.length || bulkFixing.value) return
@@ -428,6 +442,12 @@ onMounted(() => {
         style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"
         @click="sevFilter = f"
       >{{ t('checkup.sev' + f) }}</button>
+      <button
+        class="btn sm"
+        style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"
+        :title="t('checkup.exportIssuesHint')"
+        @click="exportIssuesCsv"
+      >⬇ {{ t('checkup.exportIssues') }}</button>
       <button
         v-if="bulkSafeCount"
         class="btn sm primary"

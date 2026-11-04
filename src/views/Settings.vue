@@ -117,7 +117,16 @@ async function removeCustomService(id: string) {
   toasts.success(t('settings.csRemoved', { id }))
 }
 
-// ===== 通知外送（webhook）=====
+// ===== 通知外送（webhook）+ 桌面系统通知（M82）=====
+const desktopNotify = ref(true)
+async function toggleDesktopNotify() {
+  try {
+    await settings.save({ desktopNotify: desktopNotify.value })
+    toasts.success(t('settings.saved'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
 const webhookUrl = ref('')
 const webhookKind = ref('feishu')
 const webhookSaving = ref(false)
@@ -427,6 +436,7 @@ onMounted(async () => {
   } catch { /* 非关键信息 */ }
   loadBackups()
 
+  desktopNotify.value = settings.settings.desktopNotify ?? true
   webhookUrl.value = settings.settings.notifyWebhook ?? ''
   webhookKind.value = settings.settings.notifyWebhookKind || 'feishu'
   loadDbBackup()
@@ -709,6 +719,13 @@ const tabs: { id: Tab; label: () => string }[] = [
     <!-- 通知外送 -->
     <div class="card">
       <h3>🔔 {{ t('settings.webhook') }}</h3>
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px">
+        <label class="flex" style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px">
+          <input type="checkbox" v-model="desktopNotify" @change="toggleDesktopNotify" />
+          {{ t('settings.desktopNotify') }}
+        </label>
+        <span class="muted" style="font-size: 11px">{{ t('settings.desktopNotifyHint') }}</span>
+      </div>
       <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.webhookHint') }}</p>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
         <select class="input" v-model="webhookKind" style="width: 110px">

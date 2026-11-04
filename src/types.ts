@@ -204,6 +204,7 @@ export interface ServiceGroup {
 
 export interface AppSettings {
   checkupMutedIds?: string[]
+  desktopNotify?: boolean
   theme: 'dark' | 'light' | 'system'
   locale: 'zh' | 'en'
   refreshSec: number
