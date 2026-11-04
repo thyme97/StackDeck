@@ -1056,8 +1056,10 @@ onMounted(() => {
         <div class="kv"><span class="k">{{ t('svc.brewName') }}</span><span class="v mono">{{ selected.brewName ?? '—' }}</span></div>
         <div class="kv"><span class="k">{{ t('svc.ports') }}</span><span class="v mono">
           <template v-if="selected.ports.length">
-            <span v-for="p in selected.ports" :key="p" class="tag mono" style="margin-right: 6px; font-size: 10.5px"
-              :class="selected.listeningPorts.includes(p) ? 'ok' : ''">
+            <span v-for="p in selected.ports" :key="p" class="tag mono" style="margin-right: 6px; font-size: 10.5px; cursor: pointer"
+              :class="selected.listeningPorts.includes(p) ? 'ok' : ''"
+              :title="t('svc.portCopy')"
+              @click="copy(String(p))">
               {{ p }}{{ selected.listeningPorts.includes(p) ? ' ●' : '' }}
               <span v-if="isCustomPort(p)" style="color: var(--accent)"> ★</span>
             </span>

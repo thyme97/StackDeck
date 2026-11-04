@@ -287,6 +287,13 @@ function projectMenu(e: MouseEvent, p: ProjectWithState) {
   } })
   if (p.command) {
     items.push({
+      label: t('projects.copyCommand'),
+      action: () => {
+        void navigator.clipboard.writeText(p.command).catch(() => invoke('copy_text', { text: p.command }))
+        toasts.success(t('common.copied'))
+      }
+    })
+    items.push({
       label: p.running ? t('projects.stop') : t('projects.start'),
       action: () => (p.running ? stop(p) : start(p))
     })

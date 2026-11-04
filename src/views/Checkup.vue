@@ -2,6 +2,7 @@
 // 诊断体检中心：一键健康检查 + 健康分 + 问题清单 + 修复
 import { computed, onMounted, ref } from 'vue'
 import { confirmDialog } from '../composables/confirm'
+import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { useSettingsStore } from '../stores/settings'
 import { isTauri, invoke } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
@@ -309,6 +310,14 @@ const filteredIssues = computed(() => {
   list = list.filter((i: DiagnosticIssue) => !mutedIds.value.includes(i.id))
   return list
 })
+function issueMenu(ev: MouseEvent, i: DiagnosticIssue) {
+  const items: ContextMenuItem[] = [
+    { label: t('checkup.ctxCopyId'), action: () => { invoke('copy_text', { text: i.id }); toasts.success(t('common.copied')) } },
+    { label: t('checkup.ctxCopyDetail'), action: () => { invoke('copy_text', { text: `${i.title}\n${i.detail}` }); toasts.success(t('common.copied')) } }
+  ]
+  showContextMenu(ev, items)
+}
+
 async function muteIssue(issue: DiagnosticIssue) {
   if (!await confirmDialog(t('checkup.muteConfirm', { id: issue.id }))) return
   await settings.save({ checkupMutedIds: [...mutedIds.value, issue.id] })
@@ -477,6 +486,7 @@ onMounted(() => {
       :key="i.id"
       class="path-row"
       style="align-items: flex-start"
+      @contextmenu.prevent="issueMenu($event, i)"
     >
       <span class="tag" :class="sevTagClass(i.severity)">
         {{ severityIcon(i.severity) }} {{ t('checkup.' + i.severity) }}
