@@ -582,6 +582,13 @@ async function refreshProcStats(ids: string[]) {
   }
 }
 
+// M75：运行状态变化时批量刷新列表行内徽标（immediate：列表首次加载后即拉取）
+watch(
+  () => [services.runningCount, services.flat.length] as const,
+  () => refreshProcStats(services.flat.map((s) => s.id)),
+  { immediate: true }
+)
+
 watch(selectedId, async (id) => {
   if (id) refreshProcStats([id])
   // 选中状态同步到 URL（刷新/分享链接保持同一服务详情）
@@ -930,6 +937,12 @@ onMounted(() => {
             class="tag svc-group-mark"
             :title="t('svc.inGroups') + ': ' + groupsOf(s.id).join('、')"
           >{{ groupsOf(s.id)[0] }}<template v-if="groupsOf(s.id).length > 1">+{{ groupsOf(s.id).length - 1 }}</template></span>
+          <span
+            v-if="procStats.get(s.id)"
+            class="tag mono"
+            :title="t('svc.procTag')"
+            style="font-size: 9.5px; padding: 0 5px"
+          >⚙{{ procStats.get(s.id)!.cpu }}%</span>
           <span class="dot" :class="statusOf(s).cls"></span>
           <span class="meta">{{ s.version ?? '' }}</span>
         </button>

@@ -123,6 +123,10 @@ function setLogAuto(on: boolean) {
   }
 }
 
+onBeforeUnmount(() => {
+  if (elapsedTimer !== null) clearInterval(elapsedTimer)
+})
+
 onBeforeUnmount(() => setLogAuto(false))
 // 运行中项目的最近一行日志摘要（随轮询刷新）
 const lastLogs = ref<Record<string, string>>({})
@@ -163,6 +167,19 @@ async function refreshGit(list: ProjectWithState[]) {
   } catch {
     gitInfo.value = {}
   }
+}
+
+// M76：运行时长实时显示（startedAt 为秒，30s tick 刷新）
+const nowTick = ref(Date.now())
+let elapsedTimer: number | null = null
+const fmtElapsed = (fromSec: number) => {
+  const s = Math.max(0, Math.floor((nowTick.value - fromSec * 1000) / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h}h ${m % 60}m`
+  return `${Math.floor(h / 24)}d ${h % 24}h`
 }
 
 async function load() {
@@ -359,6 +376,7 @@ const filteredProjects = computed(() => {
 })
 
 onMounted(() => {
+  elapsedTimer = window.setInterval(() => (nowTick.value = Date.now()), 30000)
   load()
   pollTimer = window.setInterval(load, 5000)
 })
@@ -440,7 +458,7 @@ onBeforeUnmount(() => {
         style="font-size: 10px"
       >⑂ {{ gitInfo[p.id].branch || 'HEAD' }}<b v-if="gitInfo[p.id].dirty" style="color: var(--warn)"> ·{{ gitInfo[p.id].dirty }}</b></span>
       <span v-if="p.autoDetected" class="tag">{{ t('projects.autoBadge') }}</span>
-      <span v-if="p.running" class="tag ok">● {{ t('projects.running') }} · {{ t('projects.pid') }} {{ p.running.pid }}</span>
+      <span v-if="p.running" class="tag ok">● {{ t('projects.running') }} · {{ t('projects.pid') }} {{ p.running.pid }} · {{ fmtElapsed(p.running.startedAt) }}</span>
       <button
         v-if="urlFromLog(p)"
         class="btn sm mono"
