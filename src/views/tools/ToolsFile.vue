@@ -161,8 +161,8 @@ const statsRows = computed(() => {
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 // F11：注册表并为功能组，组内子导航（同加密面板模式）
-const SECTIONS = [{ k: 'regex', label: () => t('tools.regex') }, { k: 'diskScan', label: () => t('disk.title') }, { k: 'markdown', label: () => t('tools.markdown') }, { k: 'fileConv', label: () => t('tools.fileConv'), tabs: [{ k: 'fileHash', i: 'tools.fileHash' }, { k: 'fileB64', i: 'tools.fileB64' }, { k: 'textStats', i: 'tools.textStats' }] }, { k: 'batchCheck', label: () => t('tools.batchCheck') }, { k: 'sqlite', label: () => t('tools.sqlite') }, { k: 'diff', label: () => t('tools.diff') }, { k: 'share', label: () => t('tools.share') }]
-const KEY_TO_SECTION: Record<string, string> = { fileHash: 'fileConv', fileB64: 'fileConv', fileConv: 'fileConv', textStats: 'fileConv', regex: 'regex', diskScan: 'diskScan', markdown: 'markdown', batchCheck: 'batchCheck', sqlite: 'sqlite', diff: 'diff', share: 'share' }
+const SECTIONS = [{ k: 'regex', label: () => t('tools.regex') }, { k: 'diskScan', label: () => t('disk.title') }, { k: 'markdown', label: () => t('tools.markdown') }, { k: 'htmlPrev', label: () => t('tools.htmlPrev') }, { k: 'fileConv', label: () => t('tools.fileConv'), tabs: [{ k: 'fileHash', i: 'tools.fileHash' }, { k: 'fileB64', i: 'tools.fileB64' }, { k: 'textStats', i: 'tools.textStats' }] }, { k: 'batchCheck', label: () => t('tools.batchCheck') }, { k: 'sqlite', label: () => t('tools.sqlite') }, { k: 'diff', label: () => t('tools.diff') }, { k: 'share', label: () => t('tools.share') }]
+const KEY_TO_SECTION: Record<string, string> = { fileHash: 'fileConv', fileB64: 'fileConv', fileConv: 'fileConv', textStats: 'fileConv', regex: 'regex', diskScan: 'diskScan', markdown: 'markdown', htmlPrev: 'htmlPrev', batchCheck: 'batchCheck', sqlite: 'sqlite', diff: 'diff', share: 'share' }
 const section = ref(KEY_TO_SECTION[props.sub ?? SECTIONS[0].k] ?? SECTIONS[0].k)
 const curTabs = computed(() => SECTIONS.find((s) => s.k === section.value)?.tabs ?? [])
 const cardTab = ref(curTabs.value.some((x) => x.k === props.sub) ? (props.sub as string) : curTabs.value[0]?.k ?? '')
@@ -182,6 +182,21 @@ watch(section, () => {
 // Markdown 预览（F7）
 const mdIn = ref('# 标题\n\n- 列表项 **加粗**\n- 行内 `code`\n\n[链接](https://example.com)\n\n```\ncode block\n```')
 const mdOut = computed(() => mdToHtml(mdIn.value))
+
+// HTML 实时预览（M66，sandbox 禁脚本）
+const HTML_SAMPLE = `<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  body { font-family: -apple-system, sans-serif; padding: 20px; color: #222 }
+  .card { background: #f5f7fb; border-radius: 10px; padding: 16px }
+</style></head>
+<body>
+  <h1>邮件模板示例</h1>
+  <div class="card">
+    <p>你好，StackDeck 用户 👋</p>
+    <p>这是一段 <b>HTML 片段</b>预览，右侧实时渲染。</p>
+  </div>
+</body></html>`;
+const htmlIn = ref<string>(HTML_SAMPLE)
 
 // 磁盘缓存/大文件扫描（F11）
 interface DiskDir {
@@ -303,6 +318,27 @@ const pick = (k: string) => section.value === KEY_TO_SECTION[k] && (curTabs.valu
         </template>
       </template>
       <div v-else-if="!diskLoading" class="muted" style="font-size: 11px">{{ t('disk.empty') }}</div>
+    </div>
+
+    <!-- HTML 实时预览（M66，sandbox 禁脚本） -->
+    <div v-if="pick('htmlPrev')" class="card" style="grid-column: 1 / -1">
+      <h3>{{ t('tools.htmlPrev') }}</h3>
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.htmlPrevHint') }}</div>
+      <div style="display: flex; gap: 8px; margin-bottom: 8px">
+        <button class="btn sm" @click="htmlIn = HTML_SAMPLE">{{ t('tools.htmlSample') }}</button>
+        <span style="flex: 1"></span>
+        <button v-if="htmlIn" class="btn sm" @click="copy(htmlIn)">{{ t('common.copy') }}</button>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+        <textarea class="input mono" rows="12" v-model="htmlIn" style="height: 320px" :placeholder="'<h1>Hello</h1>'" />
+        <!-- allow-same-origin 仅便于程序读取；无 allow-scripts，脚本始终禁用 -->
+        <iframe
+          sandbox="allow-same-origin"
+          :srcdoc="htmlIn"
+          style="width: 100%; height: 320px; border: 1px solid var(--line); border-radius: 10px; background: #fff"
+          :title="t('tools.htmlPrev')"
+        />
+      </div>
     </div>
 
     <!-- Markdown 预览（F7） -->

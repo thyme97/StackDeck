@@ -75,6 +75,7 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'regex', label: () => t('tools.regex'), desc: () => D('regex') },
       { key: 'diskScan', label: () => t('disk.title'), desc: () => D('diskScan') },
       { key: 'markdown', label: () => t('tools.markdown'), desc: () => D('markdown') },
+      { key: 'htmlPrev', label: () => t('tools.htmlPrev'), desc: () => D('htmlPrev') },
       { key: 'fileConv', label: () => t('tools.fileConv'), desc: () => D('fileHash') },
       { key: 'batchCheck', label: () => t('tools.batchCheck'), desc: () => D('batchCheck') },
       { key: 'sqlite', label: () => t('tools.sqlite'), desc: () => D('sqlite') },

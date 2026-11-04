@@ -989,3 +989,99 @@ mod tests {
         let _ = child.wait();
     }
 }
+
+
+/// git 状态（M67）：分支 + 未提交变更数
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GitStatusInfo {
+    pub branch: String,
+    pub dirty: u32,
+    pub is_repo: bool,
+}
+
+/// 单目录 git 状态（纯函数：非 git 目录 is_repo=false；unborn HEAD 也算 repo，branch 走 symbolic-ref 兜底）
+pub fn git_status_info(path: &Path) -> GitStatusInfo {
+    let p = path.to_string_lossy().to_string();
+    let run = |args: &[&str]| {
+        std::process::Command::new("git")
+            .args(["-C", &p])
+            .args(args)
+            .output()
+    };
+    let is_repo = run(&["rev-parse", "--is-inside-work-tree"])
+        .ok()
+        .filter(|o| o.status.success())
+        .is_some();
+    if !is_repo {
+        return GitStatusInfo { branch: String::new(), dirty: 0, is_repo: false };
+    }
+    let branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|b| !b.is_empty() && b != "HEAD")
+        .or_else(|| {
+            run(&["symbolic-ref", "--short", "HEAD"])
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        })
+        .unwrap_or_default();
+    let dirty = run(&["status", "--porcelain"])
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .count() as u32
+        })
+        .unwrap_or(0);
+    GitStatusInfo { branch, dirty, is_repo: true }
+}
+
+/// 批量 git 状态（M67）：与传入 paths 顺序一一对应
+#[tauri::command(async)]
+pub fn projects_git_status(paths: Vec<String>) -> Vec<GitStatusInfo> {
+    paths.iter().map(|p| git_status_info(Path::new(p))).collect()
+}
+
+
+#[cfg(test)]
+mod git_tests {
+    use super::*;
+
+    #[test]
+    fn test_git_status_non_repo() {
+        let dir = std::env::temp_dir().join(format!("sd_git_non_repo_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let info = git_status_info(&dir);
+        assert!(!info.is_repo);
+        assert!(info.branch.is_empty());
+        assert_eq!(info.dirty, 0);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_git_status_repo_dirty() {
+        let dir = std::env::temp_dir().join(format!("sd_git_repo_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let init = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&dir).output().unwrap();
+        init(&["init", "-b", "main"]);
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let info = git_status_info(&dir);
+        assert!(info.is_repo);
+        assert_eq!(info.dirty, 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn test_projects_git_status_batch() {
+        let dir = std::env::temp_dir().join(format!("sd_git_batch_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let infos = projects_git_status(vec![dir.to_string_lossy().to_string(), "/definitely/not/exist".into()]);
+        assert_eq!(infos.len(), 2);
+        assert!(!infos[0].is_repo);
+        assert!(!infos[1].is_repo);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}

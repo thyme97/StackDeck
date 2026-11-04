@@ -714,6 +714,25 @@ export async function mockInvoke<T>(
     // shell 配置文件（mock）
     case 'checkup_trend_export_csv':
       return '/Users/me/reports/score-trend-20261104-1200.csv (mock)' as T
+    case 'jwt_sign': {
+      const now = Math.floor(Date.now() / 1000)
+      const ttl = (args.ttlSecs as number) ?? 3600
+      let obj: Record<string, unknown> = {}
+      try { obj = JSON.parse(args.payloadJson as string) } catch { /* 回退空对象 */ }
+      obj.iat = now
+      obj.exp = now + ttl
+      const enc = (v: unknown) =>
+        btoa(JSON.stringify(v)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+      const h = enc({ alg: (args.alg as string) ?? 'HS256', typ: 'JWT' })
+      const p = enc(obj)
+      return { token: `${h}.${p}.${h.slice(0, 12)}f4k3sig`, iat: now, exp: now + ttl } as T
+    }
+    case 'projects_git_status':
+      return ((args.paths as string[]) ?? []).map((path, i) => ({
+        branch: path.includes('momo') ? 'main' : ['main', 'feat/tools', 'develop'][i % 3],
+        dirty: [0, 2, 5, 0][i % 4],
+        isRepo: true
+      })) as T
     case 'db_backup_last_run':
       return '2026-11-03' as T
     case 'db_backup_prune_preview':
@@ -1409,14 +1428,6 @@ export async function mockInvoke<T>(
       return '工作日 09:00–17:00 每 15 分钟（mock）' as T
     case 'cron_next_times':
       return [1761980400, 1761981300, 1761982200, 1761983100, 1761984000] as T
-    case 'clipboard_list':
-      return [
-        { text: 'npm run build --silent', ts: 1761980400 },
-        { text: 'export RUST_LOG=debug\nexport RUST_BACKTRACE=1', ts: 1761980280 },
-        { text: 'https://github.com/tauri-apps/tauri', ts: 1761980100 }
-      ] as T
-    case 'clipboard_clear':
-      return undefined as T
     case 'mock_server_start':
       return 'Mock 已启动: http://127.0.0.1:18080 (mock)' as T
     case 'mock_server_stop':

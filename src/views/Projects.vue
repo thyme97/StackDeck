@@ -147,11 +147,30 @@ async function refreshLastLogs(list: ProjectWithState[]) {
   }
 }
 
+interface GitStatusInfo {
+  branch: string
+  dirty: number
+  isRepo: boolean
+}
+const gitInfo = ref<Record<string, GitStatusInfo>>({})
+async function refreshGit(list: ProjectWithState[]) {
+  if (!list.length) return
+  try {
+    const infos = await invoke<GitStatusInfo[]>('projects_git_status', { paths: list.map((p) => p.path) })
+    const map: Record<string, GitStatusInfo> = {}
+    list.forEach((p, i) => { map[p.id] = infos[i] ?? { branch: '', dirty: 0, isRepo: false } })
+    gitInfo.value = map
+  } catch {
+    gitInfo.value = {}
+  }
+}
+
 async function load() {
   loading.value = true
   try {
     projects.value = await invoke<ProjectWithState[]>('get_projects')
     refreshLastLogs(projects.value)
+    refreshGit(projects.value)
   } finally {
     loading.value = false
   }
@@ -163,6 +182,7 @@ async function scan() {
     projects.value = await invoke<ProjectWithState[]>('scan_projects', {
       root: scanRoot.value.trim() || null
     })
+    refreshGit(projects.value)
   } catch (e) {
     toasts.error(errText(e))
   } finally {
@@ -413,6 +433,12 @@ onBeforeUnmount(() => {
       <span class="path" style="font-weight: 700">{{ p.name }}</span>
       <span class="tag info">{{ p.type }}</span>
       <span v-if="p.framework" class="tag" style="background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 10px">{{ p.framework }}</span>
+      <span
+        v-if="gitInfo[p.id]?.isRepo"
+        class="tag mono"
+        :title="gitInfo[p.id].dirty ? t('proj.gitDirty', { n: gitInfo[p.id].dirty }) : ''"
+        style="font-size: 10px"
+      >⑂ {{ gitInfo[p.id].branch || 'HEAD' }}<b v-if="gitInfo[p.id].dirty" style="color: var(--warn)"> ·{{ gitInfo[p.id].dirty }}</b></span>
       <span v-if="p.autoDetected" class="tag">{{ t('projects.autoBadge') }}</span>
       <span v-if="p.running" class="tag ok">● {{ t('projects.running') }} · {{ t('projects.pid') }} {{ p.running.pid }}</span>
       <button

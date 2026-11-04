@@ -289,6 +289,31 @@ async function doJwt() {
   }
 }
 
+// M65：JWT 签发（HS256/384/512，iat/exp 自动注入，签发即回验）
+const jwtPayload = ref('{"sub":"1","role":"admin","name":"StackDeck"}')
+const jwtSecret = ref('change-me-secret')
+const jwtAlg = ref<'HS256' | 'HS384' | 'HS512'>('HS256')
+const jwtTtl = ref<number>(3600)
+const jwtToken = ref('')
+const jwtSignErr = ref('')
+async function doJwtSign() {
+  jwtSignErr.value = ''
+  try {
+    const r = await invoke<{ token: string; iat: number; exp: number }>('jwt_sign', {
+      payloadJson: jwtPayload.value,
+      secret: jwtSecret.value,
+      alg: jwtAlg.value,
+      ttlSecs: Math.max(60, Math.round(jwtTtl.value || 3600))
+    })
+    jwtToken.value = r.token
+    jwtIn.value = r.token
+    await doJwt()
+    toasts.success(t('tools.jwtSignOk'))
+  } catch (e) {
+    jwtSignErr.value = errText(e)
+  }
+}
+
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 // ---- Jasypt（PBEWITHHMACSHA512ANDAES_256 兼容）----
 const jpPwd = ref('')
@@ -683,6 +708,26 @@ const symMode = ref<'gcm' | 'cbc' | 'ecb' | 'sm4'>('gcm')
         <div class="muted" style="font-size: 11px; margin: 8px 0 4px">Payload</div>
         <pre class="log-box" style="max-height: 200px">{{ jwtInfo.payload }}</pre>
       </template>
+      <!-- M65：签发区 -->
+      <div style="display: flex; align-items: center; gap: 8px; margin: 16px 0 8px">
+        <h3 style="margin: 0; font-size: 13px">{{ t('tools.jwtSign') }}</h3>
+        <span class="muted mono" style="font-size: 11px">HS256 · HS384 · HS512</span>
+      </div>
+      <textarea class="input mono" rows="3" v-model="jwtPayload" :placeholder="t('tools.jwtPayload')" style="margin-bottom: 8px" />
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap">
+        <input class="input mono" v-model="jwtSecret" :placeholder="t('tools.jwtSecret')" style="flex: 1; min-width: 160px" />
+        <select class="input" v-model="jwtAlg" style="width: 104px">
+          <option value="HS256">HS256</option>
+          <option value="HS384">HS384</option>
+          <option value="HS512">HS512</option>
+        </select>
+        <span class="muted" style="font-size: 12px">{{ t('tools.jwtTtl') }}</span>
+        <input class="input mono" type="number" v-model.number="jwtTtl" min="60" style="width: 90px" />
+        <button class="btn sm primary" @click="doJwtSign">{{ t('tools.jwtSignBtn') }}</button>
+        <button v-if="jwtToken" class="btn sm" @click="copy(jwtToken)">{{ t('common.copy') }}</button>
+      </div>
+      <div v-if="jwtSignErr" class="tag err" style="margin-bottom: 8px">{{ jwtSignErr }}</div>
+      <pre v-if="jwtToken" class="log-box" style="max-height: 110px">{{ jwtToken }}</pre>
     </div>
   </div>
 

@@ -3,6 +3,7 @@
 //! 只解码不验签（签名校验需要密钥/公钥，明确提示）；exp/iat/nbf 时间戳人性化展示。
 
 use base64::Engine;
+use hmac::{Hmac, Mac};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -149,4 +150,128 @@ mod tests {
 #[tauri::command]
 pub fn jwt_decode(token: String) -> Result<JwtInfo, String> {
     decode(&token)
+}
+
+
+/// base64url 无填充编码（纯函数，M65）
+pub fn b64url_encode(data: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(data)
+}
+
+/// HS 系列签名（纯函数；hmac 0.12 泛型）
+pub fn hs_sign(alg: &str, data: &[u8], secret: &[u8]) -> Result<Vec<u8>, String> {
+    use sha2::{Sha256, Sha384, Sha512};
+    match alg {
+        "HS256" => Ok(hmac_bytes::<Hmac<Sha256>>(secret, data)),
+        "HS384" => Ok(hmac_bytes::<Hmac<Sha384>>(secret, data)),
+        "HS512" => Ok(hmac_bytes::<Hmac<Sha512>>(secret, data)),
+        _ => Err(format!("不支持的算法: {alg}（支持 HS256/HS384/HS512）")),
+    }
+}
+
+fn hmac_bytes<D: Mac + hmac::digest::KeyInit>(secret: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut mac = <D as Mac>::new_from_slice(secret).expect("HMAC 接受任意长度密钥");
+    mac.update(data);
+    mac.finalize().into_bytes().to_vec()
+}
+
+fn now_secs() -> i64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// 组装并签发（纯函数，M65）：注入/覆盖 iat 与 exp
+pub fn sign_token(payload_json: &str, secret: &str, alg: &str, ttl_secs: u64) -> Result<JwtSignResult, String> {
+    if secret.trim().is_empty() {
+        return Err("签名密钥不能为空".into());
+    }
+    let payload: serde_json::Value = serde_json::from_str(payload_json.trim())
+        .map_err(|_| "payload 不是合法 JSON".to_string())?;
+    let obj = payload.as_object().ok_or("payload 必须是 JSON 对象")?;
+    let now = now_secs();
+    let exp = now + ttl_secs as i64;
+    let mut claims = obj.clone();
+    claims.insert("iat".into(), serde_json::json!(now));
+    claims.insert("exp".into(), serde_json::json!(exp));
+    let header = serde_json::json!({ "alg": alg, "typ": "JWT" });
+    let h = b64url_encode(serde_json::to_string(&header).map_err(|e| e.to_string())?.as_bytes());
+    let p = b64url_encode(serde_json::to_string(&claims).map_err(|e| e.to_string())?.as_bytes());
+    let sig = hs_sign(alg, format!("{h}.{p}").as_bytes(), secret.as_bytes())?;
+    Ok(JwtSignResult {
+        token: format!("{h}.{p}.{}", b64url_encode(&sig)),
+        iat: now,
+        exp,
+    })
+}
+
+/// JWT 签发结果（M65）
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JwtSignResult {
+    pub token: String,
+    pub iat: i64,
+    pub exp: i64,
+}
+
+/// 签发 JWT（M65，HS256/HS384/HS512）
+#[tauri::command(async)]
+pub fn jwt_sign(payload_json: String, secret: String, alg: String, ttl_secs: u64) -> Result<JwtSignResult, String> {
+    sign_token(&payload_json, &secret, &alg, ttl_secs)
+}
+
+#[cfg(test)]
+mod sign_tests {
+    use super::*;
+
+    #[test]
+    fn test_sign_decode_roundtrip_hs256() {
+        let r = sign_token(r#"{"sub":"1","role":"admin"}"#, "secret-key", "HS256", 3600).unwrap();
+        let parts: Vec<&str> = r.token.split('.').collect();
+        assert_eq!(parts.len(), 3);
+        let info = jwt_decode(r.token.clone()).unwrap();
+        let claims: serde_json::Value = serde_json::from_str(&info.payload).unwrap();
+        assert_eq!(claims["sub"], "1");
+        assert_eq!(claims["iat"], r.iat);
+        assert_eq!(claims["exp"], r.exp);
+        assert!(!info.expired);
+    }
+
+    #[test]
+    fn test_sign_hs384_hs512() {
+        for alg in ["HS384", "HS512"] {
+            let r = sign_token(r#"{"a":1}"#, "k", alg, 60).unwrap();
+            assert_eq!(r.token.split('.').count(), 3);
+            let info = jwt_decode(r.token.clone()).unwrap();
+            assert!(info.payload.contains(r#""a""#));
+        }
+    }
+
+    #[test]
+    fn test_sign_bad_alg_and_empty_secret() {
+        assert!(sign_token("{}", "k", "RS256", 60).is_err());
+        assert!(sign_token("{}", "  ", "HS256", 60).is_err());
+        assert!(sign_token("not-json", "k", "HS256", 60).is_err());
+        assert!(sign_token("[1,2]", "k", "HS256", 60).is_err());
+    }
+
+    #[test]
+    fn test_sign_overrides_exp_claims() {
+        // 已有 exp/iat 也会被覆盖为新值
+        let r = sign_token(r#"{"exp":1,"iat":1}"#, "k", "HS256", 100).unwrap();
+        let info = jwt_decode(r.token.clone()).unwrap();
+        let claims: serde_json::Value = serde_json::from_str(&info.payload).unwrap();
+        assert_eq!(claims["iat"], r.iat);
+        assert_eq!(claims["exp"], r.exp);
+    }
+
+    #[test]
+    fn test_b64url_roundtrip() {
+        let data = "hello world 🌙".as_bytes();
+        let enc = b64url_encode(data);
+        assert!(!enc.contains('+') && !enc.contains('/') && !enc.contains('='));
+        assert_eq!(b64url_decode(&enc).unwrap(), data);
+    }
 }
