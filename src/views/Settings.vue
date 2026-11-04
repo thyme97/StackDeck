@@ -170,6 +170,16 @@ async function sendTestNotify() {
   }
 }
 
+const notifyOnlyFailures = ref(false)
+async function toggleOnlyFailures() {
+  try {
+    await settings.save({ notifyOnlyFailures: notifyOnlyFailures.value })
+    toasts.success(t('settings.saved'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function toggleDesktopNotify() {
   try {
     await settings.save({ desktopNotify: desktopNotify.value })
@@ -480,8 +490,8 @@ function toggleServiceVisible(id: string) {
 
 // ===== 配置监听目标展示 =====
 const watchList = ref<string[]>([])
-loadReports()
   onMounted(async () => {
+  loadReports()
   loadUsage()
   try {
     watchList.value = await invoke<string[]>('watch_targets')
@@ -489,6 +499,7 @@ loadReports()
   loadBackups()
 
   desktopNotify.value = settings.settings.desktopNotify ?? true
+  notifyOnlyFailures.value = settings.settings.notifyOnlyFailures ?? false
   webhookUrl.value = settings.settings.notifyWebhook ?? ''
   webhookKind.value = settings.settings.notifyWebhookKind || 'feishu'
   loadDbBackup()
@@ -778,6 +789,13 @@ const tabs: { id: Tab; label: () => string }[] = [
         </label>
         <span class="muted" style="font-size: 11px">{{ t('settings.desktopNotifyHint') }}</span>
         <button class="btn sm" style="margin-left: auto; font-size: 10.5px" @click="sendTestNotify">{{ t('settings.notifyTest') }}</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px">
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px">
+          <input type="checkbox" v-model="notifyOnlyFailures" @change="toggleOnlyFailures" />
+          {{ t('settings.notifyOnlyFailures') }}
+        </label>
+        <span class="muted" style="font-size: 11px">{{ t('settings.notifyOnlyFailuresHint') }}</span>
       </div>
       <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.webhookHint') }}</p>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

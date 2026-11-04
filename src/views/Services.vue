@@ -560,6 +560,19 @@ watch(() => route.query.svc, (v) => {
   }
 })
 
+// M98：日志自动滚动到底部（logContent 更新时跟随最新）
+const logBoxEl = ref<HTMLElement | null>(null)
+const logAutoScroll = ref(true)
+function scrollLogToBottom() {
+  if (logAutoScroll.value && logBoxEl.value) {
+    logBoxEl.value.scrollTop = logBoxEl.value.scrollHeight
+  }
+}
+function onLogAutoScroll() {
+  if (logAutoScroll.value) scrollLogToBottom()
+}
+watch(logContent, () => scrollLogToBottom())
+
 // M86：日志尾部导出（复用 M71 落盘通道，prefix=log-<svc>）
 async function exportLog() {
   try {
@@ -1320,7 +1333,10 @@ onMounted(() => {
               ⬇
             </button>
           </div>
-          <div class="log-box">{{ logContent || ' ' }}</div>
+          <div ref="logBoxEl" class="log-box" style="max-height: 420px; overflow-y: auto">{{ logContent || ' ' }}</div>
+          <label class="muted" style="display: flex; align-items: center; gap: 5px; font-size: 11px; margin-top: 6px">
+            <input type="checkbox" v-model="logAutoScroll" @change="onLogAutoScroll" /> {{ t('svc.logAutoScroll') }}
+          </label>
           <div class="muted" style="font-size: 11px; margin-top: 6px">
             {{ t('svc.logTail', { n: 300 }) }}
           </div>

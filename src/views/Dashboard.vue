@@ -550,6 +550,16 @@ function fmtGb(mb: number | null | undefined): string {
   const gb = mb / 1024
   return gb >= 10 ? gb.toFixed(0) + ' GB' : gb >= 1 ? gb.toFixed(1) + ' GB' : Math.round(mb) + ' MB'
 }
+// M97：服务组卡片折叠（localStorage 记忆）
+const collapsedGroups = ref(new Set<string>((localStorage.getItem('dashCollapsedGroups') ?? '').split(',').filter(Boolean)))
+function toggleGroupCollapse(key: string) {
+  const s = new Set(collapsedGroups.value)
+  if (s.has(key)) s.delete(key)
+  else s.add(key)
+  collapsedGroups.value = s
+  localStorage.setItem('dashCollapsedGroups', [...s].join(','))
+}
+
 const groupKey = (k: string) => t('svc.group' + k[0].toUpperCase() + k.slice(1))
 const updatedTime = computed(() =>
   services.lastUpdated ? new Date(services.lastUpdated).toLocaleTimeString() : '—'
@@ -864,15 +874,17 @@ async function toggle(id: string, running: boolean) {
 
   <div class="grid-2">
     <div v-for="g in visibleGroups" :key="g.key" class="card">
-      <h3>
+      <h3 style="cursor: pointer" @click="toggleGroupCollapse(g.key)">
+        <span style="font-size: 11px; color: var(--text-3); margin-right: 4px">{{ collapsedGroups.has(g.key) ? '▸' : '▾' }}</span>
         {{ groupKey(g.key) }}
         <span style="margin-left: auto; font-weight: 400; font-size: 11px">
           {{ g.services.filter((s) => s.running).length }}/{{ g.services.length }}
         </span>
-        <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.groupScript')" @click="exportGroupScript(g)">
+        <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.groupScript')" @click.stop="exportGroupScript(g)">
           ⤓ sh
         </button>
       </h3>
+      <template v-if="!collapsedGroups.has(g.key)">
       <div
         v-for="(s, mi) in g.services"
         :key="s.id"
@@ -914,6 +926,7 @@ async function toggle(id: string, running: boolean) {
           {{ t('dash.viewAll') }} →
         </router-link>
       </div>
+      </template>
     </div>
   </div>
 

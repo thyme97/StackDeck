@@ -80,6 +80,9 @@ pub struct Settings {
     /// 桌面系统通知（watchdog 恢复/体检告警等；默认开）
     #[serde(default = "default_true_watch")]
     pub desktop_notify: bool,
+    /// webhook 触发筛选：仅推送失败类事件（watch 端口恢复等 up 类事件静默；默认 false = 全推）
+    #[serde(default)]
+    pub notify_only_failures: bool,
     /// 通知 webhook URL（空 = 关闭；告警外送）
     #[serde(default)]
     pub notify_webhook: String,
@@ -129,6 +132,7 @@ impl Default for Settings {
             env_overrides: std::collections::HashMap::new(),
             clipboard_watch: true,
             desktop_notify: true,
+            notify_only_failures: false,
             enabled_services: None,
             service_groups: vec![],
             default_group_id: None,
@@ -917,6 +921,7 @@ mod tests {
     fn test_settings_roundtrip() {
         let s = Settings {
             desktop_notify: true,
+            notify_only_failures: false,
             clipboard_watch: true,
             pinned_projects: Vec::new(),
             accent_color: String::new(),

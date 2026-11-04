@@ -33,6 +33,17 @@ pub fn notify_custom(kind: String, title: String, text: String) -> Result<String
     if url.is_empty() {
         return Ok("disabled".into());
     }
+    // M99：仅失败筛选——watch 端口恢复（watch-up）类事件在开关开启时静默
+    if kind.starts_with("watch-up") {
+        let only_failures = std::fs::read_to_string(crate::mcp_data_dir().join("settings.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok())
+            .map(|s| s.notify_only_failures)
+            .unwrap_or(false);
+        if only_failures {
+            return Ok("filtered".into());
+        }
+    }
     let k = if kind.trim().is_empty() { default_kind } else { kind };
     post_webhook(&url, &k, &title, &text)?;
     Ok("sent".into())
