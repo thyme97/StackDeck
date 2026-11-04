@@ -620,6 +620,16 @@ async function exportLog() {
   }
 }
 
+// M116：左栏服务组折叠（localStorage 记忆）
+const collapsedSvcGroups = ref(new Set<string>((localStorage.getItem('svcCollapsedGroups') ?? '').split(',').filter(Boolean)))
+function toggleSvcGroup(key: string) {
+  const s = new Set(collapsedSvcGroups.value)
+  if (s.has(key)) s.delete(key)
+  else s.add(key)
+  collapsedSvcGroups.value = s
+  localStorage.setItem('svcCollapsedGroups', [...s].join(','))
+}
+
 // M74：选中服务进程资源占用（CPU%/内存 MB）
 interface ProcStatsOpt {
   pid: number
@@ -964,7 +974,12 @@ onMounted(() => {
         </div>
       </div>
       <div v-for="g in filteredGroups" :key="g.key" class="svc-group">
-        <div class="group-title">{{ groupKey(g.key) }}</div>
+        <div class="group-title" style="cursor: pointer" @click="toggleSvcGroup(g.key)">
+          <span style="font-size: 10px; color: var(--text-3); margin-right: 3px">{{ collapsedSvcGroups.has(g.key) ? '▸' : '▾' }}</span>
+          {{ groupKey(g.key) }}
+          <span class="muted" style="font-size: 10px; margin-left: auto">{{ g.services.filter((s) => isVisible(s.id)).length }}</span>
+        </div>
+        <template v-if="!collapsedSvcGroups.has(g.key)">
         <button
           v-for="s in g.services"
           :key="s.id"
@@ -1006,6 +1021,7 @@ onMounted(() => {
           <span class="dot" :class="statusOf(s).cls"></span>
           <span class="meta">{{ s.version ?? '' }}</span>
         </button>
+      </template>
       </div>
     </div>
 
@@ -1342,7 +1358,7 @@ onMounted(() => {
           <div class="path-row">
             <span>📜</span>
             <select v-model="logPath" class="input" style="flex: 1">
-              <option v-for="l in selected.logs" :key="l.path" :value="l.path">
+              <option v-for="l in selected?.logs ?? []" :key="l.path" :value="l.path">
                 {{ l.path }}{{ l.exists === false ? ` (${t('svc.notCreated')})` : '' }}
               </option>
             </select>

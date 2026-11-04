@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { confirmDialog } from '../composables/confirm'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
 import { useSitesStore } from '../stores/sites'
@@ -61,7 +61,10 @@ function jumpTo(tabId: Tab) {
   tab.value = tabId
 }
 
-const tab = ref<Tab>('general')
+// M115：记住上次浏览的 tab（损坏值回落 general）
+const VALID_TABS: Tab[] = ['general', 'services', 'data', 'about']
+const tab = ref<Tab>(VALID_TABS.includes(localStorage.getItem('settingsTab') as Tab) ? (localStorage.getItem('settingsTab') as Tab) : 'general')
+watch(tab, (v: Tab) => localStorage.setItem('settingsTab', v))
 
 const mcpCommand = computed(
   () => settings.appInfo?.mcpCommand ?? '/Applications/StackDeck.app/Contents/MacOS/stackdeck'
