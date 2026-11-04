@@ -505,6 +505,23 @@ async function loadVersions(id: string) {
   }
 }
 
+// M125：当前服务最近动态（events.json 按服务过滤前 5 条，信息 tab 展示）
+interface SvcEvent { timestampMs: number; service: string; action: string; ok: boolean }
+const svcEvents = ref<SvcEvent[]>([])
+async function loadSvcEvents(id: string) {
+  try {
+    const all = await invoke<SvcEvent[]>('get_recent_events', { count: 200 })
+    svcEvents.value = all.filter((e) => e.service === id).slice(0, 5)
+  } catch {
+    svcEvents.value = []
+  }
+}
+function fmtEvtTime(ms: number) {
+  const d = new Date(ms)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
 // M123：单服务升级（brew_upgrade 阻塞命令，完成后刷新版本表）
 const upgrading = ref(false)
 async function upgradeSelected() {
@@ -704,6 +721,7 @@ watch(selectedId, async (id) => {
     refreshProcStats([id])
     const svc = services.byId(id)
     if (svc) loadBrewPrefix(svc)
+    loadSvcEvents(id)
   }
   // 选中状态同步到 URL（刷新/分享链接保持同一服务详情）
   if (id && route.query.svc !== id) {
@@ -1319,6 +1337,19 @@ onMounted(() => {
             <button class="btn sm" style="margin-left: 6px" @click="loadProcDetail(selected.id)">
               {{ t('common.refresh') }}
             </button>
+          </span>
+        </div>
+
+        <!-- 最近动态（M125）：events.json 按当前服务过滤 -->
+        <div class="kv" style="grid-column: 1 / -1; align-items: start">
+          <span class="k">{{ t('svc.recentEvents') }}</span>
+          <span class="v" style="display: block">
+            <div v-if="!svcEvents.length" class="muted" style="font-size: 11.5px">{{ t('svc.noEvents') }}</div>
+            <div v-for="e in svcEvents" :key="e.timestampMs" style="display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px">
+              <span class="mono muted" style="flex-shrink: 0">{{ fmtEvtTime(e.timestampMs) }}</span>
+              <span class="tag" :class="e.ok ? 'ok' : 'err'" style="font-size: 9px; padding: 1px 6px">{{ e.ok ? '✓' : '✕' }}</span>
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ e.action }}</span>
+            </div>
           </span>
         </div>
       </div>

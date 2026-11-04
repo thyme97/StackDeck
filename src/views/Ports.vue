@@ -4,6 +4,7 @@ import { errText } from '../utils'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { useToastStore, useServicesStore } from '../stores/services'
+import { useRouter } from 'vue-router'
 import { useCopy } from '../composables/useCopy'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { useSettingsStore } from '../stores/settings'
@@ -90,6 +91,12 @@ const svcPortMap = computed(() => {
   return m
 })
 const svcOf = (port: number) => svcPortMap.value.get(port)
+
+// M124：托管服务 tag 点击跳服务详情
+const router = useRouter()
+const jumpSvc = (id?: string) => {
+  if (id) router.push({ path: '/services', query: { svc: id } })
+}
 
 const entries = ref<PortEntry[]>([])
 const loading = ref(false)
@@ -274,7 +281,13 @@ onBeforeUnmount(() => {
           @contextmenu="portMenu($event, e)"
         >
           <td style="font-weight: 700; white-space: nowrap">
-            <span v-if="svcOf(e.port)" class="tag ok" style="font-size: 9.5px; margin-right: 6px" :title="t('ports.svcTag')">{{ svcOf(e.port) }}</span>
+            <span
+              v-if="svcOf(e.port)"
+              class="tag ok"
+              style="font-size: 9.5px; margin-right: 6px; cursor: pointer"
+              :title="t('ports.svcJump')"
+              @click="jumpSvc(svcOf(e.port))"
+            >{{ svcOf(e.port) }}</span>
             <button
               class="btn sm"
               style="padding: 0 5px; border: none; background: none; font-size: 13px"

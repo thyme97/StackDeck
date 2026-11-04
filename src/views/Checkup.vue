@@ -342,6 +342,17 @@ async function muteIssue(issue: DiagnosticIssue) {
   await settings.save({ checkupMutedIds: [...mutedIds.value, issue.id] })
   toasts.success(t('checkup.mutedToast'))
 }
+
+// M126：复制问题详情（id/标题/说明）便于外部报告
+async function copyIssue(i: DiagnosticIssue) {
+  const text = `${i.id}\n${i.title}\n${i.detail}`
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    await invoke('copy_text', { text })
+  }
+  toasts.success(t('common.copied'))
+}
 // M81：忽略项管理弹层
 const mutedOpen = ref(false)
 async function unmuteOne(id: string) {
@@ -520,6 +531,12 @@ onMounted(() => {
         <div style="font-weight: 600; font-size: 13px">{{ i.title }}</div>
         <div class="muted" style="font-size: 12px; margin-top: 2px">{{ i.detail }}</div>
       </div>
+      <button
+        class="btn sm"
+        style="font-size: 10.5px"
+        :title="t('checkup.copyIssue')"
+        @click="copyIssue(i)"
+      >⧉</button>
       <button
         class="btn sm"
         style="font-size: 10.5px"
