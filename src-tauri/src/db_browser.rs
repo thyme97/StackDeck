@@ -97,6 +97,11 @@ pub fn parse_tsv_table(text: &str) -> TableRows {
     TableRows { columns, rows }
 }
 
+/// mysql 标识符反引号包裹（M127 修复：原先误用 T-SQL 的 [name] 语法，MySQL 会报语法错误）
+fn mysql_ident(name: &str) -> String {
+    format!("`{}`", name.replace('`', "``"))
+}
+
 fn guard_table(table: &str) -> Result<(), String> {
     if !valid_identifier(table) {
         return Err(format!("非法表名: {table}"));
@@ -110,7 +115,7 @@ pub fn table_schema(service_id: &str, port: u16, db: &str, table: &str) -> Resul
     guard_table(table)?;
     match family_ok(service_id)? {
         "mysql" => {
-            let out = mysql_db_run(port, db, &format!("DESCRIBE [{table}]"))?;
+            let out = mysql_db_run(port, db, &format!("DESCRIBE {}", mysql_ident(table)))?;
             let t = parse_tsv_table(&out);
             // DESCRIBE 列序：Field Type Null Key Default Extra
             Ok(t
@@ -172,7 +177,7 @@ pub fn table_count(service_id: &str, port: u16, db: &str, table: &str) -> Result
     guard_table(table)?;
     match family_ok(service_id)? {
         "mysql" => {
-            let out = mysql_db_run(port, db, &format!("SELECT COUNT(*) FROM [{table}]"))?;
+            let out = mysql_db_run(port, db, &format!("SELECT COUNT(*) FROM {}", mysql_ident(table)))?;
             out.lines()
                 .next()
                 .and_then(|l| l.trim().parse().ok())
@@ -190,17 +195,70 @@ pub fn table_rows(
     table: &str,
     limit: u32,
     offset: u32,
+    filter: Option<&str>,
 ) -> Result<TableRows, String> {
     guard_table_or_db(db)?;
     guard_table(table)?;
-    match family_ok(service_id)? {
+    let family = family_ok(service_id)?;
+    let where_sql = match filter {
+        Some(f) if !f.trim().is_empty() => build_rows_where(service_id, port, db, table, f)?,
+        _ => String::new(),
+    };
+    match family {
         "mysql" => {
             let limit = limit.clamp(1, ROW_LIMIT);
-            let out = mysql_db_run(port, db, &format!("SELECT * FROM [{table}] LIMIT {limit} OFFSET {offset}"))?;
+            let out = mysql_db_run(
+                port,
+                db,
+                &format!("SELECT * FROM {}{} LIMIT {limit} OFFSET {offset}", mysql_ident(table), where_sql),
+            )?;
             Ok(parse_tsv_table(&out))
         }
-        _ => pg_table_rows(port, db, table, limit, offset),
+        _ => pg_table_rows(port, db, table, limit, offset, &where_sql),
     }
+}
+
+/// 标识符按家族引用（M128）：mysql 反引号 / pg 双引号（内部双写转义）
+fn quote_ident(family: &str, name: &str) -> String {
+    if family == "mysql" {
+        mysql_ident(name)
+    } else {
+        format!("\"{}\"", name.replace('"', "\"\""))
+    }
+}
+
+/// LIKE 值转义（M128）：单引号双写（两家族通用，防注入/语法破坏）
+fn like_value(filter: &str) -> String {
+    filter.trim().replace('\'', "''")
+}
+
+/// 过滤 WHERE 片段（M128）：全列 CONCAT_WS('|') LIKE '%v%'（%/_ 为 LIKE 通配符属预期行为）
+fn where_clause_for(family: &str, cols: &[String], filter: &str) -> Result<String, String> {
+    if cols.is_empty() {
+        return Err("无可用列".into());
+    }
+    if filter.trim().is_empty() {
+        return Ok(String::new());
+    }
+    if filter.trim().chars().count() > 200 {
+        return Err("过滤条件过长（≤200 字符）".into());
+    }
+    let quoted: Vec<String> = cols.iter().map(|c| quote_ident(family, c)).collect();
+    Ok(format!(
+        " WHERE CONCAT_WS('|', {}) LIKE '%{}%'",
+        quoted.join(", "),
+        like_value(filter)
+    ))
+}
+
+/// 行过滤 WHERE（M128）：列名取自 table_schema（一次额外 DESCRIBE/information_schema 开销）
+fn build_rows_where(service_id: &str, port: u16, db: &str, table: &str, filter: &str) -> Result<String, String> {
+    let family = family_ok(service_id)?;
+    let cols = table_schema(service_id, port, db, table)?
+        .into_iter()
+        .map(|(c, _, _, _)| c)
+        .collect::<Vec<_>>();
+    where_clause_for(family, &cols, filter)
 }
 
 fn guard_table_or_db(name: &str) -> Result<(), String> {
@@ -292,9 +350,20 @@ fn pg_table_count(port: u16, db: &str, table: &str) -> Result<u64, String> {
         .ok_or_else(|| "行数解析失败".to_string())
 }
 
-fn pg_table_rows(port: u16, db: &str, table: &str, limit: u32, offset: u32) -> Result<TableRows, String> {
+fn pg_table_rows(
+    port: u16,
+    db: &str,
+    table: &str,
+    limit: u32,
+    offset: u32,
+    where_sql: &str,
+) -> Result<TableRows, String> {
     let limit = limit.clamp(1, ROW_LIMIT);
-    pg_csv(port, db, &format!("SELECT * FROM \"{table}\" LIMIT {limit} OFFSET {offset}"))
+    pg_csv(
+        port,
+        db,
+        &format!("SELECT * FROM \"{table}\"{where_sql} LIMIT {limit} OFFSET {offset}"),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -423,6 +492,46 @@ pub fn query_sql(service_id: &str, port: u16, db: &str, sql: &str) -> Result<Tab
     match family_ok(service_id)? {
         "mysql" => mysql_db_run(port, db, sql).map(|out| parse_tsv_table(&out)),
         _ => pg_csv(port, db, sql),
+    }
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::*;
+
+    #[test]
+    fn test_mysql_ident() {
+        assert_eq!(mysql_ident("users"), "`users`");
+        assert_eq!(mysql_ident("we`ird"), "`we``ird`");
+    }
+
+    #[test]
+    fn test_quote_ident_families() {
+        assert_eq!(quote_ident("pg", "a\"b"), "\"a\"\"b\"");
+        assert_eq!(quote_ident("mysql", "a`b"), "`a``b`");
+    }
+
+    #[test]
+    fn test_like_value_escape() {
+        assert_eq!(like_value("  it's  "), "it''s");
+        assert_eq!(like_value("abc"), "abc");
+    }
+
+    #[test]
+    fn test_where_clause_for() {
+        let cols = vec!["id".to_string(), "name".to_string()];
+        assert_eq!(
+            where_clause_for("mysql", &cols, "ali").unwrap(),
+            " WHERE CONCAT_WS('|', `id`, `name`) LIKE '%ali%'"
+        );
+        assert_eq!(
+            where_clause_for("pg", &cols, "o'neil").unwrap(),
+            " WHERE CONCAT_WS('|', \"id\", \"name\") LIKE '%o''neil%'"
+        );
+        assert_eq!(where_clause_for("mysql", &cols, "  ").unwrap(), "");
+        assert!(where_clause_for("mysql", &[], "x").is_err());
+        let long = "x".repeat(201);
+        assert!(where_clause_for("mysql", &cols, &long).is_err());
     }
 }
 
@@ -574,8 +683,9 @@ pub fn db_table_rows(
     table: String,
     limit: u32,
     offset: u32,
+    filter: Option<String>,
 ) -> Result<TableRows, String> {
-    table_rows(&service_id, port, &name, &table, limit, offset)
+    table_rows(&service_id, port, &name, &table, limit, offset, filter.as_deref())
 }
 
 #[tauri::command(async)]

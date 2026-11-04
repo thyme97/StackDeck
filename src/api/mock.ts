@@ -923,15 +923,17 @@ export async function mockInvoke<T>(
       return ['users', 'orders', 'migrations', 'products', 'categories', 'sessions', 'carts', 'wishlist', 'coupons', 'audit_log'] as T
     case 'db_table_count':
       return 120 as T
-    case 'db_table_rows':
-      return {
-        columns: ['id', 'name', 'email', 'created_at'],
-        rows: [
-          ['1', 'Alice', 'alice@example.com', '2026-10-01 09:00:00'],
-          ['2', 'Bob', 'bob@example.com', '2026-10-02 14:30:00'],
-          ['3', 'NULL', 'nobody@example.com', '2026-10-03 18:12:45']
-        ]
-      } as T
+    case 'db_table_rows': {
+      const q = String((args as Record<string, unknown>).filter ?? '').toLowerCase()
+      const cols = ['id', 'name', 'email', 'created_at']
+      const all = [
+        ['1', 'Alice', 'alice@example.com', '2026-10-01 09:00:00'],
+        ['2', 'Bob', 'bob@example.com', '2026-10-02 14:30:00'],
+        ['3', 'NULL', 'nobody@example.com', '2026-10-03 18:12:45']
+      ]
+      const rows = q ? all.filter((r) => r.some((c) => String(c).toLowerCase().includes(q))) : all
+      return { columns: cols, rows } as T
+    }
     case 'db_table_schema':
       return [
         ['id', 'int unsigned', false, true],

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 数据库一键管理（对标 FlyEnv）：mysql/mariadb/postgresql 列表/创建/删除
-import {computed, onMounted, ref} from 'vue'
+import {computed, onMounted, ref, watch} from 'vue'
 import { invoke } from '../api/client'
 import { saveFileDialog } from '../api/dialog'
 import { useToastStore } from '../stores/services'
@@ -190,6 +190,17 @@ const filteredTables = computed(() => {
 })
 const activeTable = ref('')
 const rowsData = ref<TableRows>({ columns: [], rows: [] })
+
+// M128：行过滤（后端 WHERE 全列 LIKE，变更后回第 1 页重查）
+const rowFilter = ref('')
+let rowFilterTimer: number | undefined
+watch(rowFilter, () => {
+  if (rowFilterTimer) window.clearTimeout(rowFilterTimer)
+  rowFilterTimer = window.setTimeout(() => {
+    page.value = 0
+    loadRows()
+  }, 400)
+})
 const schema = ref<[string, string, boolean, boolean][]>([])
 const rowCount = ref(0)
 const page = ref(0)
@@ -217,6 +228,7 @@ async function openBrowse(name: string) {
 async function selectTable(name: string) {
   activeTable.value = name
   page.value = 0
+  rowFilter.value = ''
   schema.value = []
   await loadRows()
 }
@@ -228,7 +240,8 @@ async function loadRows() {
     const [rows, n, sch] = await Promise.all([
       invoke<TableRows>('db_table_rows', {
         serviceId: props.serviceId, port: props.port, name: browseDb.value,
-        table: activeTable.value, limit: pageSize.value, offset: page.value * pageSize.value
+        table: activeTable.value, limit: pageSize.value, offset: page.value * pageSize.value,
+        filter: rowFilter.value.trim() || undefined
       }),
       invoke<number>('db_table_count', {
         serviceId: props.serviceId, port: props.port, name: browseDb.value, table: activeTable.value
@@ -378,6 +391,12 @@ async function exportRows(ext: 'csv' | 'json') {
           {{ activeTable }} · {{ rowCount.toLocaleString() }} {{ t('db.rowsUnit') }}
           <span v-if="browseLoading"><span class="spin"></span></span>
           <span style="margin-left: auto"></span>
+          <input
+            v-model="rowFilter"
+            class="input"
+            :placeholder="t('db.rowFilterPh')"
+            style="width: 170px; font-size: 11.5px; padding: 3px 8px"
+          />
           <button
             v-if="rowsData.rows.length"
             class="btn sm"

@@ -228,6 +228,14 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_project_git_status",
+            "批量查询项目目录的 Git 状态：分支名/是否有未提交改动/是否为 git 仓库",
+            json!({
+                "paths": { "type": "array", "items": { "type": "string" }, "description": "项目绝对路径列表" }
+            }),
+            &["paths"],
+        ),
+        tool(
             "stackdeck_service_info",
             "查询单个服务的完整详情：运行状态/版本/端口/监听/配置文件与日志路径（含自定义覆盖与 minio 运行时探测）/探活/资源",
             json!({
@@ -254,7 +262,8 @@ fn tool_defs() -> Vec<Value> {
                 "name": { "type": "string", "description": "数据库名" },
                 "table": { "type": "string", "description": "表名" },
                 "limit": { "type": "number", "description": "行数上限（默认 20，最大 200）" },
-                "offset": { "type": "number", "description": "偏移（默认 0）" }
+                "offset": { "type": "number", "description": "偏移（默认 0）" },
+                "filter": { "type": "string", "description": "可选：行过滤子串（全列 LIKE 匹配）" }
             }),
             &["serviceId", "port", "name", "table"],
         ),
@@ -653,6 +662,18 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e.to_string() }))),
             }
         }
+        "stackdeck_project_git_status" => {
+            let paths: Vec<String> = args
+                .get("paths")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            if paths.is_empty() {
+                return Err((-32602, "paths 必填".into()));
+            }
+            let infos = crate::projects::projects_git_status(paths);
+            Ok(text_content(serde_json::to_value(&infos).unwrap_or_default()))
+        }
         "stackdeck_service_info" => {
             let Some(id) = args.get("id").and_then(|v| v.as_str()) else {
                 return Err((-32602, "id 必填".into()));
@@ -701,7 +722,8 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as u32;
             let offset = args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            match crate::db_browser::table_rows(service_id, port, name, table, limit, offset) {
+            let filter = args.get("filter").and_then(|v| v.as_str()).map(String::from);
+            match crate::db_browser::table_rows(service_id, port, name, table, limit, offset, filter.as_deref()) {
                 Ok(t) => Ok(text_content(json!({
                     "serviceId": service_id, "database": name, "table": table,
                     "columns": t.columns, "rows": t.rows, "returned": t.rows.len()
@@ -1016,7 +1038,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 42);
+        assert_eq!(tools.len(), 43);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
@@ -1126,6 +1148,7 @@ mod tests {
             ("stackdeck_s3_objects", json!({"port": 59999, "access":"x", "secret":"y", "bucket":"b"})),
             ("stackdeck_checkup_diff_report", json!({"nameA":"auto-checkup-20990101.md","nameB":"auto-checkup-20990102.md"})),
             ("stackdeck_read_file", json!({"path":"/etc/hosts"})),
+            ("stackdeck_project_git_status", json!({"paths":["/tmp"]})),
             ("stackdeck_write_file", json!({"path":"/tmp/stackdeck-smoke.txt","content":"x"})),
         ];
         for n in &names {
