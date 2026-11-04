@@ -20,6 +20,23 @@ const toasts = useToastStore()
 type Tab = 'general' | 'services' | 'data' | 'about'
 // M80：设置页搜索——关键词匹配卡片名，命中 chip 点击直达 tab
 const settingsSearch = ref('')
+// M105：恢复默认设置（备份 settings.json → 重置 → 前端重载）
+const resetting = ref(false)
+async function resetSettings() {
+  if (resetting.value) return
+  if (!await confirmDialog(t('settings.resetConfirm'))) return
+  resetting.value = true
+  try {
+    const bak = await invoke<string>('settings_reset')
+    await settings.init()
+    toasts.success(bak === 'already-default' ? t('settings.resetAlready') : `${t('settings.resetDone')}: ${bak.split('/').pop()}`)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    resetting.value = false
+  }
+}
+
 const SETTINGS_CARDS: { tab: Tab; key: string }[] = [
   { tab: 'general', key: 'settings.theme' },
   { tab: 'general', key: 'settings.csTitle' },
@@ -945,7 +962,13 @@ const tabs: { id: Tab; label: () => string }[] = [
     <!-- 数据类设置（F5：自通用区迁入） -->
     <!-- 环境快照恢复 -->
     <div class="card" v-if="snapshots.length">
-      <h3>📦 {{ t('settings.snapshots') }} ({{ snapshots.length }})</h3>
+      <h3>
+        📦 {{ t('settings.snapshots') }} ({{ snapshots.length }})
+        <span style="margin-left: auto"></span>
+        <button class="btn sm danger" style="font-size: 10.5px" :disabled="resetting" :title="t('settings.resetHint')" @click="resetSettings">
+          ↺ {{ t('settings.resetAll') }}
+        </button>
+      </h3>
       <div v-for="f in snapshots" :key="f" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
         <span class="mono" style="font-weight: 600">{{ f }}</span>
         <span class="muted" style="font-size: 11px">brew bundle install</span>

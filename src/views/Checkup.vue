@@ -101,8 +101,9 @@ const bulkProgress = ref(0)
 const bulkSafeCount = computed(() => issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId)).length)
 // M83：问题清单 CSV 导出（id/severity/title/fixId → reports/）
 async function exportIssuesCsv() {
-  if (!issues.value.length) return
-  const rows = issues.value.map((i: DiagnosticIssue) => [i.id, i.severity, i.title.replace(/"/g, '""'), i.fixId ?? ''])
+  const list = filteredIssues.value
+  if (!list.length) return
+  const rows = list.map((i: DiagnosticIssue) => [i.id, i.severity, i.title.replace(/"/g, '""'), i.fixId ?? ''])
   const csv = 'id,severity,title,fixId\n' + rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n')
   try {
     const p = await invoke<string>('db_table_rows_export', { content: csv, ext: 'csv' })

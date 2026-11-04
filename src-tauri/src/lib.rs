@@ -428,6 +428,7 @@ pub fn run() {
             settings::res_metrics_load,
             sysinfo::get_sysinfo,
             settings::get_settings,
+            settings::settings_reset,
             settings::first_run_check,
             settings::finish_first_run,
             settings::save_settings,

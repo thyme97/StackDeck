@@ -852,6 +852,7 @@ async function toggle(id: string, running: boolean) {
     <h3>
       🩺 {{ t('dash.checkupScore') }}
       <span class="tag" :class="latestScore >= 85 ? 'ok' : latestScore >= 60 ? 'warn' : 'err'" style="font-size: 14px">{{ latestScore }}</span>
+      <Sparkline v-if="scoreTrend.length >= 2" :values="scoreTrend.map((s) => s.score)" :max="100" style="margin-left: 10px; width: 90px" />
       <span class="muted" style="margin-left: 8px; font-weight: 400; font-size: 11px">{{ t('dash.checkupLatest', { n: scoreTrend.length }) }}</span>
       <span style="margin-left: auto"></span>
       <router-link to="/checkup"><button class="btn sm" style="font-weight: 500">{{ t('dash.goCheckup') }}</button></router-link>

@@ -360,6 +360,23 @@ pub fn events_clear() -> Result<usize, String> {
 }
 
 /// 从数据目录读启动组定义（MCP 等非前端场景使用）
+/// 恢复默认设置（M105）：备份当前 settings.json 后移除，下次加载走 Default；返回备份路径
+#[tauri::command(async)]
+pub fn settings_reset(app: tauri::AppHandle) -> Result<String, String> {
+    let dir = crate::projects::app_data_dir(&app);
+    let path = dir.join("settings.json");
+    if !path.exists() {
+        return Ok("already-default".into());
+    }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let bak = dir.join(format!("settings-backup-{ts}.json"));
+    std::fs::rename(&path, &bak).map_err(|e| format!("备份失败: {e}"))?;
+    Ok(bak.to_string_lossy().into_owned())
+}
+
 pub fn load_groups(data_dir: &std::path::Path) -> Vec<ServiceGroup> {
     std::fs::read_to_string(data_dir.join("settings.json"))
         .ok()
