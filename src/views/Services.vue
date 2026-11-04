@@ -505,6 +505,24 @@ async function loadVersions(id: string) {
   }
 }
 
+// M123：单服务升级（brew_upgrade 阻塞命令，完成后刷新版本表）
+const upgrading = ref(false)
+async function upgradeSelected() {
+  const s = selected.value
+  if (!s?.brewName || !s.installed) return
+  if (!await confirmDialog(t('svc.upgradeConfirm', { id: s.id }))) return
+  upgrading.value = true
+  try {
+    await invoke<string>('brew_upgrade', { names: [s.brewName] })
+    toasts.success(t('svc.upgradeDone', { id: s.id }))
+    await loadVersions(s.id)
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    upgrading.value = false
+  }
+}
+
 async function probeAll() {
   const s = selected.value
   if (!s || !s.ports.length) return
@@ -1308,6 +1326,11 @@ onMounted(() => {
       <!-- 版本列表 -->
       <div v-else-if="tab === 'versions'">
         <p class="muted" style="font-size: 12px; margin-bottom: 10px">{{ t('svc.switchHint') }}</p>
+        <div v-if="selected?.brewName && selected?.installed" style="display: flex; justify-content: flex-end; margin-bottom: 10px">
+          <button class="btn sm" :disabled="upgrading" @click="upgradeSelected">
+            <span v-if="upgrading" class="spin"></span>⬆ {{ t('svc.upgrade') }}
+          </button>
+        </div>
         <div v-if="versionsLoading" class="empty"><span class="spin"></span> {{ t('common.loading') }}</div>
         <table v-else-if="versions.length" class="table">
           <thead>

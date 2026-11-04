@@ -11,6 +11,8 @@ import { t } from '../i18n'
 import { withTask } from '../composables/tasks'
 import Toggle from '../components/Toggle.vue'
 import ServiceIcon from '../components/ServiceIcon.vue'
+import Modal from '../components/Modal.vue'
+import FileViewer from '../components/FileViewer.vue'
 
 const settings = useSettingsStore()
 const services = useServicesStore()
@@ -146,6 +148,7 @@ interface ReportEntry {
   auto: boolean
 }
 const reportFiles = ref<ReportEntry[]>([])
+const viewingReport = ref('')
 const fmtReportSize = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
 async function loadReports() {
   try {
@@ -1071,6 +1074,7 @@ const tabs: { id: Tab; label: () => string }[] = [
         <span class="tag" style="font-size: 9px; padding: 1px 6px; flex-shrink: 0">{{ f.auto ? 'auto' : 'manual' }}</span>
         <span class="mono" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1">{{ f.name }}</span>
         <span class="muted" style="flex-shrink: 0">{{ fmtReportSize(f.size) }}</span>
+        <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('settings.reportPreview')" @click="viewingReport = f.path">👁</button>
         <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('common.copyPath')" @click="invoke('reveal_path', { path: f.path }).catch(() => {})">⧉</button>
         <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('settings.reportDel')" @click="delReport(f.path)">✕</button>
       </div>
@@ -1079,6 +1083,19 @@ const tabs: { id: Tab; label: () => string }[] = [
         <button class="btn sm" @click="clearReports">{{ t('settings.reportsClear') }}</button>
       </div>
     </div>
+
+    <!-- 导出文件内容预览（M120，复用 FileViewer 尾 300 行） -->
+    <Modal
+      v-if="viewingReport"
+      :title="t('settings.reportPreview')"
+      :subtitle="viewingReport.split('/').pop()"
+      @close="viewingReport = ''"
+    >
+      <FileViewer :path="viewingReport" />
+      <template #footer>
+        <button class="btn" @click="viewingReport = ''">{{ t('common.close') }}</button>
+      </template>
+    </Modal>
   </div>
 
   <!-- 关于 -->

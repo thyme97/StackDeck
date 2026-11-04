@@ -13,6 +13,18 @@ const loading = ref(false)
 const saving = ref(false)
 const loadedEmpty = ref(false)
 
+// M122：crontab 备份导出（reports/crontab-<ts>.txt + reveal）
+async function exportCrontab() {
+  if (!content.value.trim()) return
+  try {
+    const p = await invoke<string>('db_table_rows_export', { content: content.value, ext: 'txt', prefix: 'crontab' })
+    toasts.success(t('crontab.exported'))
+    await invoke('reveal_path', { path: p }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 // 语义预览：对每条 cron 表达式调用后端描述器
 const nextRuns = ref<(number | null)[]>([])
 const previews = ref<{ expr: string; desc: string }[]>([])
@@ -233,6 +245,7 @@ onMounted(() => {
       <span v-if="loading" class="spin"></span>
       {{ t('common.refresh') }}
     </button>
+    <button class="btn sm" :disabled="!content.trim() || loading" :title="t('crontab.exportHint')" @click="exportCrontab">⤓</button>
     <button class="btn primary sm" :disabled="saving" @click="save">
       <span v-if="saving" class="spin"></span>
       {{ t('common.save') }}
