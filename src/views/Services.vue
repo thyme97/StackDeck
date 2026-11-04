@@ -170,6 +170,8 @@ async function batchAction(action: 'start' | 'stop') {
 const searchQuery = ref('')
 // M48：状态筛选 all | running | stopped
 const statusFilter = ref<'all' | 'running' | 'stopped'>('all')
+// M61：watchdog 守护徽标
+const isWatchdog = (id: string) => settings.settings.autoRestart?.includes(id) ?? false
 const serviceOrder = computed(() => settings.settings.serviceOrder ?? [])
 function orderIndexOf(id: string): number {
   const idx = serviceOrder.value.indexOf(id)
@@ -926,6 +928,7 @@ onMounted(() => {
         <span class="tag" :class="statusOf(selected).cls">{{ t(statusOf(selected).key) }}</span>
         <span v-if="selected.version" class="tag info">v{{ selected.version }}</span>
         <span v-if="selected.brewName" class="tag mono">{{ selected.brewName }}</span>
+        <span v-if="isWatchdog(selected.id)" class="tag" :title="t('svc.watchdogOn')">🛡</span>
         <span style="flex: 1"></span>
 
         <button v-if="selected.webUrl && selected.running" class="btn sm" @click="openWeb(selected)">

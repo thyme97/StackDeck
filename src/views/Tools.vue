@@ -63,7 +63,7 @@ function select(c: Cat, key: string) {
   router.replace({ query: { cat: c, sub: key } }).catch(() => {})
 }
 watch(cat, () => {
-  if (!current().subs.some((x) => x.key === sub.value)) {
+  if (!sub.value) {
     sub.value = current().subs[0]?.key ?? ''
   }
 })
@@ -74,7 +74,7 @@ function applyQuery() {
   const c = cats.find((x) => x.id === qc)
   if (c) {
     cat.value = c.id
-    sub.value = c.subs.find((x) => x.key === qs)?.key ?? c.subs[0]?.key ?? ''
+    sub.value = qs || c.subs[0]?.key || ''
   } else if (qc === undefined) {
     cat.value = cats[0].id
     sub.value = cats[0].subs[0]?.key ?? ''
@@ -132,21 +132,10 @@ watch(query, (q) => {
         >{{ c.label().slice(0, 2) }}</button>
       </div>
       <div v-for="c in visibleCats()" :key="c.id" class="tools-cat">
-        <div class="tools-cat-name" :class="{ open: cat === c.id }" @click="select(c.id, visibleSubs(c)[0]?.key ?? '')">
+        <div class="tools-cat-name" :class="{ open: cat === c.id }" @click="select(c.id, '')">
           <span>{{ c.label() }}</span>
           <span class="tools-cat-count">{{ visibleSubs(c).length }}</span>
         </div>
-        <template v-if="cat === c.id">
-          <div
-            v-for="st in visibleSubs(c)"
-            :key="st.key"
-            class="tools-sub-item"
-            :class="{ active: sub === st.key }"
-            @click="select(c.id, st.key)"
-          >
-            {{ st.label() }}
-          </div>
-        </template>
       </div>
     </aside>
 
@@ -177,7 +166,7 @@ watch(query, (q) => {
       <ToolsDotenv v-else-if="cat === 'env' && sub === 'dotenv'" />
       <ToolsBrew v-else-if="cat === 'env' && sub === 'brewMaintain'" />
       <ToolsCache v-else-if="cat === 'env' && sub === 'cacheClean'" />
-      <component :is="current().comp" v-else :sub="sub" />
+      <component :is="current().comp" v-else :key="cat" :sub="sub" />
     </div>
   </div>
 </template>

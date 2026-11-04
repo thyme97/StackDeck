@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 摘要与加密：哈希 / HMAC / AES-256-GCM / 密码生成 / 随机密钥
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
@@ -65,45 +65,106 @@ const cbcIv = ref('')
 const cbcOut = ref('')
 async function cbcEncrypt() {
   try {
-    cbcOut.value = await invoke<string>('aes_cbc_encrypt', {
-      text: cbcIn.value,
-      keyHex: cbcKey.value,
-      ivHex: cbcIv.value
-    })
+    const kh = keyHexResolved.value
+    if (!keyOk(kh)) {
+      toasts.error(t('tools.symKeyBad', { n: symKeyBytes.value }))
+      return
+    }
+    cbcOut.value = outFromB64(await invoke<string>('aes_cbc_encrypt', { text: cbcIn.value, keyHex: kh, ivHex: cbcIv.value }))
   } catch (e) {
     toasts.error(errText(e))
   }
 }
 async function cbcDecrypt() {
   try {
-    cbcOut.value = await invoke<string>('aes_cbc_decrypt', {
-      cipherB64: cbcIn.value,
-      keyHex: cbcKey.value,
-      ivHex: cbcIv.value
-    })
+    const kh = keyHexResolved.value
+    const cb = cipherB64Resolved.value
+    if (!keyOk(kh)) {
+      toasts.error(t('tools.symKeyBad', { n: symKeyBytes.value }))
+      return
+    }
+    if (!cb) {
+      toasts.error(t('tools.symCipherBad'))
+      return
+    }
+    cbcOut.value = await invoke<string>('aes_cbc_decrypt', { cipherB64: cb, keyHex: kh, ivHex: cbcIv.value })
   } catch (e) {
     toasts.error(errText(e))
   }
 }
 async function ecbEncrypt() {
   try {
-    cbcOut.value = await invoke<string>('aes_ecb_encrypt', { text: cbcIn.value, keyHex: cbcKey.value })
+    const kh = keyHexResolved.value
+    if (!keyOk(kh)) {
+      toasts.error(t('tools.symKeyBad', { n: symKeyBytes.value }))
+      return
+    }
+    cbcOut.value = outFromB64(await invoke<string>('aes_ecb_encrypt', { text: cbcIn.value, keyHex: kh }))
   } catch (e) {
     toasts.error(errText(e))
   }
 }
 async function ecbDecrypt() {
   try {
-    cbcOut.value = await invoke<string>('aes_ecb_decrypt', { cipherB64: cbcIn.value, keyHex: cbcKey.value })
+    const kh = keyHexResolved.value
+    const cb = cipherB64Resolved.value
+    if (!keyOk(kh)) {
+      toasts.error(t('tools.symKeyBad', { n: symKeyBytes.value }))
+      return
+    }
+    if (!cb) {
+      toasts.error(t('tools.symCipherBad'))
+      return
+    }
+    cbcOut.value = await invoke<string>('aes_ecb_decrypt', { cipherB64: cb, keyHex: kh })
   } catch (e) {
     toasts.error(errText(e))
   }
 }
-async function fillKey(bytes: number, target: 'key' | 'iv') {
+// M64：对称加密细配置（位数/编码）
+const symBits = ref<'128' | '192' | '256'>('256')
+const symKeyFmt = ref<'hex' | 'base64'>('hex')
+const symOutFmt = ref<'base64' | 'hex'>('base64')
+const symKeyBytes = computed(() => (symBits.value === '128' ? 16 : symBits.value === '192' ? 24 : 32))
+const bytesToHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+const keyHexResolved = computed(() => {
+  const v = cbcKey.value.trim()
+  if (!v) return ''
   try {
-    const hex = await invoke<string>('random_key_hex', { bytes })
-    if (target === 'key') cbcKey.value = hex
-    else cbcIv.value = hex
+    if (symKeyFmt.value === 'hex') return v.toLowerCase()
+    return bytesToHex(new Uint8Array(Array.from(atob(v), (ch) => ch.charCodeAt(0))))
+  } catch {
+    return ''
+  }
+})
+const cipherB64Resolved = computed(() => {
+  const v = cbcIn.value.trim()
+  if (!v || symOutFmt.value === 'base64') return v
+  try {
+    if (v.length % 2 !== 0 || /[^0-9a-fA-F]/.test(v)) return ''
+    let s = ''
+    for (let i = 0; i < v.length; i += 2) s += String.fromCharCode(parseInt(v.slice(i, i + 2), 16))
+    return btoa(s)
+  } catch {
+    return ''
+  }
+})
+function outFromB64(b64: string): string {
+  if (symOutFmt.value === 'base64') return b64
+  return bytesToHex(new Uint8Array(Array.from(atob(b64), (ch) => ch.charCodeAt(0))))
+}
+function keyOk(kh: string): boolean {
+  return kh.length === symKeyBytes.value * 2 && /^[0-9a-f]+$/.test(kh)
+}
+async function fillSymKey(target: 'key' | 'iv') {
+  try {
+    const hex = await invoke<string>('random_key_hex', { bytes: target === 'key' ? symKeyBytes.value : 16 })
+    if (target === 'key') {
+      cbcKey.value =
+        symKeyFmt.value === 'hex' ? hex : btoa(String.fromCharCode(...new Uint8Array((hex.match(/../g) ?? []).map((h) => parseInt(h, 16)))))
+    } else {
+      cbcIv.value = hex
+    }
   } catch (e) {
     toasts.error(errText(e))
   }
@@ -355,15 +416,16 @@ async function sm2Verify() {
 const props = defineProps<{ sub?: string }>()
 // F3：注册表并为 6 组，旧卡片键映射到组（面板内子导航 + 对称加密模式下拉）
 const SECTIONS = [
-  { k: 'hashHmac', label: () => t('tools.hash') + ' / HMAC' },
+  { k: 'hashHmac', label: () => t('tools.hash') + ' / HMAC', tabs: [{ k: 'hash', i: 'tools.hash' }, { k: 'hmac', i: 'tools.hmac' }, { k: 'sm3', i: 'tools.sm3' }] },
   { k: 'symmetric', label: () => t('tools.symCrypt') },
-  { k: 'asymmetric', label: () => t('tools.asymCrypt') },
-  { k: 'keygen', label: () => t('tools.keygen') },
+  { k: 'asymmetric', label: () => t('tools.asymCrypt'), tabs: [{ k: 'rsa', i: 'tools.rsa' }, { k: 'sm2', i: 'tools.sm2' }] },
+  { k: 'keygen', label: () => t('tools.keygen'), tabs: [{ k: 'password', i: 'tools.password' }, { k: 'randomKey', i: 'tools.randomKey' }] },
   { k: 'jwt', label: () => t('tools.jwt') },
-  { k: 'jasyptGroup', label: () => t('tools.jasyptGroup') }
+  { k: 'jasyptGroup', label: () => t('tools.jasyptGroup'), tabs: [{ k: 'jasypt', i: 'tools.jasypt' }, { k: 'jsonFields', i: 'tools.jsonFields' }] }
 ]
 const KEY_TO_SECTION: Record<string, string> = {
   hash: 'hashHmac',
+  sm3: 'hashHmac',
   hmac: 'hashHmac',
   aes: 'symmetric',
   aesModes: 'symmetric',
@@ -382,7 +444,22 @@ const KEY_TO_SECTION: Record<string, string> = {
   jasyptGroup: 'jasyptGroup'
 }
 const section = ref(KEY_TO_SECTION[props.sub ?? 'hashHmac'] ?? 'hashHmac')
-const pick = (k: string) => section.value === KEY_TO_SECTION[k]
+const curTabs = computed(() => SECTIONS.find((s) => s.k === section.value)?.tabs ?? [])
+const cardTab = ref(curTabs.value.some((x) => x.k === props.sub) ? (props.sub as string) : curTabs.value[0]?.k ?? '')
+watch(
+  () => props.sub,
+  (sub) => {
+    if (sub && KEY_TO_SECTION[sub]) {
+      section.value = KEY_TO_SECTION[sub]
+      if (curTabs.value.some((x) => x.k === sub)) cardTab.value = sub
+    }
+    if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+  }
+)
+watch(section, () => {
+  if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+})
+const pick = (k: string) => section.value === KEY_TO_SECTION[k] && (curTabs.value.length === 0 || cardTab.value === k)
 const symMode = ref<'gcm' | 'cbc' | 'ecb' | 'sm4'>('gcm')
 </script>
 
@@ -398,6 +475,9 @@ const symMode = ref<'gcm' | 'cbc' | 'ecb' | 'sm4'>('gcm')
     >
       {{ s.label() }}
     </button>
+  </div>
+  <div v-if="curTabs.length" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button v-for="tb in curTabs" :key="tb.k" class="btn sm" :class="cardTab === tb.k ? 'primary' : ''" @click="cardTab = tb.k">{{ t(tb.i) }}</button>
   </div>
   <div class="grid-2" style="align-items: start">
     <!-- 对称加密模式选择（F3） -->
@@ -465,13 +545,32 @@ const symMode = ref<'gcm' | 'cbc' | 'ecb' | 'sm4'>('gcm')
     <div v-if="pick('aesModes') && (symMode === 'cbc' || symMode === 'ecb')" class="card">
       <h3>{{ t('tools.aesModes') }}</h3>
       <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('tools.aesModesHint') }}</div>
+      <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap">
+        <span class="muted" style="font-size: 12px">{{ t('tools.symBits') }}</span>
+        <select class="input" v-model="symBits" style="width: 108px">
+          <option value="128">AES-128</option>
+          <option value="192">AES-192</option>
+          <option value="256">AES-256</option>
+        </select>
+        <span class="muted" style="font-size: 12px">{{ t('tools.symKeyEnc') }}</span>
+        <select class="input" v-model="symKeyFmt" style="width: 96px">
+          <option value="hex">Hex</option>
+          <option value="base64">Base64</option>
+        </select>
+        <span class="muted" style="font-size: 12px">{{ t('tools.symOutEnc') }}</span>
+        <select class="input" v-model="symOutFmt" style="width: 96px">
+          <option value="base64">Base64</option>
+          <option value="hex">Hex</option>
+        </select>
+        <span class="tag mono" :title="t('tools.symPadNote')" style="font-size: 10.5px">PKCS7</span>
+      </div>
       <div style="display: flex; gap: 8px; margin-bottom: 8px">
-        <input class="input mono" v-model="cbcKey" :placeholder="t('tools.aesKeyHex')" style="flex: 1" />
-        <button class="btn sm" :title="t('tools.randKey')" @click="fillKey(32, 'key')">🎲</button>
+        <input class="input mono" v-model="cbcKey" :placeholder="symKeyFmt === 'hex' ? t('tools.aesKeyHex') : t('tools.symKeyB64')" style="flex: 1" />
+        <button class="btn sm" :title="t('tools.randKey')" @click="fillSymKey('key')">🎲</button>
       </div>
       <div style="display: flex; gap: 8px; margin-bottom: 8px">
         <input class="input mono" v-model="cbcIv" :placeholder="t('tools.aesIvHex')" style="flex: 1" />
-        <button class="btn sm" :title="t('tools.randIv')" @click="fillKey(16, 'iv')">🎲</button>
+        <button class="btn sm" :title="t('tools.randIv')" @click="fillSymKey('iv')">🎲</button>
       </div>
       <textarea class="input mono" rows="3" v-model="cbcIn" :placeholder="t('tools.input') + ' / ' + t('tools.cipherPlaceholder')" />
       <div class="btn-group" style="margin: 10px 0; flex-wrap: wrap">

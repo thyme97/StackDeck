@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 编码转换：Base64 / Hex / URL / JSON 转义
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
@@ -118,10 +118,25 @@ function jsonValidate() {
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 // F7/F8/F9：注册表并为功能组，组内子导航（同加密面板模式）
-const SECTIONS = [{ k: 'codec', label: () => t('tools.codec') }, { k: 'jsonTools', label: () => t('tools.jsonTools') }]
-const KEY_TO_SECTION: Record<string, string> = { codec: 'codec', hex: 'codec', url: 'codec', jsonEscape: 'jsonTools', json: 'jsonTools', jsonTools: 'jsonTools' }
+const SECTIONS = [{ k: 'codec', label: () => t('tools.codec'), tabs: [{ k: 'base64', i: 'tools.base64' }, { k: 'hex', i: 'tools.hex' }, { k: 'url', i: 'tools.url' }] }, { k: 'jsonTools', label: () => t('tools.jsonTools'), tabs: [{ k: 'jsonEscape', i: 'tools.jsonEscape' }, { k: 'json', i: 'tools.jsonFmt' }] }]
+const KEY_TO_SECTION: Record<string, string> = { base64: 'codec', codec: 'codec', hex: 'codec', url: 'codec', jsonEscape: 'jsonTools', json: 'jsonTools', jsonTools: 'jsonTools' }
 const section = ref(KEY_TO_SECTION[props.sub ?? SECTIONS[0].k] ?? SECTIONS[0].k)
-const pick = (k: string) => section.value === KEY_TO_SECTION[k]
+const curTabs = computed(() => SECTIONS.find((s) => s.k === section.value)?.tabs ?? [])
+const cardTab = ref(curTabs.value.some((x) => x.k === props.sub) ? (props.sub as string) : curTabs.value[0]?.k ?? '')
+watch(
+  () => props.sub,
+  (sub) => {
+    if (sub && KEY_TO_SECTION[sub]) {
+      section.value = KEY_TO_SECTION[sub]
+      if (curTabs.value.some((x) => x.k === sub)) cardTab.value = sub
+    }
+    if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+  }
+)
+watch(section, () => {
+  if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+})
+const pick = (k: string) => section.value === KEY_TO_SECTION[k] && (curTabs.value.length === 0 || cardTab.value === k)
 </script>
 
 <template>
@@ -129,6 +144,9 @@ const pick = (k: string) => section.value === KEY_TO_SECTION[k]
     <button v-for="g in SECTIONS" :key="g.k" class="btn sm" :class="section === g.k ? 'primary' : ''" @click="section = g.k">
       {{ g.label() }}
     </button>
+  </div>
+  <div v-if="curTabs.length" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button v-for="tb in curTabs" :key="tb.k" class="btn sm" :class="cardTab === tb.k ? 'primary' : ''" @click="cardTab = tb.k">{{ t(tb.i) }}</button>
   </div>
   <div class="grid-2" style="align-items: start">
     <!-- Base64 -->

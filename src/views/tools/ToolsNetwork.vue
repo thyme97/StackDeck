@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 网络：Ping / DNS
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, watch } from 'vue'
 import { invoke } from '../../api/client'
 import { errText } from '../../utils'
 import { withTask } from '../../composables/tasks'
@@ -223,9 +223,24 @@ function calcIp() {
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 // F10/F11：注册表并为功能组，组内子导航（同加密面板模式）
-const SECTIONS = [{ k: 'netDiag', label: () => t('tools.netDiag') }, { k: 'parseCalc', label: () => t('tools.parseCalc') }, { k: 'http', label: () => t('tools.http') }, { k: 'proxy', label: () => t('tools.proxy') }, { k: 'mockServer', label: () => t('mock.title') }]
-const KEY_TO_SECTION: Record<string, string> = { ping: 'netDiag', dns: 'netDiag', dnsWild: 'netDiag', urlParse: 'parseCalc', ipCalc: 'parseCalc', netDiag: 'netDiag', parseCalc: 'parseCalc' }
+const SECTIONS = [{ k: 'netDiag', label: () => t('tools.netDiag'), tabs: [{ k: 'ping', i: 'tools.ping' }, { k: 'dns', i: 'tools.dns' }, { k: 'dnsWild', i: 'tools.dnsWildTitle' }] }, { k: 'parseCalc', label: () => t('tools.parseCalc'), tabs: [{ k: 'urlParse', i: 'tools.urlParse' }, { k: 'ipCalc', i: 'tools.ipCalc' }] }, { k: 'proxy', label: () => t('tools.proxy') }, { k: 'mockServer', label: () => t('mock.title') }]
+const KEY_TO_SECTION: Record<string, string> = { ping: 'netDiag', dns: 'netDiag', dnsWild: 'netDiag', urlParse: 'parseCalc', ipCalc: 'parseCalc', proxy: 'proxy', mockServer: 'mockServer', http: 'proxy', netDiag: 'netDiag', parseCalc: 'parseCalc' }
 const section = ref(KEY_TO_SECTION[props.sub ?? SECTIONS[0].k] ?? SECTIONS[0].k)
+const curTabs = computed(() => SECTIONS.find((s) => s.k === section.value)?.tabs ?? [])
+const cardTab = ref(curTabs.value.some((x) => x.k === props.sub) ? (props.sub as string) : curTabs.value[0]?.k ?? '')
+watch(
+  () => props.sub,
+  (sub) => {
+    if (sub && KEY_TO_SECTION[sub]) {
+      section.value = KEY_TO_SECTION[sub]
+      if (curTabs.value.some((x) => x.k === sub)) cardTab.value = sub
+    }
+    if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+  }
+)
+watch(section, () => {
+  if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+})
 // HTTP Mock Server（F8）
 const mkPort = ref(18080)
 const mkStatus = ref(200)
@@ -337,7 +352,7 @@ const mkPreview = (s: string) => {
   return t
 }
 
-const pick = (k: string) => section.value === KEY_TO_SECTION[k]
+const pick = (k: string) => section.value === KEY_TO_SECTION[k] && (curTabs.value.length === 0 || cardTab.value === k)
 </script>
 
 <template>
@@ -345,6 +360,9 @@ const pick = (k: string) => section.value === KEY_TO_SECTION[k]
     <button v-for="g in SECTIONS" :key="g.k" class="btn sm" :class="section === g.k ? 'primary' : ''" @click="section = g.k">
       {{ g.label() }}
     </button>
+  </div>
+  <div v-if="curTabs.length" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button v-for="tb in curTabs" :key="tb.k" class="btn sm" :class="cardTab === tb.k ? 'primary' : ''" @click="cardTab = tb.k">{{ t(tb.i) }}</button>
   </div>
   <div class="grid-2" style="align-items: start">
     <!-- HTTP Mock Server（F8） -->

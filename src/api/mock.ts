@@ -400,7 +400,10 @@ let mockSettingsState: Record<string, unknown> = {
   serviceGroups: [
     { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
   ],
-  autoRestart: []
+  autoRestart: ['nginx', 'mysql'],
+  dbBackupEnabled: true,
+  dbBackupHour: 3,
+  dbBackupKeep: 7
 }
 
 const appInfo: AppInfo = {
@@ -713,6 +716,8 @@ export async function mockInvoke<T>(
       return '/Users/me/reports/score-trend-20261104-1200.csv (mock)' as T
     case 'db_backup_last_run':
       return '2026-11-03' as T
+    case 'db_backup_prune_preview':
+      return Math.max(0, 9 - ((args.keep as number) ?? 7)) as T
     case 'res_metrics_export_csv':
       return `${args.dest} (mock)` as T
     case 'shell_profiles':
@@ -734,7 +739,14 @@ export async function mockInvoke<T>(
     case 'db_backup_list':
       return [
         { name: 'db-mysql-20261103-030001.sql', path: '/mock/backups/db/db-mysql-20261103-030001.sql', size: 5242880, mtimeMs: Date.now() - 3600e3 },
-        { name: 'db-mysql-20261102-030001.sql', path: '/mock/backups/db/db-mysql-20261102-030001.sql', size: 5142272, mtimeMs: Date.now() - 90000e3 }
+        { name: 'db-mysql-20261102-030001.sql', path: '/mock/backups/db/db-mysql-20261102-030001.sql', size: 5142272, mtimeMs: Date.now() - 90000e3 },
+        { name: 'db-mysql-20261101-030001.sql', path: '/mock/backups/db/db-mysql-20261101-030001.sql', size: 5042272, mtimeMs: Date.now() - 180000e3 },
+        { name: 'db-mysql-20261031-030001.sql', path: '/mock/backups/db/db-mysql-20261031-030001.sql', size: 4942272, mtimeMs: Date.now() - 270000e3 },
+        { name: 'db-mysql-20261030-030001.sql', path: '/mock/backups/db/db-mysql-20261030-030001.sql', size: 4842272, mtimeMs: Date.now() - 360000e3 },
+        { name: 'db-mysql-20261029-030001.sql', path: '/mock/backups/db/db-mysql-20261029-030001.sql', size: 4742272, mtimeMs: Date.now() - 450000e3 },
+        { name: 'db-mysql-20261028-030001.sql', path: '/mock/backups/db/db-mysql-20261028-030001.sql', size: 4642272, mtimeMs: Date.now() - 540000e3 },
+        { name: 'db-mysql-20261027-030001.sql', path: '/mock/backups/db/db-mysql-20261027-030001.sql', size: 4542272, mtimeMs: Date.now() - 630000e3 },
+        { name: 'db-mysql-20261026-030001.sql', path: '/mock/backups/db/db-mysql-20261026-030001.sql', size: 4442272, mtimeMs: Date.now() - 720000e3 }
       ] as T
     case 'project_quick_create':
       return `${args.parent}/${args.name} (mock)` as T

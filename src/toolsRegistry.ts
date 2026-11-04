@@ -23,7 +23,6 @@ export const TOOL_CATS: ToolCat[] = [
     subs: [
       { key: 'codec', label: () => t('tools.codec'), desc: () => D('base64') },
       { key: 'jsonTools', label: () => t('tools.jsonTools'), desc: () => D('json') },
-      { key: 'textStats', label: () => t('tools.textStats'), desc: () => D('textStats') }
     ]
   },
   {
@@ -65,7 +64,6 @@ export const TOOL_CATS: ToolCat[] = [
     subs: [
       { key: 'netDiag', label: () => t('tools.netDiag'), desc: () => D('ping') },
       { key: 'parseCalc', label: () => t('tools.parseCalc'), desc: () => D('urlParse') },
-      { key: 'http', label: () => t('tools.http'), desc: () => D('http') },
       { key: 'proxy', label: () => t('tools.proxy'), desc: () => D('proxy') },
       { key: 'mockServer', label: () => t('mock.title'), desc: () => D('mock') }
     ]

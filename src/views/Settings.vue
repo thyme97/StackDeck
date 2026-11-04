@@ -127,6 +127,7 @@ interface DbBackupEntry {
 }
 const dbBackupFiles = ref<DbBackupEntry[]>([])
 const dbBackupLast = ref('')
+const dbBackupExtra = ref(0)
 // M52：下次执行预览（今天未到点=今天 hh:00；已过=明天 hh:00）
 const dbBackupNext = computed(() => {
   const now = new Date()
@@ -154,6 +155,11 @@ async function loadDbBackup() {
     dbBackupLast.value = (await invoke<string | null>('db_backup_last_run')) ?? ''
   } catch {
     dbBackupLast.value = ''
+  }
+  try {
+    dbBackupExtra.value = await invoke<number>('db_backup_prune_preview', { keep: settings.settings.dbBackupKeep ?? 7 })
+  } catch {
+    dbBackupExtra.value = 0
   }
 }
 
@@ -691,6 +697,9 @@ const tabs: { id: Tab; label: () => string }[] = [
         {{ t('settings.dbBackupHint') }}
         <span v-if="dbBackupLast" style="margin-left: 8px">{{ t('settings.dbBackupLast', { d: dbBackupLast }) }}</span>
         <span v-if="dbBackupNext" style="margin-left: 8px">{{ dbBackupNext }}</span>
+        <span v-if="dbBackupExtra > 0" class="tag warn" style="font-size: 10.5px; margin-left: 8px">
+          {{ t('settings.dbBackupExtra', { n: dbBackupExtra }) }}
+        </span>
       </p>
       <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
         <label style="display: flex; gap: 6px; align-items: center; font-size: 12.5px">

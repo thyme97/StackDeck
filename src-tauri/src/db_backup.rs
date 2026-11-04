@@ -113,6 +113,44 @@ pub fn prune_in(dir: &Path, keep: u32) -> usize {
     removed
 }
 
+/// 清理预览（M60）：超限文件数（只数不删）
+pub fn prune_preview_in(dir: &Path, keep: u32) -> usize {
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let mut files: Vec<(String, PathBuf)> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            if !(name.starts_with("db-") && (name.ends_with(".sql") || name.ends_with(".archive"))) {
+                return None;
+            }
+            Some((name, e.path()))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut per_family: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut extra = 0;
+    for (name, _) in files {
+        let family = name
+            .trim_start_matches("db-")
+            .split('-')
+            .next()
+            .unwrap_or("")
+            .to_string();
+        let n = per_family.entry(family).or_insert(0);
+        *n += 1;
+        if *n > keep as usize {
+            extra += 1;
+        }
+    }
+    extra
+}
+
+/// 清理预览命令（M60）
+#[tauri::command(async)]
+pub fn db_backup_prune_preview(keep: u32) -> usize {
+    prune_preview_in(&backup_dir(), keep)
+}
+
 /// 目标清单：目录内正在运行的数据库服务（id, family, 首端口）
 pub fn targets() -> Vec<(String, String, u16)> {
     let catalog = crate::services::build_catalog(&crate::services::AppState::default());

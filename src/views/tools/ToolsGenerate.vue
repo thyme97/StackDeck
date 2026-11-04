@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 生成器：UUID / 雪花 ID / 假数据 / 二维码
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { useCopy } from '../../composables/useCopy'
@@ -150,10 +150,25 @@ genQr()
 // 二级导航：sub 为空或与 key 匹配时显示（Tools.vue 传入）
 const props = defineProps<{ sub?: string }>()
 // F7/F8/F9：注册表并为功能组，组内子导航（同加密面板模式）
-const SECTIONS = [{ k: 'ids', label: () => t('tools.idsGen') }, { k: 'fake', label: () => t('tools.fake') }, { k: 'qrcode', label: () => t('tools.qrcode') }]
-const KEY_TO_SECTION: Record<string, string> = { uuid: 'ids', snowflake: 'ids', ids: 'ids' }
+const SECTIONS = [{ k: 'ids', label: () => t('tools.idsGen'), tabs: [{ k: 'uuid', i: 'tools.uuid' }, { k: 'snowflake', i: 'tools.snowflake' }] }, { k: 'fake', label: () => t('tools.fake') }, { k: 'qrcode', label: () => t('tools.qrcode') }]
+const KEY_TO_SECTION: Record<string, string> = { uuid: 'ids', snowflake: 'ids', fake: 'fake', qrcode: 'qrcode', ids: 'ids' }
 const section = ref(KEY_TO_SECTION[props.sub ?? SECTIONS[0].k] ?? SECTIONS[0].k)
-const pick = (k: string) => section.value === KEY_TO_SECTION[k]
+const curTabs = computed(() => SECTIONS.find((s) => s.k === section.value)?.tabs ?? [])
+const cardTab = ref(curTabs.value.some((x) => x.k === props.sub) ? (props.sub as string) : curTabs.value[0]?.k ?? '')
+watch(
+  () => props.sub,
+  (sub) => {
+    if (sub && KEY_TO_SECTION[sub]) {
+      section.value = KEY_TO_SECTION[sub]
+      if (curTabs.value.some((x) => x.k === sub)) cardTab.value = sub
+    }
+    if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+  }
+)
+watch(section, () => {
+  if (!curTabs.value.some((x) => x.k === cardTab.value)) cardTab.value = curTabs.value[0]?.k ?? ''
+})
+const pick = (k: string) => section.value === KEY_TO_SECTION[k] && (curTabs.value.length === 0 || cardTab.value === k)
 </script>
 
 <template>
@@ -161,6 +176,9 @@ const pick = (k: string) => section.value === KEY_TO_SECTION[k]
     <button v-for="g in SECTIONS" :key="g.k" class="btn sm" :class="section === g.k ? 'primary' : ''" @click="section = g.k">
       {{ g.label() }}
     </button>
+  </div>
+  <div v-if="curTabs.length" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px">
+    <button v-for="tb in curTabs" :key="tb.k" class="btn sm" :class="cardTab === tb.k ? 'primary' : ''" @click="cardTab = tb.k">{{ t(tb.i) }}</button>
   </div>
   <div class="grid-2" style="align-items: start">
     <!-- UUID -->
