@@ -157,6 +157,19 @@ async function clearReports() {
 
 // ===== 通知外送（webhook）+ 桌面系统通知（M82）=====
 const desktopNotify = ref(true)
+async function sendTestNotify() {
+  try {
+    await invoke('desktop_notify', {
+      title: 'StackDeck',
+      text: t('settings.notifyTestBody'),
+      force: true
+    })
+    toasts.success(t('settings.notifyTestSent'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function toggleDesktopNotify() {
   try {
     await settings.save({ desktopNotify: desktopNotify.value })
@@ -764,6 +777,7 @@ const tabs: { id: Tab; label: () => string }[] = [
           {{ t('settings.desktopNotify') }}
         </label>
         <span class="muted" style="font-size: 11px">{{ t('settings.desktopNotifyHint') }}</span>
+        <button class="btn sm" style="margin-left: auto; font-size: 10.5px" @click="sendTestNotify">{{ t('settings.notifyTest') }}</button>
       </div>
       <p class="muted" style="font-size: 12px; margin: 4px 0 10px">{{ t('settings.webhookHint') }}</p>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">

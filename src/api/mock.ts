@@ -739,6 +739,8 @@ export async function mockInvoke<T>(
         cpu: [2.5, 0.8, 11.2, 0.3][i % 4],
         memMb: [86.4, 24.1, 152.7, 9.9][i % 4]
       })) as T
+    case 'desktop_notify':
+      return undefined as T
     case 'reports_list':
       return [
         { name: 'checkup-issues-20261105.csv', path: '/Users/me/reports/checkup-issues-20261105.csv', size: 2048, mtimeMs: Date.now() - 1800000, auto: true },

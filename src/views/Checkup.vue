@@ -3,7 +3,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { confirmDialog } from '../composables/confirm'
 import { useSettingsStore } from '../stores/settings'
-import { invoke } from '../api/client'
+import { isTauri, invoke } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { errText } from '../utils'
 import { saveFileDialog } from '../api/dialog'
@@ -132,6 +132,10 @@ async function fixAllSafe() {
   }
   bulkFixing.value = false
   toasts.push(t('checkup.bulkDone', { ok, fail }), fail ? 'info' : 'success')
+  // M92：长任务完成桌面通知
+  if (isTauri) {
+    invoke('desktop_notify', { title: 'StackDeck', text: t('checkup.bulkDone', { ok, fail }) }).catch(() => {})
+  }
   await run()
 }
 
