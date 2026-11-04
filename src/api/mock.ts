@@ -918,7 +918,7 @@ export async function mockInvoke<T>(
     case 'db_tables':
       return ['users', 'orders', 'migrations', 'products', 'categories', 'sessions', 'carts', 'wishlist', 'coupons', 'audit_log'] as T
     case 'db_table_count':
-      return 3 as T
+      return 120 as T
     case 'db_table_rows':
       return {
         columns: ['id', 'name', 'email', 'created_at'],

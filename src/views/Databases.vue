@@ -287,6 +287,16 @@ async function copyCsv(columns: string[], rows: string[][]) {
   }
 }
 
+// M101：分页跳页
+const pageJump = ref(1)
+function jumpPage() {
+  const target = Math.min(Math.max(1, Math.round(pageJump.value || 1)), totalPages()) - 1
+  if (target !== page.value && !browseLoading.value) {
+    page.value = target
+    loadRows()
+  }
+}
+
 // M71：表数据（当前分页）落盘导出 CSV/JSON → reports/ + reveal
 async function exportRows(ext: 'csv' | 'json') {
   if (!rowsData.value.rows.length) return
@@ -436,6 +446,15 @@ async function exportRows(ext: 'csv' | 'json') {
         <div v-if="rowCount > pageSize" style="display: flex; gap: 8px; align-items: center">
           <button class="btn sm" :disabled="page === 0 || browseLoading" @click="page--; loadRows()">←</button>
           <span class="muted" style="font-size: 12px">{{ page + 1 }} / {{ totalPages() }}</span>
+          <input
+            type="number"
+            min="1"
+            :max="totalPages()"
+            v-model.number="pageJump"
+            style="width: 58px; font-size: 11px; padding: 2px 6px"
+            :title="t('db.pageJump')"
+            @keyup.enter="jumpPage"
+          />
           <button class="btn sm" :disabled="page + 1 >= totalPages() || browseLoading" @click="page++; loadRows()">→</button>
         </div>
       </template>

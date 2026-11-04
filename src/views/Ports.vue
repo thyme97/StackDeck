@@ -119,9 +119,9 @@ function loadSort(): { k: '' | 'port' | 'pid' | 'command'; d: number } {
   return { k: '', d: 1 }
 }
 const initSort = loadSort()
-const sortKey = ref<'' | 'port' | 'pid' | 'command'>(initSort.k)
+const sortKey = ref<'' | 'port' | 'pid' | 'command' | 'addr'>(initSort.k)
 const sortDir = ref(initSort.d)
-function thSort(k: 'port' | 'pid' | 'command') {
+function thSort(k: 'port' | 'pid' | 'command' | 'addr') {
   // M54：三态循环 升 → 降 → 清除（回扫描序）
   if (sortKey.value !== k) {
     sortKey.value = k
@@ -134,7 +134,7 @@ function thSort(k: 'port' | 'pid' | 'command') {
   }
   localStorage.setItem(LS_SORT, JSON.stringify({ k: sortKey.value, d: sortDir.value }))
 }
-const ind = (k: 'port' | 'pid' | 'command') => (sortKey.value === k ? (sortDir.value === 1 ? ' ▲' : ' ▼') : '')
+const ind = (k: 'port' | 'pid' | 'command' | 'addr') => (sortKey.value === k ? (sortDir.value === 1 ? ' ▲' : ' ▼') : '')
 const sortedWatchedFirst = computed(() => {
   const k = sortKey.value
   if (!k) return filtered.value
@@ -259,7 +259,7 @@ onBeforeUnmount(() => {
       <thead>
         <tr>
           <th style="width: 132px; cursor: pointer" @click="thSort('port')">{{ t('ports.port') }}{{ ind('port') }}</th>
-          <th>{{ t('ports.address') }}</th>
+          <th style="cursor: pointer" @click="thSort('addr')">{{ t('ports.address') }}{{ ind('addr') }}</th>
           <th style="cursor: pointer" @click="thSort('command')">{{ t('ports.process') }}{{ ind('command') }}</th>
           <th style="width: 100px; cursor: pointer" @click="thSort('pid')">{{ t('ports.pid') }}{{ ind('pid') }}</th>
           <th style="width: 110px">{{ t('ports.user') }}</th>

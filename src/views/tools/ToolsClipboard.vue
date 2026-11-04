@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 剪贴板历史（F2，Maccy 精简版）：后端 1s 采样，本地存储仅在本机
 import { onMounted, ref } from 'vue'
+import { confirmDialog } from '../../composables/confirm'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
@@ -70,6 +71,7 @@ async function exportClip(fmt: 'json' | 'text') {
 }
 
 async function clearAll() {
+  if (!await confirmDialog(t('clip.clearConfirm'))) return
   try {
     await invoke('clipboard_clear')
     items.value = []
