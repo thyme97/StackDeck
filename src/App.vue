@@ -250,6 +250,8 @@ function openDataDir() {
       </div>
     </aside>
 
+    <!-- Overlay 标题栏：main 顶部拖拽带（系统标题栏区域被 webview 覆盖，需自管拖拽） -->
+    <div class="main-drag" @mousedown="onTitlebarMouseDown"></div>
     <main class="main">
       <div :key="route.path" class="page-anim">
         <router-view />

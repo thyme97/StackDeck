@@ -297,6 +297,8 @@
 | M65 JWT 签发器：HS256/384/512 签发（iat/exp 自动注入）+ 签发即回验解码往返 | 功能丰富性 | P2 | 自主规划（对标 DevToys） | ✅ 1.8.0 |
 | M66 HTML 片段实时预览（iframe sandbox 禁脚本安全渲染，邮件模板/富文本调试） | 功能丰富性 | P2 | 自主规划（对标 DevToys/日常邮件模板工作流） | ✅ 1.8.0 |
 | M67 项目卡片 git 状态徽标：分支 + 未提交变更数（projects_git_status 批量） | 功能丰富性 | P2 | 自主规划（日常工作流） | ✅ 1.8.0 |
+| M68 点叉后 Dock 图标点击无反应：CloseRequested 藏窗（既有）+ RunEvent::Reopen 处理（show+focus） | 操作性 | P1 | 用户反馈 | ✅ 1.8.1 |
+| M69 窗口无法拖拽：根因 core:window:default 不含 allow-start-dragging（v0.17.0 换 startDragging API 后被 ACL 静默拒绝）→ capabilities 显式授权 + main 区顶部全宽拖拽带 | 操作性 | P1 | 用户反馈 | ✅ 1.8.1 |
 | M43 Hosts diff 弹窗内一键「应用此方案」（预览即切换，免二次找按钮） | 操作性 | P3 | 自主规划（M42 闭环） | ✅ 1.5.12 |
 | M44 项目运行中自动提取 dev server URL（日志正则）→ 可点击打开 | 操作性 | P3 | 自主规划 | ✅ 1.5.12 |
 

@@ -123,6 +123,16 @@ body {
   flex: none;
   cursor: default;
 }
+/* main 区顶部拖拽带（sidebar 之外的系统标题栏区域），落在 padding 空白内不挡交互 */
+.main-drag {
+  position: fixed;
+  top: 0;
+  left: 213px;
+  right: 0;
+  height: 20px;
+  z-index: 30;
+  cursor: default;
+}
 
 .logo {
   display: flex;

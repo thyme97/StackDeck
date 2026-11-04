@@ -659,6 +659,18 @@ pub fn run() {
                 if let Some(state) = _app.try_state::<projects::ProjectsState>() {
                     projects::kill_all(&state);
                 }
+                return;
+            }
+            // macOS：点叉隐藏后点 Dock 图标重新显示主窗口（Reopen 事件，应用仍在运行）
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows, .. } = event {
+                if !has_visible_windows {
+                    if let Some(w) = _app.get_webview_window("main") {
+                        let _ = w.unminimize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                }
             }
         });
 }

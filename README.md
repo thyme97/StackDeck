@@ -296,6 +296,8 @@ src/
 
 > **1.8.0**（2026-11-05）：JWT 签发器（HS256/384/512，iat/exp 自动注入，签发即回验解码）；HTML 片段实时预览（sandbox 禁脚本安全渲染）；项目卡片 git 状态徽标（分支 + 未提交变更数）。
 
+> **1.8.1**（2026-11-05）：修复点叉隐藏后 Dock 图标点击无反应（RunEvent::Reopen 恢复窗口）；修复窗口无法拖拽（core:window:default 不含 allow-start-dragging 导致 startDragging 被 ACL 静默拒绝——补授权 + main 区顶部全宽拖拽带）。
+
 ## 说明
 - 服务管理依赖 [Homebrew](https://brew.sh)；未安装时应用仍可查看端口、Hosts 与系统信息
 - 写入 hosts 时 macOS 会弹出管理员密码窗口（经 osascript），旧文件自动备份
