@@ -581,6 +581,28 @@ function onLogAutoScroll() {
 }
 watch(logContent, () => scrollLogToBottom())
 
+// M117：brew 安装目录（brew --prefix，缓存 + reveal/copy）
+const brewPrefixes = ref<Record<string, string>>({})
+async function loadBrewPrefix(svc: ServiceInfo) {
+  if (!svc.brewName || !svc.installed || brewPrefixes.value[svc.id]) return
+  try {
+    const p = await invoke<string>('brew_prefix', { name: svc.brewName })
+    brewPrefixes.value = { ...brewPrefixes.value, [svc.id]: p }
+  } catch {
+    /* 静默：brew 不可用时不显示 */
+  }
+}
+function brewPrefixReveal(svc: ServiceInfo) {
+  const p = brewPrefixes.value[svc.id]
+  if (p) invoke('reveal_path', { path: p }).catch((e) => toasts.error(String(e)))
+  else loadBrewPrefix(svc).then(() => brewPrefixReveal(svc))
+}
+function copyBrewPrefix(svc: ServiceInfo) {
+  const p = brewPrefixes.value[svc.id]
+  if (!p) return
+  invoke('copy_text', { text: p }).then(() => toasts.success(t('common.copied'))).catch((e) => toasts.error(String(e)))
+}
+
 // M111：卸载服务（brew uninstall，catalog 白名单后端校验）
 const uninstalling = ref(false)
 async function uninstallService() {
@@ -660,7 +682,11 @@ watch(
 )
 
 watch(selectedId, async (id) => {
-  if (id) refreshProcStats([id])
+  if (id) {
+    refreshProcStats([id])
+    const svc = services.byId(id)
+    if (svc) loadBrewPrefix(svc)
+  }
   // 选中状态同步到 URL（刷新/分享链接保持同一服务详情）
   if (id && route.query.svc !== id) {
     router.replace({ query: { ...route.query, svc: id } })
@@ -1325,6 +1351,18 @@ onMounted(() => {
           <span v-if="cfgCheckOk !== null" class="tag" :class="cfgCheckOk ? 'ok' : 'danger'" style="font-size: 10px">{{ cfgCheckOk ? t('svc.cfgOk') : t('svc.cfgBad') }}</span>
         </div>
         <div v-if="cfgCheckOut" class="log-box mono" style="padding: 8px 10px; font-size: 11px; margin-bottom: 10px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto">{{ cfgCheckOut }}</div>
+        <div
+          v-if="selected.brewName && selected.installed"
+          class="path-row"
+          style="cursor: pointer"
+          :title="t('svc.cellarHint')"
+          @click="brewPrefixReveal(selected)"
+        >
+          <span>📦</span>
+          <span class="path mono">{{ brewPrefixes[selected.id] || `${t('svc.cellarOf')} ${selected.brewName}…` }}</span>
+          <button class="btn sm" style="font-size: 10px" @click.stop="copyBrewPrefix(selected)">{{ t('common.copy') }}</button>
+          <button class="btn sm" @click.stop="brewPrefixReveal(selected)">{{ t('svc.reveal') }}</button>
+        </div>
         <div v-if="!selected.configs.length" class="empty">{{ t('svc.noConfig') }}</div>
         <div v-for="c in selected.configs" :key="c.path" class="path-row" :class="{ 'path-missing': c.exists === false }">
           <span>{{ c.isDir ? '📁' : '📄' }}</span>

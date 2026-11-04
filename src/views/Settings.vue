@@ -1075,6 +1075,7 @@ const tabs: { id: Tab; label: () => string }[] = [
         <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('settings.reportDel')" @click="delReport(f.path)">✕</button>
       </div>
       <div v-if="reportFiles.length" class="btn-group" style="margin-top: 8px">
+        <button class="btn sm" @click="invoke('reveal_path', { path: reportFiles[0]?.path }).catch(() => {})">{{ t('settings.reportsOpen') }}</button>
         <button class="btn sm" @click="clearReports">{{ t('settings.reportsClear') }}</button>
       </div>
     </div>

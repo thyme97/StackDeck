@@ -564,6 +564,7 @@ pub fn run() {
             env_tool::env_file_save,
             brew_maintain::brew_outdated,
             brew_maintain::brew_uninstall,
+            brew_maintain::brew_prefix,
             brew_maintain::list_env_snapshots,
             brew_maintain::brew_restore,
             brew_maintain::brew_upgrade,

@@ -188,6 +188,12 @@ pub fn brew_upgrade(names: Vec<String>) -> Result<String, String> {
 }
 
 /// 卸载 formula（M111）：catalog 白名单校验（防任意卸载系统依赖），返回完整输出
+/// formula 安装目录（M117）：brew --prefix <name>（/opt/homebrew/opt/<name>）
+#[tauri::command(async)]
+pub fn brew_prefix(name: String) -> Result<String, String> {
+    run(&["--prefix", &name]).map(|s| s.trim().to_string())
+}
+
 #[tauri::command(async)]
 pub fn brew_uninstall(name: String) -> Result<String, String> {
     let catalog = crate::services::build_catalog(&crate::services::AppState::default());

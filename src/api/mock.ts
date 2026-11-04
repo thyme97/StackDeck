@@ -807,6 +807,8 @@ export async function mockInvoke<T>(
     case 'php_tuning_set':
       return '/opt/homebrew/etc/php/8.3/conf.d/stackdeck-tuning.ini (mock)' as T
     // Homebrew 维护（mock）
+    case 'brew_prefix':
+      return `/opt/homebrew/opt/${args.name}` as T
     case 'brew_outdated':
       return [
         { name: 'redis', installed: '7.2.4', current: '7.4.1' },
