@@ -1196,7 +1196,9 @@ onMounted(() => {
               <span v-if="resources.uptimeText" style="margin-left: 6px">⏱ {{ resources.uptimeText }}</span>
               <span class="muted" style="font-size: 10.5px; margin-left: 6px">PID {{ resources.pids.join(', ') }}</span>
             </template>
+            <template v-else-if="resources">{{ t('svc.resourcesEmpty') }}</template>
             <span v-else class="muted">{{ t('svc.resourcesEmpty') }}</span>
+
             <button class="btn sm" style="margin-left: 8px" @click="loadResources(selected.id)">
               {{ t('common.refresh') }}
             </button>
@@ -1291,6 +1293,9 @@ onMounted(() => {
             </button>
             <button class="btn sm" @click="invoke('open_text', { path: c.path }).catch((e) => toasts.error(String(e)))">
               {{ t('common.edit') }}
+            </button>
+            <button class="btn sm" :title="t('common.copyPath')" @click="invoke('copy_text', { text: c.path }).then(() => toasts.success(t('common.copied'))).catch((e) => toasts.error(String(e)))">
+              ⧉
             </button>
             <button class="btn sm" @click="invoke('reveal_path', { path: c.path }).catch((e) => toasts.error(String(e)))">
               {{ t('svc.reveal') }}

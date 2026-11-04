@@ -114,6 +114,24 @@ async function exportIssuesCsv() {
   }
 }
 
+// M110：问题清单 JSON 导出（结构化数据交换）
+async function exportIssuesJson() {
+  const list = filteredIssues.value
+  if (!list.length) return
+  const content = JSON.stringify(
+    list.map((i: DiagnosticIssue) => ({ id: i.id, severity: i.severity, title: i.title, detail: i.detail, fixId: i.fixId ?? null, fixArg: i.fixArg ?? null })),
+    null,
+    2
+  )
+  try {
+    const p = await invoke<string>('db_table_rows_export', { content, ext: 'json' })
+    toasts.success(`${t('db.exported')}: ${p.split('/').pop()}`)
+    await invoke('reveal_path', { path: p }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function fixAllSafe() {
   const list = issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId))
   if (!list.length || bulkFixing.value) return
@@ -465,6 +483,12 @@ onMounted(() => {
         :title="t('checkup.exportIssuesHint')"
         @click="exportIssuesCsv"
       >⬇ {{ t('checkup.exportIssues') }}</button>
+      <button
+        class="btn sm"
+        style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"
+        title="JSON"
+        @click="exportIssuesJson"
+      >⬇ JSON</button>
       <button
         v-if="bulkSafeCount"
         class="btn sm primary"
