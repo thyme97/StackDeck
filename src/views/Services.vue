@@ -573,6 +573,29 @@ function onLogAutoScroll() {
 }
 watch(logContent, () => scrollLogToBottom())
 
+// M111：卸载服务（brew uninstall，catalog 白名单后端校验）
+const uninstalling = ref(false)
+async function uninstallService() {
+  const svc = selected.value
+  if (!svc || uninstalling.value) return
+  const ans = window.prompt(t('svc.uninstallPrompt', { id: svc.id }))
+  if (ans !== svc.id) {
+    if (ans !== null) toasts.error(t('svc.uninstallMismatch'))
+    return
+  }
+  uninstalling.value = true
+  try {
+    await invoke<string>('brew_uninstall', { name: svc.brewName ?? svc.id })
+    toasts.success(t('svc.uninstalled', { id: svc.id }))
+    await services.load()
+    selectedId.value = ''
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    uninstalling.value = false
+  }
+}
+
 // M86：日志尾部导出（复用 M71 落盘通道，prefix=log-<svc>）
 async function exportLog() {
   try {
@@ -1392,6 +1415,14 @@ onMounted(() => {
           <button class="btn sm primary" @click="saveCustom(selected)">{{ t('common.save') }}</button>
           <span class="muted" style="font-size: 11px">{{ t('svc.customEffected') }}</span>
         </div>
+      </div>
+
+      <!-- M111：危险区（brew 卸载，catalog 白名单后端校验 + 输入 id 确认） -->
+      <div v-if="selected.brewName && !selected.running" style="margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border)">
+        <button class="btn sm danger" :disabled="uninstalling" @click="uninstallService">
+          🗑 {{ t('svc.uninstallBtn') }}
+        </button>
+        <span class="muted" style="font-size: 11px; margin-left: 8px">{{ t('svc.uninstallHint') }}</span>
       </div>
     </div>
   </div>

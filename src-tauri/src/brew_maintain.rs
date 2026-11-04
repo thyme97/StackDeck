@@ -187,6 +187,21 @@ pub fn brew_upgrade(names: Vec<String>) -> Result<String, String> {
     upgrade(&names)
 }
 
+/// 卸载 formula（M111）：catalog 白名单校验（防任意卸载系统依赖），返回完整输出
+#[tauri::command(async)]
+pub fn brew_uninstall(name: String) -> Result<String, String> {
+    let catalog = crate::services::build_catalog(&crate::services::AppState::default());
+    let allowed: Vec<String> = catalog
+        .iter()
+        .flat_map(|g| g.services.iter().filter_map(|s| s.brew_name.clone()))
+        .collect();
+    if !allowed.iter().any(|a| a == &name) {
+        return Err(format!("「{name}」不在服务目录中，拒绝卸载（仅允许卸载 StackDeck 管理的服务）"));
+    }
+    // 运行中服务由 brew 原生拒绝（uninstall 会报依赖/服务错误），这里不做重复判定
+    run(&["uninstall", &name]).map(|s| s.trim().to_string())
+}
+
 #[tauri::command(async)]
 pub fn brew_cleanup_dry() -> Result<(Vec<String>, f64), String> {
     cleanup_dry()
