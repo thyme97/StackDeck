@@ -739,6 +739,14 @@ export async function mockInvoke<T>(
         cpu: [2.5, 0.8, 11.2, 0.3][i % 4],
         memMb: [86.4, 24.1, 152.7, 9.9][i % 4]
       })) as T
+    case 'reports_list':
+      return [
+        { name: 'checkup-issues-20261105.csv', path: '/Users/me/reports/checkup-issues-20261105.csv', size: 2048, mtimeMs: Date.now() - 1800000, auto: true },
+        { name: 'score-trend-20261105-1200.csv', path: '/Users/me/reports/score-trend-20261105-1200.csv', size: 512, mtimeMs: Date.now() - 7200000, auto: true },
+        { name: 'db-rows-20261105-120000.csv', path: '/Users/me/reports/db-rows-20261105-120000.csv', size: 4096, mtimeMs: Date.now() - 86400000, auto: false }
+      ] as T
+    case 'reports_delete':
+      return ((args.paths as string[]) ?? []).length as T
     case 'db_table_rows_export':
       return `/Users/me/reports/db-rows-20261105-120000.${(args.ext as string) ?? 'csv'}` as T
     case 'db_backup_last_run':

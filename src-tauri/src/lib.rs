@@ -421,6 +421,8 @@ pub fn run() {
             files::copy_text,
             notify::webhook_test,
             notify::desktop_notify,
+            diagnostics::reports_list,
+            diagnostics::reports_delete,
             notify::notify_custom,
             settings::storage_usage,
             settings::res_metrics_load,

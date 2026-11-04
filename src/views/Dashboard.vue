@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errText, timeAgo } from '../utils'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { invoke } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
@@ -71,6 +71,24 @@ async function loadEvents() {
     /* 无事件文件时静默 */
   }
 }
+
+// M85：新增失败事件 → 桌面系统通知（首轮跳过，防历史事件打扰）
+let seenEventIds = new Set<number>()
+let eventsFirstLoad = true
+watch(recentEvents, (list) => {
+  const ids = new Set(list.map((e) => e.timestampMs))
+  if (eventsFirstLoad) {
+    eventsFirstLoad = false
+    seenEventIds = ids
+    return
+  }
+  list
+    .filter((e) => !seenEventIds.has(e.timestampMs) && !e.ok)
+    .forEach((e) => {
+      invoke('desktop_notify', { title: 'StackDeck', text: `${e.service}: ${e.action}` }).catch(() => {})
+    })
+  seenEventIds = ids
+})
 function fmtTime(ms: number) {
   return timeAgo(ms, t)
 }

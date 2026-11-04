@@ -1126,6 +1126,36 @@ fn check_outdated_services(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIss
 }
 
 
+/// 导出文件列表（M84）：reports/ 全部导出产物
+#[tauri::command(async)]
+pub fn reports_list() -> Vec<ReportEntry> {
+    list_reports_in(&crate::mcp_data_dir().join("reports"))
+}
+
+/// 删除导出文件（M84）：仅允许 reports/ 目录内的直接文件（路径校验防任意删除）
+#[tauri::command(async)]
+pub fn reports_delete(paths: Vec<String>) -> Result<u32, String> {
+    let dir = crate::mcp_data_dir().join("reports");
+    let dir_canon = dir.canonicalize().unwrap_or(dir.clone());
+    let mut n = 0u32;
+    for p in &paths {
+        let path = std::path::Path::new(p);
+        let in_dir = path
+            .parent()
+            .and_then(|pa| pa.canonicalize().ok())
+            .map(|pa| pa == dir_canon)
+            .unwrap_or(false);
+        if !in_dir {
+            continue;
+        }
+        if std::fs::remove_file(path).is_ok() {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

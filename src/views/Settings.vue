@@ -117,6 +117,44 @@ async function removeCustomService(id: string) {
   toasts.success(t('settings.csRemoved', { id }))
 }
 
+// ===== 导出文件管理（M84）=====
+interface ReportEntry {
+  name: string
+  path: string
+  size: number
+  mtimeMs: number
+  auto: boolean
+}
+const reportFiles = ref<ReportEntry[]>([])
+const fmtReportSize = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+async function loadReports() {
+  try {
+    reportFiles.value = await invoke<ReportEntry[]>('reports_list')
+  } catch {
+    reportFiles.value = []
+  }
+}
+async function delReport(path: string) {
+  try {
+    const n = await invoke<number>('reports_delete', { paths: [path] })
+    if (n > 0) toasts.success(t('settings.reportDeleted'))
+    await loadReports()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function clearReports() {
+  if (!reportFiles.value.length) return
+  if (!await confirmDialog(t('settings.reportsClearConfirm', { n: reportFiles.value.length }))) return
+  try {
+    const n = await invoke<number>('reports_delete', { paths: reportFiles.value.map((f) => f.path) })
+    toasts.success(t('settings.reportsCleared', { n }))
+    await loadReports()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 // ===== 通知外送（webhook）+ 桌面系统通知（M82）=====
 const desktopNotify = ref(true)
 async function toggleDesktopNotify() {
@@ -429,7 +467,8 @@ function toggleServiceVisible(id: string) {
 
 // ===== 配置监听目标展示 =====
 const watchList = ref<string[]>([])
-onMounted(async () => {
+loadReports()
+  onMounted(async () => {
   loadUsage()
   try {
     watchList.value = await invoke<string[]>('watch_targets')
@@ -963,6 +1002,22 @@ const tabs: { id: Tab; label: () => string }[] = [
           </div>
           <button class="btn sm" @click="copyPrompt(tpl.prompt)">{{ t('common.copy') }}</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 导出文件管理（M84） -->
+    <div class="card">
+      <h3>📤 {{ t('settings.reports') }}<span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">reports/</span></h3>
+      <div v-if="!reportFiles.length" class="muted" style="font-size: 12px; padding: 8px 0">{{ t('settings.reportsEmpty') }}</div>
+      <div v-for="f in reportFiles" :key="f.path" style="display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 12.5px">
+        <span class="tag" style="font-size: 9px; padding: 1px 6px; flex-shrink: 0">{{ f.auto ? 'auto' : 'manual' }}</span>
+        <span class="mono" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1">{{ f.name }}</span>
+        <span class="muted" style="flex-shrink: 0">{{ fmtReportSize(f.size) }}</span>
+        <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('common.copyPath')" @click="invoke('reveal_path', { path: f.path }).catch(() => {})">⧉</button>
+        <button class="btn sm" style="font-size: 9px; padding: 1px 6px" :title="t('settings.reportDel')" @click="delReport(f.path)">✕</button>
+      </div>
+      <div v-if="reportFiles.length" class="btn-group" style="margin-top: 8px">
+        <button class="btn sm" @click="clearReports">{{ t('settings.reportsClear') }}</button>
       </div>
     </div>
   </div>
