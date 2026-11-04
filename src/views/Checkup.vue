@@ -96,6 +96,7 @@ async function applyFix(issue: DiagnosticIssue) {
 // M72：一键批量修复安全项（幂等动作循环，完成后重跑一次体检）
 const SAFE_FIX_IDS = new Set(['restart-service', 'start-php', 'sync-hosts', 'regen-cert'])
 const bulkFixing = ref(false)
+const bulkProgress = ref(0)
 const bulkSafeCount = computed(() => issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId)).length)
 // M83：问题清单 CSV 导出（id/severity/title/fixId → reports/）
 async function exportIssuesCsv() {
@@ -116,9 +117,10 @@ async function fixAllSafe() {
   if (!list.length || bulkFixing.value) return
   if (!await confirmDialog(t('checkup.bulkConfirm', { n: list.length }))) return
   bulkFixing.value = true
+  bulkProgress.value = 0
   let ok = 0
   let fail = 0
-  for (const i of list) {
+  for (const [idx, i] of list.entries()) {
     try {
       await applyFixCore(i)
       ok++
@@ -126,6 +128,7 @@ async function fixAllSafe() {
       toasts.error(`${i.id}: ${errText(e)}`)
       fail++
     }
+    bulkProgress.value = idx + 1
   }
   bulkFixing.value = false
   toasts.push(t('checkup.bulkDone', { ok, fail }), fail ? 'info' : 'success')
@@ -455,7 +458,7 @@ onMounted(() => {
         :disabled="bulkFixing"
         :title="t('checkup.bulkHint')"
         @click="fixAllSafe"
-            >⚡ {{ t('checkup.bulkFix') }} ({{ bulkSafeCount }})</button>
+            >⚡ {{ bulkFixing ? `${bulkProgress}/${bulkSafeCount}` : t('checkup.bulkFix') }} ({{ bulkSafeCount }})</button>
     </h3>
     <div v-if="mutedOpen" class="log-box" style="padding: 10px; margin-bottom: 10px">
       <div class="muted" style="font-size: 11.5px; margin-bottom: 6px">{{ t('checkup.mutedTitle') }}</div>

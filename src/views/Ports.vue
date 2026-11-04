@@ -43,6 +43,9 @@ async function exportPortsCsv() {
   toasts.success(t('ports.exported', { n: String(entries.value.length) }))
 }
 
+// M88：通配监听地址（局域网/外网可达）安全提醒
+const isPublicBind = (addr: string) => /^(\*|0\.0\.0\.0|\[::\]|::)/.test(addr.trim())
+
 function portMenu(ev: MouseEvent, e: PortEntry) {
   const items: ContextMenuItem[] = [
     { label: t('ports.openBrowser'), action: () => { invoke('open_site_url', { domain: 'localhost', port: e.port, ssl: false }).catch((err) => toasts.error(errText(err))) } },
@@ -285,7 +288,10 @@ onBeforeUnmount(() => {
               {{ KNOWN_PORTS[e.port] }}
             </span>
           </td>
-          <td>{{ e.addr }}</td>
+          <td>
+            <span class="mono" style="font-size: 11.5px">{{ e.addr }}</span>
+            <span v-if="isPublicBind(e.addr)" class="tag warn" style="font-size: 9px; margin-left: 4px" :title="t('ports.publicBind')">⚠</span>
+          </td>
           <td>{{ e.command }}</td>
           <td>{{ e.pid }}</td>
           <td>{{ e.user }}</td>

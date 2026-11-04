@@ -963,8 +963,6 @@ export async function mockInvoke<T>(
           { id: 'g-dev', name: '日常开发', services: ['nginx', 'mysql', 'redis', 'php'] }
         ]
       } as unknown as T
-    case 'save_settings':
-      return undefined as T
     // ===== Phase 2 =====
     case 'probe_port': {
       const ok = Math.random() > 0.25

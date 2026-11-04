@@ -64,6 +64,22 @@ const filteredEvents = computed(() => {
       e.source.toLowerCase().includes(q)
   )
 })
+// M89：最新体检健康分
+interface CheckupScore {
+  date: string
+  score: number
+}
+const latestScore = ref<number | null>(null)
+const scoreTrend = ref<CheckupScore[]>([])
+async function loadScore() {
+  try {
+    scoreTrend.value = await invoke<CheckupScore[]>('checkup_scores')
+    latestScore.value = scoreTrend.value.length ? scoreTrend.value[scoreTrend.value.length - 1].score : null
+  } catch {
+    latestScore.value = null
+  }
+}
+
 async function loadEvents() {
   try {
     recentEvents.value = await invoke('get_recent_events', { count: eventCount.value })
@@ -441,7 +457,8 @@ function toggleEvAuto() {
     evTimer = undefined
   }
 }
-onMounted(() => {
+loadScore()
+  onMounted(() => {
   if (evAuto.value) evTimer = window.setInterval(loadEvents, 10000)
 })
 
@@ -818,6 +835,17 @@ async function toggle(id: string, running: boolean) {
       </template>
     </Modal>
   </div>
+  </div>
+
+  <!-- M89：最新体检健康分 -->
+  <div class="card" v-if="latestScore !== null" style="margin-bottom: 14px">
+    <h3>
+      🩺 {{ t('dash.checkupScore') }}
+      <span class="tag" :class="latestScore >= 85 ? 'ok' : latestScore >= 60 ? 'warn' : 'err'" style="font-size: 14px">{{ latestScore }}</span>
+      <span class="muted" style="margin-left: 8px; font-weight: 400; font-size: 11px">{{ t('dash.checkupLatest', { n: scoreTrend.length }) }}</span>
+      <span style="margin-left: auto"></span>
+      <router-link to="/checkup"><button class="btn sm" style="font-weight: 500">{{ t('dash.goCheckup') }}</button></router-link>
+    </h3>
   </div>
 
   <div class="card" v-if="runningProjects.length" style="margin-bottom: 14px">
