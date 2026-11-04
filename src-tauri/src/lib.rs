@@ -476,6 +476,7 @@ pub fn run() {
             data::export_data,
             data::import_data,
             netutil::ping_host,
+            netutil::service_stats,
             netutil::dns_lookup,
             sysinfo::net_sample,
             files::shell_profiles,

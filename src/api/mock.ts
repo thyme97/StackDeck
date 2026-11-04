@@ -733,6 +733,12 @@ export async function mockInvoke<T>(
         dirty: [0, 2, 5, 0][i % 4],
         isRepo: true
       })) as T
+    case 'service_stats':
+      return (((args.names as string[]) ?? [])).map((name, i) => ({
+        pid: 4200 + i,
+        cpu: [2.5, 0.8, 11.2, 0.3][i % 4],
+        memMb: [86.4, 24.1, 152.7, 9.9][i % 4]
+      })) as T
     case 'db_table_rows_export':
       return `/Users/me/reports/db-rows-20261105-120000.${(args.ext as string) ?? 'csv'}` as T
     case 'db_backup_last_run':

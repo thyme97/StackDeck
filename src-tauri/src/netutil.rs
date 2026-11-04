@@ -165,3 +165,73 @@ mod tests {
         assert_eq!(r.summary, "主机名不合法");
     }
 }
+
+
+/// 进程资源占用（M74）
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcStats {
+    pub pid: u32,
+    pub cpu: f64,
+    pub mem_mb: f64,
+}
+
+/// 按进程名查主进程资源占用（纯函数：pgrep -x 首个 PID + ps %cpu/rss）
+pub fn proc_stats_for(name: &str) -> Option<ProcStats> {
+    let out = std::process::Command::new("/usr/bin/pgrep")
+        .args(["-x", name])
+        .output()
+        .ok()?;
+    let pid: u32 = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .next()?
+        .trim()
+        .parse()
+        .ok()?;
+    let ps = std::process::Command::new("/bin/ps")
+        .args(["-p", &pid.to_string(), "-o", "%cpu=,rss="])
+        .output()
+        .ok()?;
+    let line = String::from_utf8_lossy(&ps.stdout);
+    let mut it = line.split_whitespace();
+    let cpu: f64 = it.next()?.parse().ok()?;
+    let rss_kb: f64 = it.next()?.parse().ok()?;
+    Some(ProcStats {
+        pid,
+        cpu,
+        mem_mb: (rss_kb / 1024.0 * 10.0).round() / 10.0,
+    })
+}
+
+/// 批量服务进程资源占用（M74）：与传入 names 顺序一一对应，未运行项为 null
+#[tauri::command(async)]
+pub fn service_stats(names: Vec<String>) -> Vec<Option<ProcStats>> {
+    names.iter().map(|n| proc_stats_for(n)).collect()
+}
+
+
+#[cfg(test)]
+mod stats_tests {
+    use super::*;
+
+    #[test]
+    fn test_proc_stats_gui_proc() {
+        // 注：macOS pgrep 不索引 launchd(pid 1)，用常驻 GUI 进程 WindowServer 验证
+        let st = proc_stats_for("WindowServer");
+        assert!(st.is_some());
+        assert!(st.unwrap().pid > 1);
+    }
+
+    #[test]
+    fn test_proc_stats_missing() {
+        assert!(proc_stats_for("no-such-proc-stackdeck-xyz").is_none());
+    }
+
+    #[test]
+    fn test_service_stats_batch() {
+        let out = service_stats(vec!["WindowServer".into(), "no-such-proc-stackdeck-xyz".into()]);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].is_some());
+        assert!(out[1].is_none());
+    }
+}

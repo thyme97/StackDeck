@@ -560,7 +560,30 @@ watch(() => route.query.svc, (v) => {
   }
 })
 
+// M74：选中服务进程资源占用（CPU%/内存 MB）
+interface ProcStatsOpt {
+  pid: number
+  cpu: number
+  memMb: number
+}
+const procStats = ref(new Map<string, ProcStatsOpt>())
+async function refreshProcStats(ids: string[]) {
+  if (!ids.length) return
+  try {
+    const list = await invoke<(ProcStatsOpt | null)[]>('service_stats', { names: ids })
+    const m = new Map(procStats.value)
+    ids.forEach((id2, i) => {
+      if (list[i]) m.set(id2, list[i]!)
+      else m.delete(id2)
+    })
+    procStats.value = m
+  } catch {
+    /* 静默：徽标缺失不影响主流程 */
+  }
+}
+
 watch(selectedId, async (id) => {
+  if (id) refreshProcStats([id])
   // 选中状态同步到 URL（刷新/分享链接保持同一服务详情）
   if (id && route.query.svc !== id) {
     router.replace({ query: { ...route.query, svc: id } })
@@ -929,6 +952,12 @@ onMounted(() => {
         <span v-if="selected.version" class="tag info">v{{ selected.version }}</span>
         <span v-if="selected.brewName" class="tag mono">{{ selected.brewName }}</span>
         <span v-if="isWatchdog(selected.id)" class="tag" :title="t('svc.watchdogOn')">🛡</span>
+        <span
+          v-if="procStats.get(selected.id)"
+          class="tag mono"
+          :title="t('svc.procTag')"
+          style="font-size: 10.5px"
+        >⚙ {{ procStats.get(selected.id)!.cpu }}% · {{ procStats.get(selected.id)!.memMb }} MB</span>
         <span style="flex: 1"></span>
 
         <button v-if="selected.webUrl && selected.running" class="btn sm" @click="openWeb(selected)">
