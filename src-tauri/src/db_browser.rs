@@ -172,18 +172,30 @@ pub fn tables(service_id: &str, port: u16, db: &str) -> Result<Vec<String>, Stri
 }
 
 /// 行数
-pub fn table_count(service_id: &str, port: u16, db: &str, table: &str) -> Result<u64, String> {
+pub fn table_count(
+    service_id: &str,
+    port: u16,
+    db: &str,
+    table: &str,
+    filter: Option<&str>,
+) -> Result<u64, String> {
     guard_table_or_db(db)?;
     guard_table(table)?;
-    match family_ok(service_id)? {
+    let family = family_ok(service_id)?;
+    let where_sql = match filter {
+        Some(f) if !f.trim().is_empty() => build_rows_where(service_id, port, db, table, f)?,
+        _ => String::new(),
+    };
+    match family {
         "mysql" => {
-            let out = mysql_db_run(port, db, &format!("SELECT COUNT(*) FROM {}", mysql_ident(table)))?;
+            let out =
+                mysql_db_run(port, db, &format!("SELECT COUNT(*) FROM {}{}", mysql_ident(table), where_sql))?;
             out.lines()
                 .next()
                 .and_then(|l| l.trim().parse().ok())
                 .ok_or_else(|| "行数解析失败".to_string())
         }
-        _ => pg_table_count(port, db, table),
+        _ => pg_table_count(port, db, table, &where_sql),
     }
 }
 
@@ -341,8 +353,8 @@ fn pg_tables(port: u16, db: &str) -> Result<Vec<String>, String> {
     Ok(t.rows.iter().filter_map(|r| r.first().cloned()).collect())
 }
 
-fn pg_table_count(port: u16, db: &str, table: &str) -> Result<u64, String> {
-    let t = pg_csv(port, db, &format!("SELECT COUNT(*) FROM \"{table}\""))?;
+fn pg_table_count(port: u16, db: &str, table: &str, where_sql: &str) -> Result<u64, String> {
+    let t = pg_csv(port, db, &format!("SELECT COUNT(*) FROM \"{table}\"{where_sql}"))?;
     t.rows
         .first()
         .and_then(|r| r.first())
@@ -671,8 +683,14 @@ pub fn db_tables(service_id: String, port: u16, name: String) -> Result<Vec<Stri
 }
 
 #[tauri::command(async)]
-pub fn db_table_count(service_id: String, port: u16, name: String, table: String) -> Result<u64, String> {
-    table_count(&service_id, port, &name, &table)
+pub fn db_table_count(
+    service_id: String,
+    port: u16,
+    name: String,
+    table: String,
+    filter: Option<String>,
+) -> Result<u64, String> {
+    table_count(&service_id, port, &name, &table, filter.as_deref())
 }
 
 #[tauri::command(async)]

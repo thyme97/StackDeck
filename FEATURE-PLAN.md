@@ -348,6 +348,8 @@
 | M127 修复 db_browser mysql 分支标识符引用（[table] T-SQL 语法误用 → 反引号；DESCRIBE/COUNT/SELECT 三处，真机潜伏 bug） | 稳定性 | P1 | 自主发现（本机 mysql 未装从未暴露） | ✅ 1.30.0 |
 | M128 db_table_rows 行过滤：filter 参数 → 全列 CONCAT_WS LIKE（列名取自 table_schema，标识符/单引号转义纯函数 + 单测；MCP 与前端同步） | 功能丰富性 | P2 | 自主规划（DB 浏览补全） | ✅ 1.30.0 |
 | M129 MCP 第 43 工具 stackdeck_project_git_status（批量 git 分支/脏态，复用 M67 projects_git_status） | 功能丰富性 | P2 | 自主规划（AI 项目状态诊断） | ✅ 1.30.0 |
+| M130 体检新增 PATH 重复条目检查（同目录多次出现 → info + 合并建议，check_path 扩展 + 单测） | 功能丰富性 | P3 | 自主规划（上轮砍掉的本轮补上） | ✅ 1.31.0 |
+| M131 db_table_count 过滤联动（COUNT 带同源 WHERE，totalPages/行数随过滤正确；前端+mock 同步） | 功能丰富性 | P3 | 自主规划（M128 语义补全） | ✅ 1.31.0 |
 | M112 服务日志行级高亮：ERROR/WARN 行红/黄着色（追日志快速定位问题行） | 界面美化 | P2 | 自主规划（追日志体验） | ✅ 1.25.0 |
 | M113 事件时间线行点击跳转对应服务详情 | 操作性 | P3 | 自主规划（事件溯源） | ✅ 1.25.0 |
 | M115 设置页 tab 记忆：进入设置停留在上次浏览的 tab（localStorage） | 操作性 | P3 | 自主规划 | ✅ 1.26.0 |

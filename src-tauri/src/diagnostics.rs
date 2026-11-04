@@ -202,6 +202,26 @@ fn check_path(env: &EnvInfo, out: &mut Vec<DiagnosticIssue>) {
             None,
         ));
     }
+    // 重复条目（M130）：同一路径多次出现提示合并
+    let mut seen = std::collections::HashSet::new();
+    let mut dups: Vec<String> = env
+        .path_dirs
+        .iter()
+        .filter(|d| !seen.insert(d.dir.clone()))
+        .map(|d| d.dir.clone())
+        .collect();
+    dups.sort();
+    dups.dedup();
+    if !dups.is_empty() {
+        out.push(issue(
+            "path-duplicate",
+            "info",
+            format!("PATH 中有 {} 个重复目录", dups.len()),
+            format!("以下目录重复出现：{}。建议在 shell 配置中合并去重。", dups.join(", ")),
+            None,
+            None,
+        ));
+    }
 }
 
 /// 检查 7：磁盘剩余空间（占位：由调用方传入可用字节，None 跳过）
@@ -1294,6 +1314,37 @@ mod tests {
         let mut out2 = vec![];
         check_disk(Some(500 * 1024 * 1024 * 1024), &mut out2);
         assert!(out2.is_empty());
+    }
+
+    #[test]
+    fn test_check_path_duplicates() {
+        let env = crate::envs::EnvInfo {
+            path_dirs: vec![
+                crate::envs::PathDir { dir: "/opt/homebrew/bin".into(), exists: true },
+                crate::envs::PathDir { dir: "/opt/homebrew/bin".into(), exists: true },
+                crate::envs::PathDir { dir: "/usr/local/bin".into(), exists: true },
+                crate::envs::PathDir { dir: "/usr/local/bin".into(), exists: true },
+                crate::envs::PathDir { dir: "/usr/local/bin".into(), exists: true },
+            ],
+            ..Default::default()
+        };
+        let mut out = vec![];
+        check_path(&env, &mut out);
+        let dup = out
+            .iter()
+            .find(|i| i.id == "path-duplicate")
+            .expect("应有重复条目 issue");
+        assert!(dup.title.contains("2 个重复目录"), "3 次出现算 1 个重复: {}", dup.title);
+        assert!(dup.detail.contains("/usr/local/bin"));
+        assert!(dup.detail.contains("/opt/homebrew/bin"));
+        // 无重复 → 无该 issue
+        let env2 = crate::envs::EnvInfo {
+            path_dirs: vec![crate::envs::PathDir { dir: "/a".into(), exists: true }],
+            ..Default::default()
+        };
+        let mut out2 = vec![];
+        check_path(&env2, &mut out2);
+        assert!(out2.iter().all(|i| i.id != "path-duplicate"));
     }
 
     #[test]

@@ -244,7 +244,8 @@ async function loadRows() {
         filter: rowFilter.value.trim() || undefined
       }),
       invoke<number>('db_table_count', {
-        serviceId: props.serviceId, port: props.port, name: browseDb.value, table: activeTable.value
+        serviceId: props.serviceId, port: props.port, name: browseDb.value, table: activeTable.value,
+        filter: rowFilter.value.trim() || undefined
       }),
       schema.value.length
         ? Promise.resolve(schema.value)

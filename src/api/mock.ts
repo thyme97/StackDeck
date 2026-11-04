@@ -921,8 +921,16 @@ export async function mockInvoke<T>(
     // 数据库表浏览（mock：固定示例库）
     case 'db_tables':
       return ['users', 'orders', 'migrations', 'products', 'categories', 'sessions', 'carts', 'wishlist', 'coupons', 'audit_log'] as T
-    case 'db_table_count':
-      return 120 as T
+    case 'db_table_count': {
+      const qc = String((args as Record<string, unknown>).filter ?? '').toLowerCase()
+      if (!qc) return 120 as T
+      const rowsC = [
+        ['1', 'Alice', 'alice@example.com', '2026-10-01 09:00:00'],
+        ['2', 'Bob', 'bob@example.com', '2026-10-02 14:30:00'],
+        ['3', 'NULL', 'nobody@example.com', '2026-10-03 18:12:45']
+      ]
+      return rowsC.filter((r) => r.some((c) => String(c).toLowerCase().includes(qc))).length as T
+    }
     case 'db_table_rows': {
       const q = String((args as Record<string, unknown>).filter ?? '').toLowerCase()
       const cols = ['id', 'name', 'email', 'created_at']
