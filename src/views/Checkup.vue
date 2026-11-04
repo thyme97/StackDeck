@@ -293,6 +293,13 @@ async function muteIssue(issue: DiagnosticIssue) {
   await settings.save({ checkupMutedIds: [...mutedIds.value, issue.id] })
   toasts.success(t('checkup.mutedToast'))
 }
+// M81：忽略项管理弹层
+const mutedOpen = ref(false)
+async function unmuteOne(id: string) {
+  await settings.save({ checkupMutedIds: mutedIds.value.filter((x) => x !== id) })
+  toasts.success(t('checkup.unmutedToast'))
+  if (!mutedIds.value.length) mutedOpen.value = false
+}
 async function unmuteAll() {
   if (!mutedIds.value.length) return
   if (!await confirmDialog(t('checkup.unmuteConfirm', { n: mutedIds.value.length }))) return
@@ -410,7 +417,7 @@ onMounted(() => {
         class="btn sm"
         style="font-size: 10.5px; padding: 2px 8px; margin-right: 6px"
         :title="t('checkup.unmuteHint')"
-        @click="unmuteAll"
+        @click="mutedOpen = !mutedOpen"
       >🔇 {{ t('checkup.mutedCount', { n: mutedIds.length }) }}</button>
       <span style="margin-left: 8px"></span>
       <button
@@ -428,8 +435,16 @@ onMounted(() => {
         :disabled="bulkFixing"
         :title="t('checkup.bulkHint')"
         @click="fixAllSafe"
-      >⚡ {{ t('checkup.bulkFix') }} ({{ bulkSafeCount }})</button>
+            >⚡ {{ t('checkup.bulkFix') }} ({{ bulkSafeCount }})</button>
     </h3>
+    <div v-if="mutedOpen" class="log-box" style="padding: 10px; margin-bottom: 10px">
+      <div class="muted" style="font-size: 11.5px; margin-bottom: 6px">{{ t('checkup.mutedTitle') }}</div>
+      <div v-for="id in mutedIds" :key="id" style="display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px">
+        <span class="mono" style="flex: 1">{{ id }}</span>
+        <button class="btn sm" style="font-size: 10px; padding: 1px 8px" @click="unmuteOne(id)">{{ t('checkup.unmuteOne') }}</button>
+      </div>
+      <button class="btn sm" style="margin-top: 6px; font-size: 10.5px" @click="unmuteAll">{{ t('checkup.unmuteAll') }}</button>
+    </div>
     <div
       v-for="i in filteredIssues"
       :key="i.id"

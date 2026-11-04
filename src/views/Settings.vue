@@ -18,6 +18,32 @@ const sites = useSitesStore()
 const toasts = useToastStore()
 
 type Tab = 'general' | 'services' | 'data' | 'about'
+// M80：设置页搜索——关键词匹配卡片名，命中 chip 点击直达 tab
+const settingsSearch = ref('')
+const SETTINGS_CARDS: { tab: Tab; key: string }[] = [
+  { tab: 'general', key: 'settings.theme' },
+  { tab: 'general', key: 'settings.csTitle' },
+  { tab: 'general', key: 'settings.webhook' },
+  { tab: 'general', key: 'settings.dbBackup' },
+  { tab: 'services', key: 'settings.visibility' },
+  { tab: 'services', key: 'settings.autoRestart' },
+  { tab: 'data', key: 'settings.snapshots' },
+  { tab: 'data', key: 'settings.dataMigrate' },
+  { tab: 'data', key: 'settings.backups' },
+  { tab: 'data', key: 'settings.storage' },
+  { tab: 'data', key: 'data.title' },
+  { tab: 'data', key: 'settings.mcp' },
+  { tab: 'about', key: 'settings.about' }
+]
+const settingsHits = computed(() => {
+  const q = settingsSearch.value.trim().toLowerCase()
+  if (!q) return []
+  return SETTINGS_CARDS.filter((c) => t(c.key).toLowerCase().includes(q) || c.tab.includes(q)).slice(0, 8)
+})
+function jumpTo(tabId: Tab) {
+  tab.value = tabId
+}
+
 const tab = ref<Tab>('general')
 
 const mcpCommand = computed(
@@ -546,6 +572,20 @@ const tabs: { id: Tab; label: () => string }[] = [
   </div>
 
   <!-- 通用 -->
+  <div style="margin-bottom: 12px">
+    <input class="input" v-model="settingsSearch" :placeholder="t('settings.searchPh')" style="max-width: 320px" />
+    <div v-if="settingsHits.length" style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px">
+      <button
+        v-for="h in settingsHits"
+        :key="h.key + h.tab"
+        class="btn sm"
+        style="font-size: 10.5px"
+        @click="jumpTo(h.tab)"
+      >{{ t(h.key) }} <span class="muted" style="font-size: 10px">→ {{ t('settings.tab' + h.tab[0].toUpperCase() + h.tab.slice(1)) }}</span></button>
+    </div>
+    <div v-else-if="settingsSearch.trim()" class="muted" style="font-size: 11.5px; margin-top: 8px">{{ t('settings.searchNone') }}</div>
+  </div>
+
   <div v-if="tab === 'general'" class="grid-2">
     <div class="card">
       <h3>{{ t('settings.theme') }}</h3>
