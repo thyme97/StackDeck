@@ -709,7 +709,7 @@ async function toggle(id: string, running: boolean) {
       </button>
     </div>
     <div v-if="!filteredEvents.length" class="muted" style="font-size: 11.5px; padding: 6px 0">{{ t('dash.evNone') }}</div>
-    <div v-for="(e, i) in filteredEvents.slice(0, 4)" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px">
+    <div v-for="(e, i) in filteredEvents.slice(0, 4)" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px; cursor: pointer" :title="t('dash.evJump')" @click="services.byId(e.service) && openService(e.service)">
       <span class="dot" :class="e.action === 'start' ? 'ok' : ''" style="width: 7px; height: 7px"></span>
       <span class="mono" style="font-weight: 600">{{ e.service }}</span>
       <span class="muted">{{ e.action === 'start' ? t('svc.start') : e.action === 'stop' ? t('svc.stop') : e.action }}</span>

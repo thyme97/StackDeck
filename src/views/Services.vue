@@ -560,6 +560,14 @@ watch(() => route.query.svc, (v) => {
   }
 })
 
+// M112：日志行级高亮（ERROR 红 / WARN 黄，追日志快速定位）
+const logContentLines = computed(() => logContent.value.split('\n'))
+const logLineClass = (line: string) => {
+  if (/\b(ERROR|FATAL|Error:|panic)\b/i.test(line)) return 'color: var(--err)'
+  if (/\b(WARN|WARNING)\b/i.test(line)) return 'color: var(--warn)'
+  return ''
+}
+
 // M98：日志自动滚动到底部（logContent 更新时跟随最新）
 const logBoxEl = ref<HTMLElement | null>(null)
 const logAutoScroll = ref(true)
@@ -1361,7 +1369,10 @@ onMounted(() => {
               ⬇
             </button>
           </div>
-          <div ref="logBoxEl" class="log-box" style="max-height: 420px; overflow-y: auto">{{ logContent || ' ' }}</div>
+          <div ref="logBoxEl" class="log-box" style="max-height: 420px; overflow-y: auto">
+            <div v-if="!logContent" style="opacity: 0.5"> </div>
+            <div v-for="(line, li) in logContentLines" :key="li" class="mono" :style="logLineClass(line)" style="white-space: pre-wrap; word-break: break-all; line-height: 1.5">{{ line || ' ' }}</div>
+          </div>
           <label class="muted" style="display: flex; align-items: center; gap: 5px; font-size: 11px; margin-top: 6px">
             <input type="checkbox" v-model="logAutoScroll" @change="onLogAutoScroll" /> {{ t('svc.logAutoScroll') }}
           </label>

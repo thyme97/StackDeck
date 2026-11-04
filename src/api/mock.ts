@@ -658,7 +658,7 @@ export async function mockInvoke<T>(
         truncated: false
       } as unknown as T
     case 'tail_file':
-      return `[mock] 2026-10-27 12:00:01 nginx ready\n[mock] 2026-10-27 12:00:03 upstream connected\n[mock] 2026-10-27 12:00:07 GET /api/health 200` as T
+      return `[mock] 2026-10-27 12:00:01 nginx ready\n[mock] 2026-10-27 12:00:02 WARN upstream slow\n[mock] 2026-10-27 12:00:03 ERROR upstream connect failed\n[mock] 2026-10-27 12:00:07 GET /api/health 200` as T
     case 'reveal_path':
     case 'open_text':
     case 'copy_text':
