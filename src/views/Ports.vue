@@ -46,6 +46,7 @@ async function exportPortsCsv() {
 function portMenu(ev: MouseEvent, e: PortEntry) {
   const items: ContextMenuItem[] = [
     { label: t('ports.openBrowser'), action: () => { invoke('open_site_url', { domain: 'localhost', port: e.port, ssl: false }).catch((err) => toasts.error(errText(err))) } },
+    { label: t('ports.copyUrl'), action: () => copy(`http://localhost:${e.port}`) },
     { label: t('ports.kill'), danger: true, action: () => kill(e) },
     { label: `PID ${e.pid}`, action: () => copy(String(e.pid)) },
     { label: t('ports.copyKill'), action: () => copy(`kill -9 ${e.pid}`) },

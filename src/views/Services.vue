@@ -560,6 +560,22 @@ watch(() => route.query.svc, (v) => {
   }
 })
 
+// M86：日志尾部导出（复用 M71 落盘通道，prefix=log-<svc>）
+async function exportLog() {
+  try {
+    const text = logContent.value || (await invoke<string>('tail_file', { path: logPath.value, lines: 300 }))
+    const p = await invoke<string>('db_table_rows_export', {
+      content: text,
+      ext: 'txt',
+      prefix: `log-${selected.value?.id ?? 'svc'}`
+    })
+    toasts.success(`${t('db.exported')}: ${p.split('/').pop()}`)
+    await invoke('reveal_path', { path: p }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 // M74：选中服务进程资源占用（CPU%/内存 MB）
 interface ProcStatsOpt {
   pid: number
@@ -1297,6 +1313,9 @@ onMounted(() => {
             </button>
             <button class="btn sm" @click="invoke('open_text', { path: logPath }).catch((e) => toasts.error(String(e)))">
               {{ t('common.open') }}
+            </button>
+            <button class="btn sm" :title="t('svc.exportLogHint')" @click="exportLog">
+              ⬇
             </button>
           </div>
           <div class="log-box">{{ logContent || ' ' }}</div>
