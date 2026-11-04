@@ -2,6 +2,7 @@
 // 诊断体检中心：一键健康检查 + 健康分 + 问题清单 + 修复
 import { computed, onMounted, ref } from 'vue'
 import { confirmDialog } from '../composables/confirm'
+import { useSettingsStore } from '../stores/settings'
 import { invoke } from '../api/client'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { errText } from '../utils'
@@ -56,6 +57,11 @@ async function applyFixCore(issue: DiagnosticIssue) {
       break
     case 'sync-hosts':
       await invoke('sync_sites_hosts_cmd')
+      break
+    case 'upgrade-service':
+      // M79：brew 升级单个服务（耗时较长，不纳入批量）
+      await invoke<string>('brew_upgrade', { names: [issue.fixArg ?? ''] })
+      toasts.success(t('checkup.upgradeDone', { id: issue.fixArg ?? '' }))
       break
     case 'regen-cert':
       await invoke('mkcert_generate', { domain: issue.fixArg ?? '' })
@@ -274,7 +280,25 @@ interface CheckupScore {
 const scores = ref<CheckupScore[]>([])
 // M58：问题清单 severity 筛选
 const sevFilter = ref<'all' | 'error' | 'warn' | 'info'>('all')
-const filteredIssues = computed(() => (sevFilter.value === 'all' ? issues.value : issues.value.filter((i: DiagnosticIssue) => i.severity === sevFilter.value)))
+const settings = useSettingsStore()
+// M78：忽略项（持久化 settings.checkupMutedIds，同 id 不再出现在清单）
+const mutedIds = computed(() => settings.settings.checkupMutedIds ?? [])
+const filteredIssues = computed(() => {
+  let list = sevFilter.value === 'all' ? issues.value : issues.value.filter((i: DiagnosticIssue) => i.severity === sevFilter.value)
+  list = list.filter((i: DiagnosticIssue) => !mutedIds.value.includes(i.id))
+  return list
+})
+async function muteIssue(issue: DiagnosticIssue) {
+  if (!await confirmDialog(t('checkup.muteConfirm', { id: issue.id }))) return
+  await settings.save({ checkupMutedIds: [...mutedIds.value, issue.id] })
+  toasts.success(t('checkup.mutedToast'))
+}
+async function unmuteAll() {
+  if (!mutedIds.value.length) return
+  if (!await confirmDialog(t('checkup.unmuteConfirm', { n: mutedIds.value.length }))) return
+  await settings.save({ checkupMutedIds: [] })
+  toasts.success(t('checkup.unmutedToast'))
+}
 const fmtDate = (d: string) => (d.length === 8 ? `${d.slice(4, 6)}-${d.slice(6)}` : d)
 
 // M55：健康分趋势导出 CSV（reports/ 落盘 + reveal）
@@ -381,6 +405,13 @@ onMounted(() => {
   <div class="card" v-if="issues.length" style="margin-top: 14px">
     <h3>
       {{ t('checkup.issues') }} ({{ issues.length }})
+      <button
+        v-if="mutedIds.length"
+        class="btn sm"
+        style="font-size: 10.5px; padding: 2px 8px; margin-right: 6px"
+        :title="t('checkup.unmuteHint')"
+        @click="unmuteAll"
+      >🔇 {{ t('checkup.mutedCount', { n: mutedIds.length }) }}</button>
       <span style="margin-left: 8px"></span>
       <button
         v-for="f in (['all', 'error', 'warn', 'info'] as const)"
@@ -412,6 +443,12 @@ onMounted(() => {
         <div style="font-weight: 600; font-size: 13px">{{ i.title }}</div>
         <div class="muted" style="font-size: 12px; margin-top: 2px">{{ i.detail }}</div>
       </div>
+      <button
+        class="btn sm"
+        style="font-size: 10.5px"
+        :title="t('checkup.muteHint')"
+        @click="muteIssue(i)"
+      >🔇</button>
       <button
         v-if="i.fixId"
         class="btn sm primary"

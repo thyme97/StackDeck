@@ -744,6 +744,7 @@ pub fn run_checks(
     check_crontab_syntax(cron_raw, &mut issues);
     check_cert_expiry(sites, &mut issues);
     check_wildcard_listeners(catalog, &mut issues);
+    check_outdated_services(catalog, &mut issues);
     let errors = issues.iter().filter(|i| i.severity == "error").count() as u32;
     let warns = issues.iter().filter(|i| i.severity == "warn").count() as u32;
     let score = (100u32).saturating_sub(errors * 15 + warns * 5);
@@ -1097,6 +1098,33 @@ fn fmt_ts_ms(ms: u64) -> String {
     let (y, m, d, h, mi, _s) = ymd_hms(ms / 1000);
     format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}")
 }
+
+/// 服务可用升级检查（M79）：brew outdated ∩ catalog 安装 formula → warn + 单条修复
+/// brew 不存在或命令失败时静默跳过（与磁盘检查同级容错）
+fn check_outdated_services(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
+    let Ok(list) = crate::brew_maintain::outdated() else {
+        return;
+    };
+    if list.is_empty() {
+        return;
+    }
+    for s in catalog.iter().flat_map(|g| &g.services) {
+        let Some(brew) = s.brew_name.as_deref() else {
+            continue;
+        };
+        if let Some(o) = list.iter().find(|x| x.name == brew) {
+            out.push(issue(
+                &format!("svc-outdated-{}", s.id),
+                "warn",
+                format!("{} 有可用升级（brew {} → {}）", s.id, o.installed, o.current),
+                "Homebrew 检测到新版本。可单条修复（brew upgrade），或在工具箱-Homebrew 中查看全部可升级项。".to_string(),
+                Some("upgrade-service"),
+                Some(s.id.to_string()),
+            ));
+        }
+    }
+}
+
 
 #[cfg(test)]
 mod tests {

@@ -1103,6 +1103,14 @@ export async function mockInvoke<T>(
             fixArg: null
           },
           {
+            id: 'svc-outdated-nginx',
+            severity: 'warn',
+            title: 'nginx 有可用升级（brew 1.27.3 → 1.27.4）',
+            detail: 'Homebrew 检测到新版本。可单条修复（brew upgrade），或在工具箱-Homebrew 中查看全部可升级项。',
+            fixId: 'upgrade-service',
+            fixArg: 'nginx'
+          },
+          {
             id: 'hosts-missing',
             severity: 'warn',
             title: '1 个站点域名未注册到 hosts',

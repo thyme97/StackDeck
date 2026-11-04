@@ -203,6 +203,7 @@ export interface ServiceGroup {
 }
 
 export interface AppSettings {
+  checkupMutedIds?: string[]
   theme: 'dark' | 'light' | 'system'
   locale: 'zh' | 'en'
   refreshSec: number
