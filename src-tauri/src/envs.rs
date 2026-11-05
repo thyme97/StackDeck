@@ -53,8 +53,9 @@ pub fn parse_env_nul(text: &str) -> Vec<EnvVar> {
 
 /// 解析 PATH 为目录条目（带存在性标记）
 pub fn parse_path_dirs(path_value: &str) -> Vec<PathDir> {
+    let sep = if cfg!(windows) { ';' } else { ':' };
     path_value
-        .split(':')
+        .split(sep)
         .filter(|s| !s.is_empty())
         .map(|d| PathDir {
             dir: d.to_string(),
@@ -69,7 +70,60 @@ fn login_shell() -> String {
 }
 
 /// 登录 shell 的完整环境（GUI 进程没有完整 PATH，这正是该功能的用途）
+/// WIN-ENV：解析 `Get-ChildItem Env: | Select Name,Value | ConvertTo-Json`（单对象/数组/空三种形态）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_env_json(text: &str) -> Vec<EnvVar> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) else {
+        return vec![];
+    };
+    let arr: Vec<serde_json::Value> = match v {
+        serde_json::Value::Array(a) => a,
+        serde_json::Value::Object(_) => vec![v],
+        _ => vec![],
+    };
+    arr.into_iter()
+        .filter_map(|it| {
+            let key = it.get("Name")?.as_str()?.to_string();
+            let value = it.get("Value").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if key.is_empty() {
+                None
+            } else {
+                Some(EnvVar { key, value })
+            }
+        })
+        .collect()
+}
+
 pub fn get_env_info() -> EnvInfo {
+    #[cfg(windows)]
+    {
+        // WIN-ENV：PowerShell 枚举环境变量（JSON 输出，值可含换行/逗号）；PATH 大小写不敏感
+        let shell = "powershell".to_string();
+        let out = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "Get-ChildItem Env: | Select-Object Name,Value | ConvertTo-Json -Compress",
+            ])
+            .output();
+        let vars = match out {
+            Ok(o) => parse_env_json(&String::from_utf8_lossy(&o.stdout)),
+            Err(_) => vec![],
+        };
+        let path_value = vars
+            .iter()
+            .find(|v| v.key.eq_ignore_ascii_case("PATH"))
+            .map(|v| v.value.clone())
+            .unwrap_or_default();
+        let path_dirs = parse_path_dirs(&path_value);
+        return EnvInfo {
+            shell,
+            vars,
+            path_dirs,
+        };
+    }
+    #[cfg(not(windows))]
+    {
     let shell = login_shell();
     let out = std::process::Command::new(&shell)
         .args(["-lc", "/usr/bin/env -0"])
@@ -88,6 +142,7 @@ pub fn get_env_info() -> EnvInfo {
         shell,
         vars,
         path_dirs,
+    }
     }
 }
 
@@ -184,6 +239,35 @@ pub fn registry_set_cmd(tool: String, url: String) -> Result<String, String> {
 #[tauri::command(async)]
 pub fn get_env_info_cmd() -> EnvInfo {
     get_env_info()
+}
+
+#[cfg(test)]
+mod win_tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_env_json() {
+        let arr = r#"[{"Name":"PATH","Value":"C:\\a;C:\\b"},{"Name":"EMPTY","Value":""}]"#;
+        let v = parse_env_json(arr);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].key, "PATH");
+        assert_eq!(v[0].value, "C:\\a;C:\\b");
+        assert_eq!(v[1].value, "");
+        // 单对象形态
+        let single = r#"{"Name":"X","Value":"1"}"#;
+        assert_eq!(parse_env_json(single).len(), 1);
+        // 非法/空
+        assert!(parse_env_json("not json").is_empty());
+        assert!(parse_env_json("[]").is_empty());
+    }
+
+    #[test]
+    fn test_parse_path_dirs_windows_sep() {
+        // mac 上构建：sep 逻辑由 cfg!(windows) 决定，此处仅验证 mac ':' 行为不回归
+        let v = parse_path_dirs("/opt/homebrew/bin:/usr/bin");
+        assert_eq!(v.len(), 2);
+        assert!(v.iter().all(|d| !d.dir.contains(';')));
+    }
 }
 
 #[cfg(test)]
