@@ -661,6 +661,20 @@ async function uninstallService() {
   }
 }
 
+// M133：清空日志文件（write_file 截断，确认后执行）
+async function clearLog() {
+  if (!logPath.value) return
+  const fname = logPath.value.split('/').pop() ?? ''
+  if (!await confirmDialog(t('svc.clearLogConfirm', { file: fname }))) return
+  try {
+    await invoke('write_file', { path: logPath.value, content: '' })
+    toasts.success(t('svc.clearLogDone'))
+    await refreshLog()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 // M86：日志尾部导出（复用 M71 落盘通道，prefix=log-<svc>）
 async function exportLog() {
   try {
@@ -1476,6 +1490,7 @@ onMounted(() => {
             <button class="btn sm" :title="t('svc.exportLogHint')" @click="exportLog">
               ⬇
             </button>
+            <button class="btn sm" :title="t('svc.clearLogHint')" :disabled="!logContent" @click="clearLog">🧹</button>
           </div>
           <div ref="logBoxEl" class="log-box" style="max-height: 420px; overflow-y: auto">
             <div v-if="!logContent" style="opacity: 0.5"> </div>

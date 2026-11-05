@@ -350,6 +350,8 @@
 | M129 MCP 第 43 工具 stackdeck_project_git_status（批量 git 分支/脏态，复用 M67 projects_git_status） | 功能丰富性 | P2 | 自主规划（AI 项目状态诊断） | ✅ 1.30.0 |
 | M130 体检新增 PATH 重复条目检查（同目录多次出现 → info + 合并建议，check_path 扩展 + 单测） | 功能丰富性 | P3 | 自主规划（上轮砍掉的本轮补上） | ✅ 1.31.0 |
 | M131 db_table_count 过滤联动（COUNT 带同源 WHERE，totalPages/行数随过滤正确；前端+mock 同步） | 功能丰富性 | P3 | 自主规划（M128 语义补全） | ✅ 1.31.0 |
+| M132 体检新增站点 SSL 证书文件缺失检查（ssl 启用站点 .pem/.key 缺失 → error + regen-cert 单条修复闭环） | 功能丰富性 | P2 | 自主规划（certs 通路 mcp_data_dir/sites/certs 已存在，无需 AppHandle） | ✅ 1.32.0 |
+| M133 服务详情日志「🧹 清空」（write_file truncate + 确认 + 刷新） | 操作性 | P3 | 自主规划（大日志运维） | ✅ 1.32.0 |
 | M112 服务日志行级高亮：ERROR/WARN 行红/黄着色（追日志快速定位问题行） | 界面美化 | P2 | 自主规划（追日志体验） | ✅ 1.25.0 |
 | M113 事件时间线行点击跳转对应服务详情 | 操作性 | P3 | 自主规划（事件溯源） | ✅ 1.25.0 |
 | M115 设置页 tab 记忆：进入设置停留在上次浏览的 tab（localStorage） | 操作性 | P3 | 自主规划 | ✅ 1.26.0 |

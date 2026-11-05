@@ -742,6 +742,7 @@ pub fn run_checks(
     disk_free_bytes: Option<u64>,
     overrides: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
     cron_raw: &str,
+    certs_dir: Option<&std::path::Path>,
 ) -> DiagnosticReport {
     let mut issues: Vec<DiagnosticIssue> = vec![];
     check_service_errors(catalog, &mut issues);
@@ -757,6 +758,7 @@ pub fn run_checks(
     check_override_port_conflicts(overrides, &mut issues);
     check_site_roots(sites, &mut issues);
     check_log_sizes(catalog, &mut issues);
+    check_site_certs(sites, certs_dir, &mut issues);
     check_backups_size(&mut issues);
     check_port_attribution(catalog, overrides, &mut issues);
     check_reports_size(&mut issues);
@@ -938,7 +940,7 @@ fn run_checks_inline() -> DiagnosticReport {
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    run_checks(&catalog, &sites, &groups, &env, &hosts_raw, disk_free, &overrides, &cron_raw)
+    run_checks(&catalog, &sites, &groups, &env, &hosts_raw, disk_free, &overrides, &cron_raw, None)
 }
 
 /// 诊断包另存为（M13）：生成内容写入用户指定路径
@@ -976,6 +978,7 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
     let hosts_raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
     let disk_free = disk_free_bytes("/");
     let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
+    let certs_dir = crate::mcp_data_dir().join("sites").join("certs");
     let cron_raw = std::process::Command::new(crate::crontab::crontab_bin())
         .args(["-l"])
         .output()
@@ -992,6 +995,7 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
         disk_free,
         &overrides,
         &cron_raw,
+        Some(&certs_dir),
     ))
 }
 
@@ -1121,6 +1125,43 @@ fn fmt_ts_ms(ms: u64) -> String {
 
 /// 服务可用升级检查（M79）：brew outdated ∩ catalog 安装 formula → warn + 单条修复
 /// brew 不存在或命令失败时静默跳过（与磁盘检查同级容错）
+/// 站点 SSL 证书文件缺失检查（M132）：ssl 启用且启用的站点，.pem/.key 必须存在
+/// 修复走 regen-cert（mkcert 重新生成）；certs_dir 传 None 时跳过（测试）
+fn check_site_certs(sites: &[Site], certs_dir: Option<&std::path::Path>, out: &mut Vec<DiagnosticIssue>) {
+    let Some(dir) = certs_dir else {
+        return;
+    };
+    for s in sites {
+        if !s.ssl || !s.enabled {
+            continue;
+        }
+        let crt = dir.join(format!("{}.pem", s.domain));
+        let key = dir.join(format!("{}.key", s.domain));
+        let mut missing: Vec<&str> = vec![];
+        if !crt.exists() {
+            missing.push("证书文件（.pem）");
+        }
+        if !key.exists() {
+            missing.push("私钥文件（.key）");
+        }
+        if missing.is_empty() {
+            continue;
+        }
+        out.push(issue(
+            &format!("site-cert-missing-{}", s.domain),
+            "error",
+            format!("站点 {} 缺少 SSL {}", s.domain, missing.join("与")),
+            format!(
+                "nginx 已启用 ssl 但 {} 缺失，https://{} 会握手失败。可单条修复重新生成（mkcert），或在站点页关闭 SSL。",
+                missing.join("、"),
+                s.domain
+            ),
+            Some("regen-cert"),
+            Some(s.domain.clone()),
+        ));
+    }
+}
+
 fn check_outdated_services(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
     let Ok(list) = crate::brew_maintain::outdated() else {
         return;
@@ -1317,6 +1358,43 @@ mod tests {
     }
 
     #[test]
+    fn test_check_site_certs_missing() {
+        let dir = std::env::temp_dir().join("stackdeck-cert-check-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mk = |json: &str| -> crate::sites::Site { serde_json::from_str(json).unwrap() };
+        let site = mk(
+            r#"{"id":"a","domain":"t1.test","server":"nginx","root":"/tmp","port":443,"php":false,"ssl":true,"enabled":true,"created_at":0}"#,
+        );
+        let sites = vec![site];
+        let mut out = vec![];
+        check_site_certs(&sites, Some(&dir), &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(out[0].id, "site-cert-missing-t1.test");
+        assert_eq!(out[0].severity, "error");
+        assert_eq!(out[0].fix_id.as_deref(), Some("regen-cert"));
+        assert_eq!(out[0].fix_arg.as_deref(), Some("t1.test"));
+        std::fs::write(dir.join("t1.test.pem"), b"x").unwrap();
+        std::fs::write(dir.join("t1.test.key"), b"x").unwrap();
+        let mut out2 = vec![];
+        check_site_certs(&sites, Some(&dir), &mut out2);
+        assert!(out2.is_empty());
+        let site2 = mk(
+            r#"{"id":"b","domain":"t2.test","server":"nginx","root":"/tmp","port":80,"php":false,"ssl":false,"enabled":true,"created_at":0}"#,
+        );
+        let mut out3 = vec![];
+        check_site_certs(&[site2], Some(&dir), &mut out3);
+        assert!(out3.is_empty());
+        let site3 = mk(
+            r#"{"id":"c","domain":"t3.test","server":"nginx","root":"/tmp","port":443,"php":false,"ssl":true,"enabled":true,"created_at":0}"#,
+        );
+        let mut out4 = vec![];
+        check_site_certs(&[site3], None, &mut out4);
+        assert!(out4.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_check_path_duplicates() {
         let env = crate::envs::EnvInfo {
             path_dirs: vec![
@@ -1450,6 +1528,7 @@ mod tests {
             None,
             &std::collections::HashMap::new(),
             "",
+            None,
         );
         assert_eq!(report.score, 100);
     }
