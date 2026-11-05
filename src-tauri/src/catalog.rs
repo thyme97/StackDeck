@@ -37,6 +37,19 @@ pub enum Kind {
     Runtime,
 }
 
+/// WIN-W2b：Windows SCM 服务名映射（id → SCM 服务名；未列出则 ScmBackend 回退 brew 名）。
+/// 初版为发行版默认安装名（MySQL MSI=MySQL80 等），由 Windows 实测报告回填修正。
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn win_scm_name(id: &str) -> Option<&'static str> {
+    match id {
+        "mysql" => Some("MySQL80"),
+        "mariadb" => Some("MariaDB"),
+        "postgresql" => Some("postgresql-x64-16"),
+        "redis" => Some("Memurai"),
+        _ => None,
+    }
+}
+
 pub struct ServiceDef {
     /// 唯一 id，如 "redis"
     pub id: &'static str,

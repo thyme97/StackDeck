@@ -865,8 +865,14 @@ fn run_sc(args: &[&str]) -> Result<String, String> {
 #[cfg(windows)]
 impl ServiceBackend for ScmBackend {
     fn action(&self, def: &ServiceDef, verb: &str) -> Result<(bool, String), String> {
-        let name = def.brew.first().copied().unwrap_or(def.id);
-        let state = || parse_sc_query(&run_sc(&["query", name]).unwrap_or_default());
+        let name = crate::catalog::win_scm_name(def.id)
+            .or_else(|| def.brew.first().copied())
+            .unwrap_or(def.id);
+        let first = run_sc(&["query", name]).unwrap_or_default();
+        if first.contains("1060") {
+            return Err(format!("SCM 服务 {name} 未安装（请先经 scoop/winget/安装器安装）"));
+        }
+        let state = || parse_sc_query(&first);
         let mut log: Vec<String> = vec![];
         match verb {
             "start" | "stop" | "restart" => {
@@ -1289,6 +1295,12 @@ pub fn service_process_detail(id: String) -> Result<Vec<ProcDetail>, String> {
 #[cfg(test)]
 mod scm_tests {
     use super::*;
+
+    #[test]
+    fn test_win_scm_name_mapping() {
+        assert_eq!(crate::catalog::win_scm_name("mysql"), Some("MySQL80"));
+        assert_eq!(crate::catalog::win_scm_name("nginx"), None, "无 SCM 服务的项回退 brew 名");
+    }
 
     #[test]
     fn test_parse_sc_query() {

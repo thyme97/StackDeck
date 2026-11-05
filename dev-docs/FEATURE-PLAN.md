@@ -386,6 +386,7 @@
 | WIN-C1 剪贴板监视 Windows 分支（PowerShell Get-Clipboard -Raw 替代 pbpaste，cfg 分离线程，严格 UTF-8） | 功能丰富性 | P1 | WIN-PORTING W2c 前置 | ✅ 0.35.0 |
 | WIN-C2 GitHub Actions CI（macos test/clippy 门禁 + windows cargo check matrix + 前端 vue-tsc/vitest/build） | 操作性 | P1 | ROADMAP v0.9（remote 已建立） | ✅ 0.35.0 |
 | WIN-W2b ScmBackend 服务控制：parse_sc_query + ScmBackend（start/stop/restart 经 sc，状态校验）+ service_backend 平台选择（scoop 清单映射后续） | 功能丰富性 | P1 | WIN-PORTING W2b | ✅ 0.35.0 |
+| WIN-W2b2 SCM 服务名映射（catalog::win_scm_name：mysql→MySQL80/mariadb→MariaDB/postgresql→postgresql-x64-16/redis→Memurai，未列出回退 brew 名）+ sc query 1060 未安装早退；初版清单待 Win 实测回填 | 功能丰富性 | P1 | WIN-PORTING W2b | ✅ 0.35.0 |
 | WIN-W2c 观测层 Windows 实现：ports（netstat -ano + tasklist CSV，kill=taskkill）、sysinfo/disk（CIM/PSDrive）+ cpu（LoadPercentage）/boot（DMTF LastBootUpTime）——解析纯函数 6 组 mac 可测 | 功能丰富性 | P1 | WIN-PORTING W2c | ✅ 0.35.0 |
 | WIN-W2c2 hosts 写入 UAC 提权（Windows 分支：生成临时 ps1 → Start-Process -Verb RunAs -PassThru 执行备份+覆盖，取消=已取消提示） | 操作性 | P2 | WIN-PORTING W2c | ✅ 0.35.0 |
 | WIN-W2c2b hosts 路径平台签名统一（报告 r2 根治：hosts_path/backup 全平台 PathBuf，script 模板 .display()，config_watch/util 测试同步） | 稳定性 | P1 | win-reports/2026-11-06-r2 | ✅ 0.35.0 |
