@@ -80,7 +80,8 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let data_dir = projects::app_data_dir(app);
     let locale = settings::load_locale(&data_dir);
     let enabled = tray::read_enabled_pub(&data_dir);
-    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[])?;
+    let (proxy_on, proxy_has_last) = crate::netproxy::tray_proxy_state();
+    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[], proxy_on, proxy_has_last)?;
 
     TrayIconBuilder::with_id("main-tray")
         .icon(app.default_window_icon().expect("missing app icon").clone())
@@ -92,6 +93,12 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             match id.as_str() {
                 "open" => show_main(app),
                 "quit" => app.exit(0),
+                "proxy:toggle" => {
+                    // MAC-T1：托盘代理开关（菜单 label 由前端轮询 update_tray_menu 刷新）
+                    std::thread::spawn(|| {
+                        let _ = crate::netproxy::toggle_from_tray();
+                    });
+                }
                 _ => {
                     if let Some(rest) = id.strip_prefix("svc:") {
                         let parts: Vec<&str> = rest.splitn(3, ':').collect();

@@ -58,6 +58,9 @@ fn label(locale: &str, key: &str) -> &'static str {
             "quit" => "退出",
             "start" => "启动",
             "stop" => "停止",
+            "proxyOn" => "系统代理：已开启（点击关闭）",
+            "proxyOff" => "系统代理：未开启（点击打开）",
+            "proxySetup" => "系统代理：未开启（先在工具箱配置）",
             _ => "重启",
         }
     }
@@ -75,10 +78,20 @@ pub fn build_tray_menu(
     locale: &str,
     enabled: &Option<Vec<String>>,
     order: &[String],
+    proxy_on: bool,
+    proxy_has_last: bool,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", label(locale, "open"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", label(locale, "quit"), true, None::<&str>)?;
-    let mut builder = MenuBuilder::new(app).item(&open).separator();
+    let proxy_label = if proxy_on {
+        label(locale, "proxyOn")
+    } else if proxy_has_last {
+        label(locale, "proxyOff")
+    } else {
+        label(locale, "proxySetup")
+    };
+    let proxy_item = MenuItem::with_id(app, "proxy:toggle", proxy_label, true, None::<&str>)?;
+    let mut builder = MenuBuilder::new(app).item(&open).item(&proxy_item).separator();
     for def in tray_services(enabled, order) {
         let id = def.id;
         let marker = if running.iter().any(|r| r == id) { "●" } else { "○" };
@@ -109,7 +122,9 @@ pub fn update_tray_menu(app: tauri::AppHandle, running: Vec<String>) -> Result<(
     let locale = read_locale(&data_dir);
     let enabled = read_enabled(&data_dir);
     let order = crate::settings::load_service_order(&data_dir);
-    let menu = build_tray_menu(&app, &running, &locale, &enabled, &order).map_err(|e| e.to_string())?;
+    let (proxy_on, proxy_has_last) = crate::netproxy::tray_proxy_state();
+    let menu = build_tray_menu(&app, &running, &locale, &enabled, &order, proxy_on, proxy_has_last)
+        .map_err(|e| e.to_string())?;
     tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
     Ok(())
 }

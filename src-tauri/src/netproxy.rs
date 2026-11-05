@@ -260,6 +260,44 @@ fn win_apply(enable: bool, host: &str, port: u16) -> Result<(), String> {
     }
 }
 
+/// MAC-T1：上次开启代理的参数（托盘开关用；enable 成功时后端写入）
+fn write_last(service: &str, host: &str, port: u16) {
+    let dir = crate::mcp_data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let data = serde_json::json!({ "service": service, "host": host, "port": port });
+    let _ = std::fs::write(dir.join("proxy-last.json"), data.to_string());
+}
+
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+fn last_params() -> Option<(String, String, u16)> {
+    let dir = crate::mcp_data_dir();
+    let raw = std::fs::read_to_string(dir.join("proxy-last.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    Some((
+        v.get("service")?.as_str()?.to_string(),
+        v.get("host")?.as_str()?.to_string(),
+        v.get("port")?.as_u64()? as u16,
+    ))
+}
+
+/// MAC-T1：托盘菜单渲染所需状态（开启中？有无上次参数？）
+pub fn tray_proxy_state() -> (bool, bool) {
+    let on = status().http.enabled;
+    (on, last_params().is_some())
+}
+
+/// MAC-T1：托盘开关切换。开启中→关闭（恢复快照）；关闭中→用上次参数开启（无参数则报错引导配置）
+pub fn toggle_from_tray() -> Result<ProxyStatus, String> {
+    let cur = status();
+    if cur.http.enabled {
+        return disable_proxy("tray");
+    }
+    let Some((svc, host, port)) = last_params() else {
+        return Err("请先在 工具箱-环境-系统代理 配置并开启一次代理".into());
+    };
+    enable_proxy(&svc, &host, port)
+}
+
 /// 系统代理状态
 pub fn status() -> ProxyStatus {
     #[cfg(windows)]
@@ -277,6 +315,7 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
     {
         let _ = service; // Windows 单一系统级代理，无 per-service 概念
         win_apply(true, host, port)?;
+        write_last(service, host, port);
         return Ok(win_status());
     }
     #[cfg(not(windows))]
@@ -293,6 +332,7 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
     let dir = crate::mcp_data_dir();
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("proxy-snapshot.json"), serde_json::to_string_pretty(&cur).unwrap());
+    write_last(service, host, port);
     Ok(current_status())
     }
 }
