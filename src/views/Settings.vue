@@ -15,6 +15,33 @@ import Modal from '../components/Modal.vue'
 import FileViewer from '../components/FileViewer.vue'
 
 const settings = useSettingsStore()
+
+// ⬆ 自动更新（updater 插件；未配置 endpoints/签名时 check 会 reject → 提示）
+const updBusy = ref(false)
+const updMsg = ref('')
+async function checkUpdate() {
+  if (updBusy.value) return
+  updBusy.value = true
+  updMsg.value = ''
+  try {
+    const { check } = await import('@tauri-apps/plugin-updater')
+    const { relaunch } = await import('@tauri-apps/plugin-process')
+    const upd = await check()
+    if (!upd) {
+      updMsg.value = t('settings.upToDate')
+      return
+    }
+    updMsg.value = t('settings.updFound', { v: upd.version ?? '' })
+    await upd.downloadAndInstall()
+    updMsg.value = t('settings.updInstalled')
+    await new Promise((r) => setTimeout(r, 1200))
+    await relaunch()
+  } catch (e) {
+    updMsg.value = t('settings.updUnavailable')
+  } finally {
+    updBusy.value = false
+  }
+}
 const services = useServicesStore()
 const sites = useSitesStore()
 const toasts = useToastStore()
@@ -1102,6 +1129,12 @@ const tabs: { id: Tab; label: () => string }[] = [
   <div v-if="tab === 'about'" class="grid-2">
     <div class="card" style="grid-column: 1 / -1">
       <h3>{{ t('settings.about') }}</h3>
+      <div style="margin-top: 6px">
+        <button class="btn sm" :disabled="updBusy" :title="t('settings.checkUpdateHint')" @click="checkUpdate">
+          <span v-if="updBusy" class="spin"></span>⬆ {{ t('settings.checkUpdate') }}
+        </button>
+        <div v-if="updMsg" class="muted" style="font-size: 11.5px; margin-top: 6px">{{ updMsg }}</div>
+      </div>
       <p v-if="settings.appInfo?.os === 'windows'" class="muted" style="font-size: 11.5px; margin: 4px 0 0">{{ t('settings.winLimited') }}</p>
       <div class="info-grid">
         <div class="kv">

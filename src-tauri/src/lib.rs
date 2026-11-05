@@ -149,6 +149,9 @@ fn show_main(app: &tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        // ⬆ updater 插件（v2）注册已暂缓：无 plugins.updater 配置时插件 setup 失败导致进程启动即退（r_260 观察）。
+        // 启用步骤：①GitHub Secrets 配 TAURI_SIGNING_PRIVATE_KEY/PASSWORD ②tauri.conf.json 加 plugins.updater 段（pubkey 见 build.yml 注释）③此处恢复两行注册 ④Windows 测试机构建时也需签名密钥环境（届时与用户确认私钥分发方式）
+        // （依赖 tauri-plugin-updater/process 已在 Cargo.toml；前端「检查更新」UI 已就绪，未启用时点击提示「更新服务未就绪」）
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(settings::init(app.handle()));

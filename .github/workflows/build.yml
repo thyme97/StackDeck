@@ -51,6 +51,12 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # updater 签名（启用 plugins.updater 后必需）：仓库 Secrets 配置以下两项
+          # TAURI_SIGNING_PRIVATE_KEY = ~/.tauri/stackdeck-updater.key 文件内容（私钥不入库；公钥备用串见项目记忆）
+          # TAURI_SIGNING_PRIVATE_KEY_PASSWORD = 生成时设置的密码（当前为空串）
+          # 启用步骤：①Secrets 配好 ②tauri.conf.json 加 plugins.updater 段（pubkey + endpoint releases/latest/download/latest.json）③tag
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: .
           tauriScript: npx tauri
