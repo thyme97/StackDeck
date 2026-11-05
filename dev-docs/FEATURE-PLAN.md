@@ -391,3 +391,4 @@
 | WIN-W4 前端降级矩阵：app_info 加 os 字段；isWin 隐藏 Quick Look 👁×2 / PHP 扩展 tab / LaunchAgents 卡 / DNS 通配符卡；关于卡 Windows 限制提示 | 界面美化 | P2 | WIN-PORTING W4 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |
 | WIN-ENV 环境层 Windows 替代（env -0 → PowerShell 驱动变量枚举；系统代理 → 注册表 ProxyEnable） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ☐ |
+| WIN-PRJ 项目 dev server Windows 运行时（报告 r1 修复：cmd /C + CREATE_NEW_PROCESS_GROUP + kill_tree=taskkill /T；stop/start 跨平台闭环） | 稳定性 | P1 | win-reports/2026-11-06-r1 | ✅ 0.35.0 |
