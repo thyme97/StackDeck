@@ -387,7 +387,7 @@
 | WIN-C2 GitHub Actions CI（macos test/clippy 门禁 + windows cargo check matrix + 前端 vue-tsc/vitest/build） | 操作性 | P1 | ROADMAP v0.9（remote 已建立） | ✅ 0.35.0 |
 | WIN-W2b ScmBackend 服务控制：parse_sc_query + ScmBackend（start/stop/restart 经 sc，状态校验）+ service_backend 平台选择（scoop 清单映射后续） | 功能丰富性 | P1 | WIN-PORTING W2b | ✅ 0.35.0 |
 | WIN-W2c 观测层 Windows 实现：ports（netstat -ano + tasklist CSV，kill=taskkill）、sysinfo/disk（CIM/PSDrive）+ cpu（LoadPercentage）/boot（DMTF LastBootUpTime）——解析纯函数 6 组 mac 可测 | 功能丰富性 | P1 | WIN-PORTING W2c | ✅ 0.35.0 |
-| WIN-W2c2 hosts 写入 runas 提权 + System32/drivers/etc 路径常量核验（util::platform 已抽象） | 操作性 | P2 | WIN-PORTING W2c | ☐ |
-| WIN-W4 前端降级矩阵：is_windows 探测 + Quick Look/crontab/LaunchAgents/dnsmasq 入口隐藏 + scoop/winget 服务清单 | 界面美化 | P2 | WIN-PORTING W4 | ☐ |
+| WIN-W2c2 hosts 写入 UAC 提权（Windows 分支：生成临时 ps1 → Start-Process -Verb RunAs -PassThru 执行备份+覆盖，取消=已取消提示） | 操作性 | P2 | WIN-PORTING W2c | ✅ 0.35.0 |
+| WIN-W4 前端降级矩阵：app_info 加 os 字段；isWin 隐藏 Quick Look 👁×2 / PHP 扩展 tab / LaunchAgents 卡 / DNS 通配符卡；关于卡 Windows 限制提示 | 界面美化 | P2 | WIN-PORTING W4 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |
 | WIN-ENV 环境层 Windows 替代（env -0 → PowerShell 驱动变量枚举；系统代理 → 注册表 ProxyEnable） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ☐ |

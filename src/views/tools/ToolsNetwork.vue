@@ -10,6 +10,9 @@ import type { DnsResult, PingResult } from '../../types'
 import { t } from '../../i18n'
 
 const toasts = useToastStore()
+import { useSettingsStore } from '../../stores/settings'
+const settingsStore = useSettingsStore()
+const isWin = computed(() => settingsStore.appInfo?.os === 'windows')
 const { copy } = useCopy()
 
 const pingHost = ref('127.0.0.1')
@@ -466,7 +469,7 @@ const pick = (k: string) => section.value === KEY_TO_SECTION[k] && (curTabs.valu
     </div>
 
     <!-- DNS 通配符 -->
-    <div v-if="pick('dnsWild')" class="card">
+    <div v-if="pick('dnsWild') && !isWin" class="card">
       <h3>{{ t('tools.dnsWildTitle') }}</h3>
       <template v-if="dnsSt && dnsSt.installed">
         <div class="mono muted" style="font-size: 11.5px; margin-bottom: 8px">

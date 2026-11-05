@@ -82,7 +82,45 @@ pub fn read_hosts() -> HostsFile {
     }
 }
 
-/// 提权写入 hosts 的共享实现（写临时文件 → osascript 管理员覆盖，自动备份）
+/// WIN-W2c2：生成 Windows 提权执行脚本（备份 → 覆盖；纯函数，mac 可测）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_win_elevate_ps1(tmp: &str, target: &str, backup: &str) -> String {
+    format!(
+        "Copy-Item -LiteralPath '{tmp}' -Destination '{backup}' -Force\nCopy-Item -LiteralPath '{tmp}' -Destination '{target}' -Force\nexit 0"
+    )
+}
+
+/// WIN-W2c2：Windows UAC 提权写入（临时 ps1 → Start-Process -Verb RunAs -PassThru，退出码判定）
+#[cfg(windows)]
+fn elevated_write_hosts_windows(tmp_s: &str) -> Result<(), String> {
+    let target = crate::util::platform::hosts_path().to_string_lossy().into_owned();
+    let backup = crate::util::platform::hosts_backup_path().to_string_lossy().into_owned();
+    let ps1_path = format!("{tmp_s}.ps1");
+    let ps1 = build_win_elevate_ps1(tmp_s, &target, &backup);
+    std::fs::write(&ps1_path, &ps1).map_err(|e| format!("写提权脚本失败: {e}"))?;
+    let runner = format!(
+        "$p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{}'; exit $p.ExitCode",
+        ps1_path
+    );
+    let out = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &runner])
+        .output();
+    let _ = std::fs::remove_file(&ps1_path);
+    match out {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => {
+            let code = o.status.code().unwrap_or(-1);
+            if code == 1 {
+                Err("已取消：未获得管理员授权（UAC）".into())
+            } else {
+                Err(format!("hosts 提权写入失败（exit {code}）"))
+            }
+        }
+        Err(e) => Err(format!("powershell 执行失败: {e}")),
+    }
+}
+
+/// 提权写入 hosts 的共享实现（写临时文件 → 管理员覆盖，自动备份；mac=osascript / win=UAC runas）
 pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
     if content.len() > 1_000_000 {
         return Err("hosts 内容过大，拒绝写入".into());
@@ -90,6 +128,14 @@ pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
     let tmp = std::env::temp_dir().join(format!("stackdeck_hosts_{}.tmp", std::process::id()));
     std::fs::write(&tmp, content).map_err(|e| format!("写临时文件失败: {e}"))?;
     let tmp_s = tmp.to_string_lossy().into_owned();
+    #[cfg(windows)]
+    {
+        let r = elevated_write_hosts_windows(&tmp_s);
+        let _ = std::fs::remove_file(&tmp);
+        return r;
+    }
+    #[cfg(not(windows))]
+    {
     let script = crate::util::platform::hosts_install_script(&crate::util::shell_quote(&tmp_s));
     let Some(osa) = crate::util::platform::osascript_path() else {
         let _ = std::fs::remove_file(&tmp);
@@ -108,6 +154,7 @@ pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
             return Err("已取消：未获得管理员授权".into());
         }
         Err(format!("保存失败: {msg}"))
+    }
     }
 }
 
@@ -141,6 +188,19 @@ pub fn restore_hosts_backup() -> Result<serde_json::Value, String> {
     } else {
         let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
         Err(format!("恢复失败（可能没有备份文件）: {msg}"))
+    }
+}
+
+#[cfg(test)]
+mod win_tests {
+    use super::*;
+
+    #[test]
+    fn test_build_win_elevate_ps1() {
+        let ps = build_win_elevate_ps1("C:\\Temp\\h.tmp", "C:\\Windows\\System32\\drivers\\etc\\hosts", "C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak");
+        assert!(ps.contains("Copy-Item -LiteralPath 'C:\\Temp\\h.tmp' -Destination 'C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak' -Force"));
+        assert!(ps.contains("-Destination 'C:\\Windows\\System32\\drivers\\etc\\hosts' -Force"));
+        assert!(ps.trim_end().ends_with("exit 0"));
     }
 }
 

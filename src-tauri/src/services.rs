@@ -1200,6 +1200,13 @@ pub fn switch_version(id: String, formula: String) -> Result<serde_json::Value, 
 
 #[tauri::command(async)]
 pub fn app_info(app: AppHandle) -> serde_json::Value {
+    let os = if cfg!(windows) {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
     let brew = brew_path();
     let brew_version = brew.as_ref().and_then(|bp| {
         run_capture(bp.to_string_lossy().as_ref(), &["--version"])
@@ -1213,6 +1220,7 @@ pub fn app_info(app: AppHandle) -> serde_json::Value {
             })
     });
     serde_json::json!({
+        "os": os,
         "name": app.package_info().name,
         "version": app.package_info().version.to_string(),
         "brewPath": brew.map(|p| p.to_string_lossy().into_owned()),

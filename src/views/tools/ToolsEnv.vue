@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 环境：npm / Composer 镜像源切换 + npm 全局包列表
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { invoke } from '../../api/client'
 import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
@@ -8,6 +8,9 @@ import { confirmDialog } from '../../composables/confirm'
 import { t } from '../../i18n'
 
 const toasts = useToastStore()
+import { useSettingsStore } from '../../stores/settings'
+const settingsStore = useSettingsStore()
+const isWin = computed(() => settingsStore.appInfo?.os === 'windows')
 
 const NPM_PRESETS = [
   { label: '官方', url: 'https://registry.npmjs.org/' },
@@ -228,7 +231,7 @@ async function loadGlobals() {
     </div>
 
     <!-- LaunchAgents 清单（F10） -->
-    <div v-if="pick('launchAgents')" class="card" style="grid-column: 1 / -1">
+    <div v-if="pick('launchAgents') && !isWin" class="card" style="grid-column: 1 / -1">
       <h3>{{ t('la.title') }}</h3>
       <div class="muted" style="font-size: 11.5px; margin-bottom: 8px">{{ t('la.hint') }}</div>
       <div style="display: flex; gap: 8px; margin-bottom: 8px">

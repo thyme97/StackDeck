@@ -292,6 +292,7 @@ export interface EnvInfo {
 }
 
 export interface AppInfo {
+  os: string
   name: string
   version: string
   brewPath: string | null

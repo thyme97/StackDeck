@@ -407,6 +407,7 @@ let mockSettingsState: Record<string, unknown> = {
 }
 
 const appInfo: AppInfo = {
+  os: 'macos',
   name: 'StackDeck',
   version: '0.35.0',
   brewPath: '/opt/homebrew/bin/brew',
@@ -619,7 +620,7 @@ export async function mockInvoke<T>(
       return { ok: true, output: `${id} ${args.action} (mock)` } as T
     }
     case 'app_info':
-      return appInfo as T
+      return { ...appInfo, os: localStorage.getItem('mockOs') ?? 'macos' } as T
     case 'get_ports': {
       const list = structuredClone(ports) as PortEntry[]
       // 测试钩子：window.__flipPort 指定端口按调用次数交替出现/消失，用于验证关注端口通知

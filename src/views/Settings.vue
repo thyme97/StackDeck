@@ -1102,6 +1102,7 @@ const tabs: { id: Tab; label: () => string }[] = [
   <div v-if="tab === 'about'" class="grid-2">
     <div class="card" style="grid-column: 1 / -1">
       <h3>{{ t('settings.about') }}</h3>
+      <p v-if="settings.appInfo?.os === 'windows'" class="muted" style="font-size: 11.5px; margin: 4px 0 0">{{ t('settings.winLimited') }}</p>
       <div class="info-grid">
         <div class="kv">
           <span class="k">StackDeck</span>

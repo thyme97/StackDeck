@@ -25,6 +25,8 @@ import ObjectBrowser from './ObjectBrowser.vue'
 import Sparkline from '../components/Sparkline.vue'
 
 const services = useServicesStore()
+// WIN-W4：Windows 首版隐藏 Quick Look / PHP 扩展（settings 实例复用本文件既有 const settings）
+const isWin = computed(() => settings.appInfo?.os === 'windows')
 const settings = useSettingsStore()
 const toasts = useToastStore()
 const { copy } = useCopy()
@@ -1166,7 +1168,7 @@ onMounted(() => {
         <button v-if="selected.id === 'mongodb'" class="tab" :class="{ active: tab === 'mongo' }" @click="tab = 'mongo'">
           {{ t('svc.mongoBrowser') }}
         </button>
-        <button v-if="selected.id === 'php'" class="tab" :class="{ active: tab === 'ext' }" @click="tab = 'ext'">
+        <button v-if="selected.id === 'php' && !isWin" class="tab" :class="{ active: tab === 'ext' }" @click="tab = 'ext'">
           {{ t('svc.extensions') }}
         </button>
         <button v-if="['mysql', 'mariadb', 'postgresql'].includes(selected.id)" class="tab" :class="{ active: tab === 'db' }" @click="tab = 'db'">
@@ -1441,7 +1443,7 @@ onMounted(() => {
             <button class="btn sm" style="font-size: 10px" :title="t('svc.diffToL')" @click="sendToDiff(c.path, 'L')">→L</button>
             <button class="btn sm" style="font-size: 10px" :title="t('svc.diffToR')" @click="sendToDiff(c.path, 'R')">→R</button>
             <button class="btn sm" :title="t('edit.open')" @click="editingFile = c.path">✎</button>
-            <button class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: c.path }).catch((e) => toasts.error(String(e)))">
+            <button v-if="!isWin" class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: c.path }).catch((e) => toasts.error(String(e)))">
               👁
             </button>
             <button class="btn sm" @click="invoke('open_text', { path: c.path }).catch((e) => toasts.error(String(e)))">
@@ -1478,7 +1480,7 @@ onMounted(() => {
             <button class="btn sm" :title="t('common.view')" @click="viewingFile = logPath">
               {{ t('common.view') }}
             </button>
-            <button class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: logPath }).catch((e) => toasts.error(String(e)))">
+            <button v-if="!isWin" class="btn sm" :title="t('svc.quickLook')" @click="invoke('quick_look', { path: logPath }).catch((e) => toasts.error(String(e)))">
               👁
             </button>
             <button class="btn sm" @click="invoke('reveal_path', { path: logPath }).catch((e) => toasts.error(String(e)))">
