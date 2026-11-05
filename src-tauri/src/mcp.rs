@@ -254,6 +254,18 @@ fn tool_defs() -> Vec<Value> {
             &["serviceId", "port", "name"],
         ),
         tool(
+            "stackdeck_db_count",
+            "只读统计表行数（COUNT(*)，可带与 db_rows 一致的 filter 子串过滤）",
+            json!({
+                "serviceId": { "type": "string", "description": "服务 id：mysql / mariadb / postgresql" },
+                "port": { "type": "number", "description": "端口" },
+                "name": { "type": "string", "description": "数据库名" },
+                "table": { "type": "string", "description": "表名" },
+                "filter": { "type": "string", "description": "可选：行过滤子串（全列 LIKE）" }
+            }),
+            &["serviceId", "port", "name", "table"],
+        ),
+        tool(
             "stackdeck_db_rows",
             "只读预览表数据（LIMIT+OFFSET 分页，返回列名与行）",
             json!({
@@ -706,6 +718,28 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
         }
+        "stackdeck_db_count" => {
+            let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
+                return Err((-32602, "serviceId 必填".into()));
+            };
+            let port = args.get("port").and_then(|v| v.as_u64()).unwrap_or(0) as u16;
+            let Some(name) = args.get("name").and_then(|v| v.as_str()) else {
+                return Err((-32602, "name 必填".into()));
+            };
+            let Some(table) = args.get("table").and_then(|v| v.as_str()) else {
+                return Err((-32602, "table 必填".into()));
+            };
+            if port == 0 {
+                return Err((-32602, "port 必填".into()));
+            }
+            let filter = args.get("filter").and_then(|v| v.as_str()).map(String::from);
+            match crate::db_browser::table_count(service_id, port, name, table, filter.as_deref()) {
+                Ok(n) => Ok(text_content(json!({
+                    "serviceId": service_id, "database": name, "table": table, "count": n
+                }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
         "stackdeck_db_rows" => {
             let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
                 return Err((-32602, "serviceId 必填".into()));
@@ -1038,7 +1072,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 43);
+        assert_eq!(tools.len(), 44);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
@@ -1149,6 +1183,7 @@ mod tests {
             ("stackdeck_checkup_diff_report", json!({"nameA":"auto-checkup-20990101.md","nameB":"auto-checkup-20990102.md"})),
             ("stackdeck_read_file", json!({"path":"/etc/hosts"})),
             ("stackdeck_project_git_status", json!({"paths":["/tmp"]})),
+            ("stackdeck_db_count", json!({"serviceId":"mysql","port":59999,"name":"d","table":"t"})),
             ("stackdeck_write_file", json!({"path":"/tmp/stackdeck-smoke.txt","content":"x"})),
         ];
         for n in &names {

@@ -27,7 +27,7 @@ async function exportCrontab() {
 
 // 语义预览：对每条 cron 表达式调用后端描述器
 const nextRuns = ref<(number | null)[]>([])
-const previews = ref<{ expr: string; desc: string }[]>([])
+const previews = ref<{ expr: string; desc: string; lineIdx: number }[]>([])
 let previewTimer: number | undefined
 
 function schedulePreview() {
@@ -36,19 +36,21 @@ function schedulePreview() {
 }
 
 async function runPreview() {
-  const exprs = content.value
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('#'))
-    .map((l) => l.split('#')[0].trim())
-    .filter(Boolean)
+  const lines = content.value.split('\n')
+  const entries = lines
+    .map((raw, idx) => ({ raw, idx }))
+    .filter(({ raw }) => {
+      const tr = raw.trim()
+      return tr && !tr.startsWith('#') && tr.split('#')[0].trim()
+    })
+  const exprs = entries.map(({ raw }) => raw.split('#')[0].trim())
   if (!exprs.length) {
     previews.value = []
     return
   }
   try {
     const descs = await invoke<string[]>('describe_cron', { exprs })
-    previews.value = exprs.map((expr, i) => ({ expr, desc: descs[i] ?? '' }))
+    previews.value = exprs.map((expr, i) => ({ expr, desc: descs[i] ?? '', lineIdx: entries[i].idx }))
     // F39：下次触发时间（逐表达式，失败为 null）
     try {
       const nexts = await invoke<(number | null)[]>('cron_next_batch', { exprs })
@@ -60,6 +62,36 @@ async function runPreview() {
     previews.value = []
   }
 }
+
+// M136：行级禁用（注释停用）/恢复
+function toggleLine(idx: number) {
+  const lines = content.value.split('\n')
+  if (!lines[idx]?.trim() || lines[idx].trim().startsWith('#')) return
+  lines[idx] = `# ${lines[idx]}`
+  content.value = lines.join('\n')
+  schedulePreview()
+}
+function restoreLine(idx: number) {
+  const lines = content.value.split('\n')
+  if (!lines[idx]?.trim().startsWith('#')) return
+  lines[idx] = lines[idx].replace(/^(\s*)#+\s?/, '$1')
+  content.value = lines.join('\n')
+  schedulePreview()
+}
+// 已注释且正文像 cron 表达式（≥5 字段）的行
+const disabledCrons = computed(() =>
+  content.value
+    .split('\n')
+    .map((raw, idx) => ({ raw, idx }))
+    .filter(({ raw }) => {
+      const tr = raw.trim()
+      if (!tr.startsWith('#')) return false
+      const body = tr.replace(/^#+\s?/, '')
+      if (!body || body.startsWith('#')) return false
+      return body.split('#')[0].trim().split(/\s+/).length >= 5
+    })
+    .map(({ raw, idx }) => ({ idx, expr: raw.replace(/^#+\s?/, '').split('#')[0].trim() }))
+)
 
 const previewList = computed(() => previews.value)
 
@@ -288,8 +320,18 @@ onMounted(() => {
           <span class="mono" style="font-size: 11.5px; flex: none">{{ p.expr }}</span>
           <span style="flex: 1"></span>
           <span class="tag info" style="font-size: 10.5px">{{ p.desc || '—' }}</span>
+          <button class="btn sm" style="font-size: 10px; padding: 1px 8px" :title="t('crontab.disableRow')" @click="toggleLine(p.lineIdx)">⏸</button>
         </div>
       </div>
+    </div>
+
+    <div v-if="disabledCrons.length" class="card">
+      <h3>⏸ {{ t('crontab.disabledRows') }} <span class="muted" style="font-size: 11px; font-weight: 400">{{ disabledCrons.length }}</span></h3>
+      <div v-for="d in disabledCrons" :key="d.idx" class="path-row" style="padding: 5px 10px">
+        <span class="mono muted" style="font-size: 11.5px; flex: 1">{{ d.expr }}</span>
+        <button class="btn sm" style="font-size: 10.5px" :title="t('crontab.enableRow')" @click="restoreLine(d.idx)">▶</button>
+      </div>
+      <p class="muted" style="font-size: 11px; margin-top: 6px">{{ t('crontab.disabledHint') }}</p>
     </div>
 
     <div class="card">
