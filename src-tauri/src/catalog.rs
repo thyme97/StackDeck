@@ -39,7 +39,7 @@ pub enum Kind {
 
 /// WIN-W2b：Windows SCM 服务名映射（id → SCM 服务名；未列出则 ScmBackend 回退 brew 名）。
 /// 初版为发行版默认安装名（MySQL MSI=MySQL80 等），由 Windows 实测报告回填修正。
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
 pub fn win_scm_name(id: &str) -> Option<&'static str> {
     match id {
         "mysql" => Some("MySQL80"),
@@ -52,7 +52,7 @@ pub fn win_scm_name(id: &str) -> Option<&'static str> {
 
 /// WIN-W2b3：scoop shim 可执行文件探测（SCOOP 环境变量 → HOME → USERPROFILE 三级回退）
 /// 纯函数层：运行时接线（ScmBackend 未装 SCM 时的备选启动路径）待 Windows 实测数据后启用
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
 pub fn scoop_shim_path(name: &str) -> Option<std::path::PathBuf> {
     let base = std::env::var("SCOOP")
         .ok()
@@ -72,7 +72,7 @@ pub fn scoop_shim_path(name: &str) -> Option<std::path::PathBuf> {
 }
 
 /// WIN-W2b3：Windows 服务存在形态（SCM 服务 / scoop shim / 未安装）
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
 #[derive(Debug, Clone, PartialEq)]
 pub enum WinPresence {
     /// SCM 服务名（sc query 可控）
@@ -85,7 +85,7 @@ pub enum WinPresence {
 
 /// WIN-W2b3：结构化判定（SCM 名映射优先，未命中且 shim 存在则 scoop 形态）
 /// SCM 查询本身需 Windows 运行时——查询结果由调用方传入（本函数保持纯函数可测）
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
 pub fn win_presence_with(scm_query_found: bool, def: &ServiceDef) -> WinPresence {
     if scm_query_found {
         let name = win_scm_name(def.id)
