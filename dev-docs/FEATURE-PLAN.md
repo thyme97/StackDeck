@@ -390,6 +390,8 @@
 | WIN-W2c2 hosts 写入 UAC 提权（Windows 分支：生成临时 ps1 → Start-Process -Verb RunAs -PassThru 执行备份+覆盖，取消=已取消提示） | 操作性 | P2 | WIN-PORTING W2c | ✅ 0.35.0 |
 | WIN-W2c2b hosts 路径平台签名统一（报告 r2 根治：hosts_path/backup 全平台 PathBuf，script 模板 .display()，config_watch/util 测试同步） | 稳定性 | P1 | win-reports/2026-11-06-r2 | ✅ 0.35.0 |
 | WIN-W4 前端降级矩阵：app_info 加 os 字段；isWin 隐藏 Quick Look 👁×2 / PHP 扩展 tab / LaunchAgents 卡 / DNS 通配符卡；关于卡 Windows 限制提示 | 界面美化 | P2 | WIN-PORTING W4 | ✅ 0.35.0 |
+| WIN-PKG Windows 打包（bundle targets 加 nsis + webviewInstallMode downloadBootstrapper + NSIS 双语言选择器） | 操作性 | P2 | ROADMAP v1.1 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |
-| WIN-ENV 环境层 Windows 替代（env -0 → PowerShell 驱动变量枚举；系统代理 → 注册表 ProxyEnable） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ☐ |
+| WIN-ENVa 环境变量枚举 Windows 分支（Get-ChildItem Env: → ConvertTo-Json，parse_env_json 纯函数；PATH 分隔符 ';' 平台感知 + 大小写不敏感） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ✅ 0.35.0 |
+| WIN-ENVb 系统代理 Windows 替代（注册表 ProxyEnable/ProxyServer 读写替代 networksetup） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ☐ |
 | WIN-PRJ 项目 dev server Windows 运行时（报告 r1 修复：cmd /C + CREATE_NEW_PROCESS_GROUP + kill_tree=taskkill /T；stop/start 跨平台闭环） | 稳定性 | P1 | win-reports/2026-11-06-r1 | ✅ 0.35.0 |
