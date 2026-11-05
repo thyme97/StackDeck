@@ -395,6 +395,7 @@
 | WIN-W2c2d 警告清零续（报告 r4 的 2 个：envs parse_env_nul/login_shell 同款注解） | 稳定性 | P3 | win-reports/2026-11-06-r4 | ✅ 0.35.0 |
 | WIN-W4 前端降级矩阵：app_info 加 os 字段；isWin 隐藏 Quick Look 👁×2 / PHP 扩展 tab / LaunchAgents 卡 / DNS 通配符卡；关于卡 Windows 限制提示 | 界面美化 | P2 | WIN-PORTING W4 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（bundle targets 加 nsis + webviewInstallMode downloadBootstrapper + NSIS 双语言选择器） | 操作性 | P2 | ROADMAP v1.1 | ✅ 0.35.0 |
+| WIN-C2b build.yml 通道修正（r4 报告 NSIS 产物闭环后核对：permissions contents:write 补齐——否则 tauri-action 建 Release 403；msi 上传路径 if-no-files-found 容错；过时注释刷新） | 操作性 | P1 | 自查（CI/打包管线） | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |
 | WIN-ENVa 环境变量枚举 Windows 分支（Get-ChildItem Env: → ConvertTo-Json，parse_env_json 纯函数；PATH 分隔符 ';' 平台感知 + 大小写不敏感） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ✅ 0.35.0 |
 | WIN-ENVb 系统代理 Windows 替代（注册表 HKCU Internet Settings：parse_reg_query 纯函数 3 组 mac 可测 + win_status/win_apply reg add 读写 + enable/disable/services 平台分发；已知限制：写后需网络栈刷新才全局生效） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ✅ 0.35.0 |
