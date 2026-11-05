@@ -50,6 +50,24 @@ pub fn exe_name(name: &str) -> String {
     format!("{name}{}", exe_suffix())
 }
 
+/// 经用户登录+交互 shell 解析命令路径（FB2：nvm 等在 ~/.zshrc 初始化，
+/// GUI/launchd 进程 PATH 不含 → $SHELL -lic 加载 rc 后 command -v）
+pub fn shell_which(cmd: &str) -> Option<PathBuf> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let out = Command::new(&shell)
+        .args(["-lic", &format!("command -v {cmd}")])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if p.is_empty() || !p.starts_with('/') {
+        return None;
+    }
+    Some(PathBuf::from(p))
+}
+
 /// 一次会话内的 which 缓存
 static BIN_CACHE: OnceLock<std::sync::Mutex<std::collections::HashMap<String, Option<PathBuf>>>> =
     OnceLock::new();
@@ -163,6 +181,13 @@ mod tests {
     fn test_shell_quote() {
         assert_eq!(shell_quote("abc"), "'abc'");
         assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+    }
+
+    #[test]
+    fn test_shell_which_ls() {
+        let p = shell_which("ls").expect("shell -lic 应能解析 ls");
+        assert!(p.exists(), "{p:?}");
+        assert!(shell_which("stackdeck-no-such-cmd-xyz").is_none());
     }
 
     #[test]

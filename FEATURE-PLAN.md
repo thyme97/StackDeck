@@ -354,6 +354,10 @@
 | M133 服务详情日志「🧹 清空」（write_file truncate + 确认 + 刷新） | 操作性 | P3 | 自主规划（大日志运维） | ✅ 1.32.0 |
 | M135 MCP 第 44 工具 stackdeck_db_count（COUNT(*) 统计，filter 与 db_rows 同源） | 功能丰富性 | P3 | 自主规划（AI 取数补全） | ✅ 1.33.0 |
 | M136 计划任务行级禁用/恢复（预览行 ⏸ 注释停用 + 已禁用区 ▶ 恢复，编辑后需手动保存） | 操作性 | P3 | 自主规划（cron 运维高频） | ✅ 1.33.0 |
+| FB1 修复磁盘扫描后页面空白（DiskOverview 缺 serde camelCase → top_files≠topFiles 渲染抛错崩掉整棵 Vue 树，后续页面全空白） | 稳定性 | P1 | 用户反馈（文件/SQLite/diff/分享空白同根因） | ✅ 1.34.0 |
+| FB2 修复工具箱 npm「未找到」（find_binary 只扫固定目录，nvm 在 ~/.zshrc 初始化、GUI 进程 PATH 不含 → shell_which 经 $SHELL -lic 兜底；composer 同） | 稳定性 | P1 | 用户反馈 | ✅ 1.34.0 |
+| FB3 剪贴板乱码（from_utf8_lossy 把二进制剪贴板内容转 U+FFFD 落盘 → strict UTF-8 采样 + 加载过滤自愈 + 采样守卫） | 稳定性 | P1 | 用户反馈 | ✅ 1.34.0 |
+| FB4 暗色主题层级对比度（bg/panel/border 全组拉开：page 更深、panel 提亮、border 增强） | 界面美化 | P1 | 用户反馈 | ✅ 1.34.0 |
 | M112 服务日志行级高亮：ERROR/WARN 行红/黄着色（追日志快速定位问题行） | 界面美化 | P2 | 自主规划（追日志体验） | ✅ 1.25.0 |
 | M113 事件时间线行点击跳转对应服务详情 | 操作性 | P3 | 自主规划（事件溯源） | ✅ 1.25.0 |
 | M115 设置页 tab 记忆：进入设置停留在上次浏览的 tab（localStorage） | 操作性 | P3 | 自主规划 | ✅ 1.26.0 |

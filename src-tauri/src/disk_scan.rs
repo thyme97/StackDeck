@@ -17,6 +17,7 @@ pub struct BigFile {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiskOverview {
     pub dirs: Vec<DirEntryInfo>,
     pub top_files: Vec<BigFile>,

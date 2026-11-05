@@ -294,7 +294,7 @@ pub fn npm_globals_upgrade(names: Vec<String>) -> Result<String, String> {
     if sanitized.is_empty() {
         return Err("包名非法".into());
     }
-    let Some(bin) = crate::util::find_binary("npm", false) else {
+    let Some(bin) = crate::util::find_binary("npm", false).or_else(|| crate::util::shell_which("npm")) else {
         return Err("未找到 npm".into());
     };
     let mut args: Vec<String> = vec!["install".into(), "-g".into()];
@@ -318,7 +318,7 @@ pub fn npm_globals_upgrade(names: Vec<String>) -> Result<String, String> {
 
 #[tauri::command(async)]
 pub fn npm_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
-    let Some(bin) = crate::util::find_binary("npm", false) else {
+    let Some(bin) = crate::util::find_binary("npm", false).or_else(|| crate::util::shell_which("npm")) else {
         return Err("未找到 npm".into());
     };
     let out = std::process::Command::new(bin)
@@ -349,7 +349,7 @@ pub fn parse_composer_globals(text: &str) -> Vec<NpmGlobal> {
 
 #[tauri::command(async)]
 pub fn composer_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
-    let Some(bin) = crate::util::find_binary("composer", false) else {
+    let Some(bin) = crate::util::find_binary("composer", false).or_else(|| crate::util::shell_which("composer")) else {
         return Err("未找到 Composer".into());
     };
     let out = std::process::Command::new(bin)

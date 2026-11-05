@@ -25,10 +25,23 @@ pub fn load_items() -> Vec<ClipItem> {
 fn load_items_at(path: &std::path::Path) -> Vec<ClipItem> {
     match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str::<ClipboardStore>(&text)
-            .map(|s| s.items)
+            .map(|s| s.items.into_iter().filter(|i| is_clean_text(&i.text)).collect())
             .unwrap_or_default(),
         Err(_) => vec![],
     }
+}
+
+/// 文本洁净度（FB3）：含 U+FFFD（历史 lossy 乱码）或控制字符占比 >20% 视为非文本
+fn is_clean_text(s: &str) -> bool {
+    if s.contains('\u{FFFD}') {
+        return false;
+    }
+    let total = s.chars().count();
+    if total == 0 {
+        return true;
+    }
+    let ctrl = s.chars().filter(|c| c.is_control() && *c != '\n' && *c != '\t').count();
+    (ctrl as f64) / (total as f64) <= 0.2
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -56,7 +69,7 @@ pub fn watch_enabled() -> bool {
 /// 采样一步（路径注入版，测试隔离用）：返回是否追加了新条目
 pub fn sample_once_at(path: &std::path::Path, text: &str, now_ts: u64) -> bool {
     let t = text.trim_end_matches('\n');
-    if t.is_empty() || t.len() > MAX_LEN {
+    if t.is_empty() || t.len() > MAX_LEN || !is_clean_text(t) {
         return false;
     }
     let mut items = load_items_at(path);
@@ -83,7 +96,12 @@ pub fn spawn_watcher() {
                 continue;
             }
             let text = match crate::util::run_capture("/usr/bin/pbpaste", &[]) {
-                Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
+                // FB3：二进制剪贴板内容（图片/文件引用等）不是合法 UTF-8 → 严格解码失败直接跳过，
+                // 不再用 from_utf8_lossy 生成 U+FFFD 乱码落盘
+                Ok(out) => match String::from_utf8(out.stdout) {
+                    Ok(s) => s,
+                    Err(_) => continue,
+                },
                 Err(_) => continue,
             };
             if text != last {
@@ -109,6 +127,37 @@ pub fn clipboard_list() -> Vec<ClipItem> {
 pub fn clipboard_clear() -> Result<(), String> {
     save_items(&[]);
     Ok(())
+}
+
+#[cfg(test)]
+mod fb3_tests {
+    use super::*;
+
+    #[test]
+    fn test_is_clean_text() {
+        assert!(is_clean_text("hello 世界"));
+        assert!(is_clean_text("line1\nline2\t"));
+        assert!(!is_clean_text("bad\u{FFFD}lossy"));
+        let binary = "a\u{0}b\u{1}c\u{2}d\u{3}e";
+        assert!(!is_clean_text(binary));
+        assert!(is_clean_text(""));
+    }
+
+    #[test]
+    fn test_sample_rejects_unclean() {
+        let dir = std::env::temp_dir().join("stackdeck-clip-fb3");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("clip.json");
+        assert!(!sample_once_at(&path, "bad\u{FFFD}text", 1));
+        assert!(!sample_once_at(&path, "a\u{0}b\u{0}c\u{0}d\u{0}", 2));
+        // 正常文本仍可入
+        assert!(sample_once_at(&path, "clean text", 3));
+        let items = load_items_at(&path);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].text, "clean text");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

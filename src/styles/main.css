@@ -1,12 +1,13 @@
 /* ============ StackDeck 设计体系 ============ */
 :root,
 :root[data-theme='dark'] {
-  --bg: #0b0e14;
-  --bg-sidebar: #0e1219;
-  --panel: #131824;
-  --panel-2: #171e2d;
-  --border: #232b3d;
-  --border-soft: #1c2333;
+  /* FB4：层级拉开——页面更深、卡片明显提亮、边框增强（对比过低难区分模块） */
+  --bg: #080b11;
+  --bg-sidebar: #0b0f18;
+  --panel: #161e2e;
+  --panel-2: #1c2539;
+  --border: #2d3a57;
+  --border-soft: #232e47;
   --text: #e6eaf2;
   --text-2: #9aa4b8;
   --text-3: #5d6880;
