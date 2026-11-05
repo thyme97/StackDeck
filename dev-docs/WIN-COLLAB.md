@@ -127,7 +127,8 @@ prompt:    ↓ 下方提示词原文照抄
 | --- | --- |
 | Node v24.14.0 / npm 11.9.0 | ✅ |
 | Git 2.55.0 | ✅ |
-| Rust stable（MSVC 目标） | 🔄 安装中 |
-| MSVC Build Tools（C++ workload + SDK） | 🔄 安装中 |
+| Rust stable 1.99.1（MSVC 目标） | ✅ 自定义布局：RUSTUP_HOME/CARGO_HOME 均在 `D:\development\` |
+| MSVC Build Tools | ✅ `D:\development\VS2022BuildTools`（链接验证待首个构建轮） |
 | WebView2 | ✅ Win11 内置 |
-| npm 依赖 | ⏳ 首次测试时 `npm install` |
+| npm 依赖 | ✅ 已装（202 包），前端基线全绿（build + vitest 30/30） |
+| 基线轮 | ✅ 2026-11-06-r1：工具链验证通过；cargo check 抓到 projects.rs 2 个 unix 专有 API 未门控（详见报告） |
