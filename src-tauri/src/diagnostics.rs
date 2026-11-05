@@ -2174,3 +2174,70 @@ pub fn checkup_trend_export_csv() -> Result<String, String> {
     std::fs::write(&path, csv).map_err(|e| format!("写入失败: {e}"))?;
     Ok(path.to_string_lossy().into_owned())
 }
+
+/// D1：诊断包一键导出（报障场景：JSON 聚合 → reports/bundle-<ts>.json，返回路径）
+#[tauri::command(async)]
+pub fn diagnostic_bundle() -> Result<String, String> {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let report = run_diagnostics()?;
+    let sys = crate::sysinfo::get_sysinfo();
+    let events = crate::settings::load_service_events(&crate::mcp_data_dir(), 50);
+    let catalog = crate::services::build_catalog(&crate::services::AppState::default());
+    let services: Vec<serde_json::Value> = catalog
+        .iter()
+        .flat_map(|g| g.services.iter())
+        .map(|s| {
+            serde_json::json!({
+                "id": s.id,
+                "installed": s.installed,
+                "running": s.running,
+                "ports": s.ports,
+            })
+        })
+        .collect();
+    let bundle = serde_json::json!({
+        "generatedAt": ts,
+        "os": if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" },
+        "sysinfo": {
+            "cpuUsage": sys.cpu_usage,
+            "memTotal": sys.mem_total,
+            "memUsed": sys.mem_used,
+            "diskUsedPct": sys.disk_used_pct,
+            "bootSecs": sys.boot_secs,
+        },
+        "checkup": {
+            "score": report.score,
+            "issues": report.issues,
+        },
+        "services": services,
+        "recentEvents": events,
+    });
+    let dir = crate::mcp_data_dir().join("reports");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let (y, m, d, hh, mi, _) = ymd_hms(ts);
+    let path = dir.join(format!("bundle-{y:04}{m:02}{d:02}-{hh:02}{mi:02}.json"));
+    let pretty = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+    std::fs::write(&path, pretty).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod bundle_tests {
+    use super::*;
+
+    #[test]
+    fn test_diagnostic_bundle() {
+        let path = diagnostic_bundle().expect("bundle 生成");
+        let raw = std::fs::read_to_string(&path).expect("读取");
+        let v: serde_json::Value = serde_json::from_str(&raw).expect("JSON 合法");
+        assert!(v.get("generatedAt").is_some());
+        assert!(v.get("os").is_some());
+        assert!(v.get("checkup").and_then(|c| c.get("score")).is_some());
+        assert!(v.get("services").and_then(|s| s.as_array()).map(|a| !a.is_empty()).unwrap_or(false));
+        assert!(v.get("recentEvents").is_some());
+        let _ = std::fs::remove_file(&path);
+    }
+}

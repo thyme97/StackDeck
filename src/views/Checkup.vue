@@ -100,6 +100,17 @@ const bulkFixing = ref(false)
 const bulkProgress = ref(0)
 const bulkSafeCount = computed(() => issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId)).length)
 // M83：问题清单 CSV 导出（id/severity/title/fixId → reports/）
+// D1：诊断包一键导出（JSON 聚合 → reports/，报障直接发）
+async function exportBundle() {
+  try {
+    const path = await invoke<string>('diagnostic_bundle')
+    toasts.success(`${t('checkup.aggBundleDone')}: ${path.split('/').pop()}`)
+    await invoke('reveal_path', { path }).catch(() => {})
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 async function exportIssuesCsv() {
   const list = filteredIssues.value
   if (!list.length) return
@@ -494,6 +505,12 @@ onMounted(() => {
         :title="t('checkup.exportIssuesHint')"
         @click="exportIssuesCsv"
       >⬇ {{ t('checkup.exportIssues') }}</button>
+      <button
+        class="btn sm"
+        style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"
+        :title="t('checkup.aggBundleHint')"
+        @click="exportBundle"
+      >🩺 {{ t('checkup.aggBundle') }}</button>
       <button
         class="btn sm"
         style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"

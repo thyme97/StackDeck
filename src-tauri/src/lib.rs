@@ -556,6 +556,7 @@ pub fn run() {
             tools::files_hash_batch,
             tools::save_png_base64,
             diagnostics::run_diagnostics,
+            diagnostics::diagnostic_bundle,
             diagnostics::health_weekly_export,
             diagnostics::support_bundle,
             redis_browser::redis_scan,

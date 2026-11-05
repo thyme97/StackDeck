@@ -713,6 +713,8 @@ export async function mockInvoke<T>(
     case 'devcache_clean':
       return `$ ${args.name} cache clean → ok\n[mock] 已释放缓存空间` as T
     // shell 配置文件（mock）
+    case 'diagnostic_bundle':
+      return '/Users/me/reports/bundle-20261106-120000.json' as T
     case 'checkup_trend_export_csv':
       return '/Users/me/reports/score-trend-20261104-1200.csv (mock)' as T
     case 'jwt_sign': {
