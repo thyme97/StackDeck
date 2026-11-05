@@ -64,6 +64,7 @@ pub fn parse_scutil(text: &str) -> ProxyStatus {
 }
 
 /// 列出网络服务（跳过说明行，剔除禁用 *）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_services(text: &str) -> Vec<String> {
     text.lines()
         .skip(1) // "An asterisk (*) denotes..."
@@ -274,6 +275,7 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
     }
     #[cfg(windows)]
     {
+        let _ = service; // Windows 单一系统级代理，无 per-service 概念
         win_apply(true, host, port)?;
         return Ok(win_status());
     }
@@ -299,6 +301,7 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
 pub fn disable_proxy(service: &str) -> Result<ProxyStatus, String> {
     #[cfg(windows)]
     {
+        let _ = service;
         win_apply(false, "", 0)?;
         return Ok(win_status());
     }
