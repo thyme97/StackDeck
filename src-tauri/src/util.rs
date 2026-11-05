@@ -216,20 +216,21 @@ mod tests {
 /// 原则：路径与命令的「平台决策」只在这里做 cfg 分支，调用点保持平台无关。
 pub mod platform {
     /// hosts 文件路径（Windows: System32 drivers/etc，W2c 实测后如有偏差再调）
-    pub fn hosts_path() -> &'static str {
+    /// r2 报告根治：所有平台统一返回 PathBuf（此前 mac=PathBuf 视角/win=&str 撞 E0599）
+    pub fn hosts_path() -> std::path::PathBuf {
         if cfg!(windows) {
-            "C:\\Windows\\System32\\drivers\\etc\\hosts"
+            std::path::PathBuf::from("C:\\Windows\\System32\\drivers\\etc\\hosts")
         } else {
-            "/etc/hosts"
+            std::path::PathBuf::from("/etc/hosts")
         }
     }
 
-    /// hosts 写入前备份路径（与 hosts_path 同目录）
-    pub fn hosts_backup_path() -> String {
+    /// hosts 写入前备份路径（与 hosts_path 同目录；统一 PathBuf）
+    pub fn hosts_backup_path() -> std::path::PathBuf {
         if cfg!(windows) {
-            "C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak".to_string()
+            std::path::PathBuf::from("C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak")
         } else {
-            "/etc/hosts.stackdeck.bak".to_string()
+            std::path::PathBuf::from("/etc/hosts.stackdeck.bak")
         }
     }
 
@@ -239,13 +240,13 @@ pub mod platform {
         if cfg!(windows) {
             format!(
                 "powershell -Command \"Copy-Item -Path '{tmp_quoted}' -Destination '{}' -Force\"",
-                hosts_path()
+                hosts_path().display()
             )
         } else {
             format!(
                 "do shell script \"cp {backup} {target} 2>/dev/null; install -m 0644 {tmp} {target}\" with administrator privileges",
-                backup = hosts_backup_path(),
-                target = hosts_path(),
+                backup = hosts_backup_path().display(),
+                target = hosts_path().display(),
                 tmp = tmp_quoted
             )
         }
@@ -255,8 +256,8 @@ pub mod platform {
     pub fn hosts_restore_script() -> String {
         format!(
             "do shell script \"install -m 0644 {backup} {target}\" with administrator privileges",
-            backup = hosts_backup_path(),
-            target = hosts_path()
+            backup = hosts_backup_path().display(),
+            target = hosts_path().display()
         )
     }
 
@@ -288,13 +289,13 @@ pub mod platform {
 
         #[test]
         fn test_hosts_paths_nonempty() {
-            assert!(hosts_path().contains("hosts"));
-            assert!(hosts_backup_path().ends_with(".bak"));
+            assert!(hosts_path().display().to_string().contains("hosts"));
+            assert!(hosts_backup_path().display().to_string().ends_with(".bak"));
             let script = hosts_install_script("'/tmp/x tmp'");
-            assert!(script.contains(hosts_path()));
-            assert!(hosts_restore_script().contains(hosts_path()));
+            assert!(script.contains(hosts_path().display().to_string().as_str()));
+            assert!(hosts_restore_script().contains(hosts_path().display().to_string().as_str()));
             if cfg!(target_os = "macos") {
-                assert_eq!(hosts_path(), "/etc/hosts");
+                assert_eq!(hosts_path().display().to_string(), "/etc/hosts");
                 assert_eq!(osascript_path(), Some("/usr/bin/osascript"));
                 assert!(script.contains("administrator privileges"));
             }

@@ -377,6 +377,7 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
 fn kill_tree(pid: u32, sig: &str) -> std::io::Result<std::process::Output> {
     #[cfg(windows)]
     {
+        let _ = sig; // taskkill /T /F 无信号语义
         let mut c = Command::new("taskkill");
         c.args(["/PID", &pid.to_string(), "/T", "/F"]);
         c.output()
