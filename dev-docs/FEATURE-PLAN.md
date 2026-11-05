@@ -390,6 +390,7 @@
 | WIN-W2c2 hosts 写入 UAC 提权（Windows 分支：生成临时 ps1 → Start-Process -Verb RunAs -PassThru 执行备份+覆盖，取消=已取消提示） | 操作性 | P2 | WIN-PORTING W2c | ✅ 0.35.0 |
 | WIN-W2c2b hosts 路径平台签名统一（报告 r2 根治：hosts_path/backup 全平台 PathBuf，script 模板 .display()，config_watch/util 测试同步） | 稳定性 | P1 | win-reports/2026-11-06-r2 | ✅ 0.35.0 |
 | WIN-W2c2c Windows 构建警告清零（报告 r3 的 8 个 dead_code：sysinfo 6 解析器/hosts_install_script/BrewBackend，cfg_attr(target_os="windows") 统一注解） | 稳定性 | P3 | win-reports/2026-11-06-r3 | ✅ 0.35.0 |
+| WIN-W2c2d 警告清零续（报告 r4 的 2 个：envs parse_env_nul/login_shell 同款注解） | 稳定性 | P3 | win-reports/2026-11-06-r4 | ✅ 0.35.0 |
 | WIN-W4 前端降级矩阵：app_info 加 os 字段；isWin 隐藏 Quick Look 👁×2 / PHP 扩展 tab / LaunchAgents 卡 / DNS 通配符卡；关于卡 Windows 限制提示 | 界面美化 | P2 | WIN-PORTING W4 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（bundle targets 加 nsis + webviewInstallMode downloadBootstrapper + NSIS 双语言选择器） | 操作性 | P2 | ROADMAP v1.1 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |

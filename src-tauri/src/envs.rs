@@ -31,6 +31,7 @@ pub struct EnvInfo {
 }
 
 /// 解析 `env -0` 输出（NUL 分隔，值可含 = 与换行）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_env_nul(text: &str) -> Vec<EnvVar> {
     let mut out = vec![];
     for entry in text.split('\0') {
@@ -64,6 +65,7 @@ pub fn parse_path_dirs(path_value: &str) -> Vec<PathDir> {
         .collect()
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn login_shell() -> String {
     // 优先用户默认 shell（/etc/shells 或 dscl），简化：读 SHELL 进程变量，兜底 /bin/zsh
     std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into())
