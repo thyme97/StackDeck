@@ -133,6 +133,23 @@ pub fn list_agents() -> Vec<LaunchAgentInfo> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn test_parse_reg_run() {
+        let sample = r#"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run
+
+    OneDrive    REG_SZ    "C:\Users\me\OneDrive.exe" /background
+    StackDeck   REG_EXPAND_SZ    C:\App\sd.exe --min
+"#;
+        let list = parse_reg_run(sample);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].0, "OneDrive");
+        assert_eq!(list[0].1, r#""C:\Users\me\OneDrive.exe" /background"#);
+        assert_eq!(list[1].0, "StackDeck");
+        assert_eq!(list[1].1, "C:\\App\\sd.exe --min");
+        assert!(parse_reg_run("no value lines").is_empty());
+        assert!(parse_reg_run("").is_empty());
+    }
+
     const SAMPLE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -172,7 +189,74 @@ mod tests {
     }
 }
 
+/// WIN-W4b：解析 `reg query` Run 键输出（值行：名称 + REG_* 类型 + 数据）→ (名称, 命令) 列表
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_reg_run(text: &str) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for line in text.lines() {
+        let Some(tpos) = line.find("REG_") else { continue };
+        let name = line[..tpos].trim().to_string();
+        if name.is_empty() {
+            continue; // 键路径头行 / (默认) 空名行
+        }
+        let rest = &line[tpos..];
+        let after = rest
+            .find(char::is_whitespace)
+            .map(|i| rest[i..].trim())
+            .unwrap_or("");
+        out.push((name, after.to_string()));
+    }
+    out
+}
+
+/// WIN-W4b：单键枚举（reg query 只读；HKLM 普通用户可读）
+#[cfg(windows)]
+fn reg_run_entries(key: &str, scope: &str) -> Vec<LaunchAgentInfo> {
+    let out = std::process::Command::new("reg")
+        .args(["query", key])
+        .output()
+        .map(|o| {
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            )
+        })
+        .unwrap_or_default();
+    parse_reg_run(&out)
+        .into_iter()
+        .map(|(name, data)| LaunchAgentInfo {
+            label: name,
+            path: key.to_string(),
+            scope: scope.to_string(),
+            program: data,
+            run_at_load: true, // Run 键条目即登录自启
+            keep_alive: false,
+            running_pid: None,
+            last_exit: None,
+        })
+        .collect()
+}
+
+/// WIN-W4b：开机自启 = HKCU（user）+ HKLM（system）注册表 Run 键
+#[cfg(windows)]
+pub fn list_agents_win() -> Vec<LaunchAgentInfo> {
+    let mut out = reg_run_entries(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "user");
+    out.extend(reg_run_entries(
+        r"HKLM\Software\Microsoft\Windows\CurrentVersion\Run",
+        "system",
+    ));
+    out
+}
+
 #[tauri::command(async)]
 pub fn launch_agents() -> Vec<LaunchAgentInfo> {
-    list_agents()
+    #[cfg(windows)]
+    {
+        return list_agents_win();
+    }
+    #[cfg(not(windows))]
+    {
+        list_agents()
+    }
 }

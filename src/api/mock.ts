@@ -1504,6 +1504,12 @@ export async function mockInvoke<T>(
         ]
       } as T
     case 'launch_agents':
+      if (localStorage.getItem('mockOs') === 'windows') {
+        return [
+          { label: 'OneDrive', path: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', scope: 'user', program: '"C:\\Users\\me\\AppData\\Local\\Microsoft\\OneDrive.exe" /background', run_at_load: true, keep_alive: false, running_pid: null, last_exit: null },
+          { label: 'StackDeck', path: 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', scope: 'system', program: 'C:\\Program Files\\StackDeck\\stackdeck.exe --minimized', run_at_load: true, keep_alive: false, running_pid: null, last_exit: null }
+        ] as T
+      }
       return [
         { label: 'com.apple.pluginkit', path: '/System/Library/LaunchAgents/x.plist', scope: 'system', program: '/usr/bin/pluginkit', run_at_load: true, keep_alive: true, running_pid: 431, last_exit: null },
         { label: 'com.example.worker', path: '/Users/me/Library/LaunchAgents/w.plist', scope: 'user', program: '/opt/homebrew/bin/node', run_at_load: true, keep_alive: false, running_pid: null, last_exit: 127 }

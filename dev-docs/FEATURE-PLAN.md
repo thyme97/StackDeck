@@ -395,6 +395,7 @@
 | MAC-T2 托盘效率包：最近剪贴板子菜单（前 3 条点击复制回写，Maccy 对标）+ 书签快捷子菜单（一键 open_url） | 功能丰富性 | P2 | 自主规划（托盘效率三件套之三） | ✅ 0.36.0 |
 | MAC-T3 托盘项目 dev server 子菜单（前 5 个 ●/○ 状态 + 启动/停止，start_project_inner/stop_inner 复用；**托盘效率三件套收官**） | 功能丰富性 | P2 | 自主规划 | ✅ 0.36.0 |
 | WIN-W4d 体检页 Windows 限制提示（隐藏项原则收尾：关于页已有，体检问题卡同款 muted 行） | 界面美化 | P3 | WIN-PORTING W4 | ✅ 0.36.0 |
+| WIN-W4b 开机自启 Windows 替代：launch_agents 注册表 Run 键分支（HKCU/HKLM reg query 只读枚举，parse_reg_run 纯函数单测）+ 前端解除 LaunchAgents 卡隐藏 + i18n 通用化 + mock 双平台样例 | 功能丰富性 | P2 | WIN-PORTING 七（开机自启=替代） | ✅ 0.36.0 |
 
 > **里程碑 0.36.0（2026-11-06）**：WIN 批第一波批量收口——C1 剪贴板 / C2 CI / W2b ScmBackend+SCM 名映射 / W2c 观测层（ports/sysinfo/disk/cpu/boot）/ W2c2 hosts UAC / W4 前端降级矩阵 / PKG nsis / ENVa 环境枚举 / ENVb 注册表代理；双机协同落地（win-reports r1~r7 七轮闭环，Windows 侧连续全绿清零）；build.yml 通道修正。版本按政策小幅递增 0.35.0 → 0.36.0。
 | WIN-W2c 观测层 Windows 实现：ports（netstat -ano + tasklist CSV，kill=taskkill）、sysinfo/disk（CIM/PSDrive）+ cpu（LoadPercentage）/boot（DMTF LastBootUpTime）——解析纯函数 6 组 mac 可测 | 功能丰富性 | P1 | WIN-PORTING W2c | ✅ 0.35.0 |
@@ -405,7 +406,6 @@
 | WIN-W4 前端降级矩阵：app_info 加 os 字段；isWin 隐藏 Quick Look 👁×2 / PHP 扩展 tab / LaunchAgents 卡 / DNS 通配符卡；关于卡 Windows 限制提示 | 界面美化 | P2 | WIN-PORTING W4 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（bundle targets 加 nsis + webviewInstallMode downloadBootstrapper + NSIS 双语言选择器） | 操作性 | P2 | ROADMAP v1.1 | ✅ 0.35.0 |
 | WIN-C2b build.yml 通道修正（r4 报告 NSIS 产物闭环后核对：permissions contents:write 补齐——否则 tauri-action 建 Release 403；msi 上传路径 if-no-files-found 容错；过时注释刷新） | 操作性 | P1 | 自查（CI/打包管线） | ✅ 0.35.0 |
-| WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |
 | WIN-ENVa 环境变量枚举 Windows 分支（Get-ChildItem Env: → ConvertTo-Json，parse_env_json 纯函数；PATH 分隔符 ';' 平台感知 + 大小写不敏感） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ✅ 0.35.0 |
 | WIN-ENVb 系统代理 Windows 替代（注册表 HKCU Internet Settings：parse_reg_query 纯函数 3 组 mac 可测 + win_status/win_apply reg add 读写 + enable/disable/services 平台分发；已知限制：写后需网络栈刷新才全局生效） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ✅ 0.35.0 |
 | WIN-PRJ 项目 dev server Windows 运行时（报告 r1 修复：cmd /C + CREATE_NEW_PROCESS_GROUP + kill_tree=taskkill /T；stop/start 跨平台闭环） | 稳定性 | P1 | win-reports/2026-11-06-r1 | ✅ 0.35.0 |
