@@ -82,13 +82,17 @@ pub fn sample_once_at(path: &std::path::Path, text: &str, now_ts: u64) -> bool {
     true
 }
 
-/// 后台采样线程（setup 时启动；无 pbpaste 的平台静默退出）
+/// 后台采样线程（setup 时启动；非 macOS/Windows 静默退出）
 pub fn spawn_watcher() {
+    #[cfg(target_os = "macos")]
+    spawn_watcher_macos();
+    #[cfg(target_os = "windows")]
+    spawn_watcher_windows();
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_watcher_macos() {
     std::thread::spawn(|| {
-        // 无 pbpaste（非 macOS）则退出——Windows 用 powershell Get-Clipboard，W2c 后补
-        if !cfg!(target_os = "macos") {
-            return;
-        }
         let mut last = String::new();
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
@@ -104,6 +108,39 @@ pub fn spawn_watcher() {
                 },
                 Err(_) => continue,
             };
+            if text != last {
+                last = text.clone();
+                let ts = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let _ = sample_once_at(&store_path(), &text, ts);
+            }
+        }
+    });
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_watcher_windows() {
+    std::thread::spawn(|| {
+        // WIN-C1：PowerShell Get-Clipboard -Raw（文本剪贴板）；严格 UTF-8，非文本跳过（FB3 同策略）
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if !watch_enabled() {
+                continue;
+            }
+            let out = match crate::util::run_capture(
+                "powershell",
+                &["-NoProfile", "-Command", "Get-Clipboard -Raw"],
+            ) {
+                Ok(o) => o,
+                Err(_) => continue,
+            };
+            let Ok(text) = String::from_utf8(out.stdout) else {
+                continue;
+            };
+            let text = text.trim_end_matches('\r').trim_end_matches('\n').to_string();
             if text != last {
                 last = text.clone();
                 let ts = std::time::SystemTime::now()

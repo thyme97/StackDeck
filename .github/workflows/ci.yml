@@ -1,0 +1,52 @@
+name: CI
+
+# WIN-C2（0.35.0）：macOS 全量测试 + Windows 类型检查 + 前端门禁
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            run-tests: true
+          - os: windows-latest
+            run-tests: false
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: clippy（零告警门禁）
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Windows 类型检查（WIN 批 cfg(windows) 分支）
+        if: matrix.os == 'windows-latest'
+        run: cargo check --target x86_64-pc-windows-msvc
+      - name: 测试（macOS）
+        if: matrix.run-tests == 'true'
+        run: cargo test
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: vue-tsc
+        run: npx vue-tsc --noEmit
+      - name: vitest
+        run: npx vitest run
+      - name: vite build
+        run: npx vite build

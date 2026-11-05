@@ -408,7 +408,7 @@ let mockSettingsState: Record<string, unknown> = {
 
 const appInfo: AppInfo = {
   name: 'StackDeck',
-  version: '1.0.0',
+  version: '0.35.0',
   brewPath: '/opt/homebrew/bin/brew',
   brewVersion: 'Homebrew 7.0.9',
   mcpCommand: '/Applications/StackDeck.app/Contents/MacOS/stackdeck'
