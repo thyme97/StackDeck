@@ -386,7 +386,7 @@
 | WIN-C1 剪贴板监视 Windows 分支（PowerShell Get-Clipboard -Raw 替代 pbpaste，cfg 分离线程，严格 UTF-8） | 功能丰富性 | P1 | WIN-PORTING W2c 前置 | ✅ 0.35.0 |
 | WIN-C2 GitHub Actions CI（macos test/clippy 门禁 + windows cargo check matrix + 前端 vue-tsc/vitest/build） | 操作性 | P1 | ROADMAP v0.9（remote 已建立） | ✅ 0.35.0 |
 | WIN-W2b ScmBackend 服务控制补全（sc query/start/stop + 安装状态判定，替换 W2b trait 存根注释） | 功能丰富性 | P1 | WIN-PORTING W2b | ☐ |
-| WIN-W2c 观测层 Windows 实现：ports（netstat -ano 解析）、sysinfo（Get-CimInstance 内存/CPU）、磁盘（Get-PSDrive） | 功能丰富性 | P1 | WIN-PORTING W2c | ☐ |
+| WIN-W2c 观测层 Windows 实现：ports（netstat -ano + tasklist CSV，kill=taskkill）、sysinfo/disk（CIM/PSDrive，load/cpu/boot 暂 None）——解析纯函数 4 组 mac 可测 | 功能丰富性 | P1 | WIN-PORTING W2c | ✅ 0.35.0 |
 | WIN-W2c2 hosts 写入 runas 提权 + System32/drivers/etc 路径常量核验（util::platform 已抽象） | 操作性 | P2 | WIN-PORTING W2c | ☐ |
 | WIN-W4 前端降级矩阵：is_windows 探测 + Quick Look/crontab/LaunchAgents/dnsmasq 入口隐藏 + scoop/winget 服务清单 | 界面美化 | P2 | WIN-PORTING W4 | ☐ |
 | WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |

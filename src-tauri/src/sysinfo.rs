@@ -29,6 +29,10 @@ pub fn parse_boottime_secs(out: &str) -> Option<u64> {
 
 /// 系统开机时间（epoch 秒）
 pub fn read_boot_secs() -> Option<u64> {
+    #[cfg(windows)]
+    return None; // W2c 后续：Win32_OperatingSystem.LastBootUpTime
+    #[cfg(not(windows))]
+    {
     let out = std::process::Command::new("/usr/sbin/sysctl")
         .args(["-n", "kern.boottime"])
         .output()
@@ -37,6 +41,7 @@ pub fn read_boot_secs() -> Option<u64> {
         return None;
     }
     parse_boottime_secs(&String::from_utf8_lossy(&out.stdout))
+    }
 }
 
 /// 提取 keyword 前最近的百分比数字，如 "CPU usage: 5.20% user" & "user" → 5.20
@@ -114,14 +119,32 @@ pub fn cpu_mem_snapshot() -> (Option<f64>, f64) {
 }
 
 fn read_top() -> Option<f32> {
+    #[cfg(windows)]
+    return None; // W2c 后续：Get-CimInstance Win32_Processor LoadPercentage
+    #[cfg(not(windows))]
+    {
     let out = std::process::Command::new("/usr/bin/top")
         .args(["-l", "1", "-n", "0"])
         .output()
         .ok()?;
     parse_cpu_usage(&String::from_utf8_lossy(&out.stdout))
+    }
 }
 
 fn read_memory() -> (Option<u64>, Option<u64>) {
+    #[cfg(windows)]
+    {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", CIM_OS_CMD])
+            .output()
+            .ok();
+        return match out {
+            Some(o) => parse_cim_os_csv(&String::from_utf8_lossy(&o.stdout)),
+            None => (None, None),
+        };
+    }
+    #[cfg(not(windows))]
+    {
     let stat = std::process::Command::new("/usr/bin/vm_stat")
         .output()
         .ok()
@@ -134,6 +157,7 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
         .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
         .unwrap_or(0);
     parse_memory(&stat, memsize)
+    }
 }
 
 /// netstat -ib 解析（H11）：全接口累计收发字节（排除 lo*；同接口多协议行计数相同，按名去重）。
@@ -180,11 +204,16 @@ pub fn net_sample() -> Option<(u64, u64)> {
 }
 
 pub fn read_loadavg() -> Option<(f64, f64, f64)> {
+    #[cfg(windows)]
+    return None; // Windows 无 loadavg 概念
+    #[cfg(not(windows))]
+    {
     let out = std::process::Command::new("/usr/sbin/sysctl")
         .args(["-n", "vm.loadavg"])
         .output()
         .ok()?;
     parse_loadavg(&String::from_utf8_lossy(&out.stdout))
+    }
 }
 
 /// 解析 `df -k /` 数据行 → (total_mb, used_mb)（纯函数；跳过表头，第 2/3 列 KB）
@@ -201,7 +230,85 @@ pub fn parse_df(text: &str) -> Option<(u64, u64)> {
     Some((total_kb / 1024, used_kb / 1024))
 }
 
+/// WIN-W2c：解析 `Get-CimInstance Win32_OperatingSystem | Select TotalVisibleMemorySize,FreePhysicalMemory |
+/// ConvertTo-Csv -NoTypeInformation` 输出（两列 KB）→ (total, used) 字节
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_cim_os_csv(text: &str) -> (Option<u64>, Option<u64>) {
+    let mut total_kb: Option<u64> = None;
+    let mut free_kb: Option<u64> = None;
+    for (i, line) in text.lines().enumerate() {
+        if i == 0 {
+            continue; // 表头
+        }
+        let cols: Vec<&str> = line.split(',').map(|c| c.trim().trim_matches('"')).collect();
+        if cols.len() < 2 {
+            continue;
+        }
+        total_kb = cols[0].parse().ok();
+        free_kb = cols[1].parse().ok();
+        break;
+    }
+    match (total_kb, free_kb) {
+        (Some(t), Some(f)) if t >= f => {
+            let used = (t - f) * 1024;
+            (Some(t * 1024), Some(used))
+        }
+        _ => (None, None),
+    }
+}
+
+/// WIN-W2c：解析 `Get-PSDrive C | Select-Object Used,Free | ConvertTo-Csv -NoTypeInformation`（两列字节）
+/// → (total_mb, used_mb, used_pct)
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_psdrive_csv(text: &str) -> (Option<u64>, Option<u64>, Option<f32>) {
+    let mut used_b: Option<u64> = None;
+    let mut free_b: Option<u64> = None;
+    for (i, line) in text.lines().enumerate() {
+        if i == 0 {
+            continue;
+        }
+        let cols: Vec<&str> = line.split(',').map(|c| c.trim().trim_matches('"')).collect();
+        if cols.len() < 2 {
+            continue;
+        }
+        used_b = cols[0].parse().ok();
+        free_b = cols[1].parse().ok();
+        break;
+    }
+    match (used_b, free_b) {
+        (Some(u), Some(f)) if u + f > 0 => {
+            let total_mb = (u + f) / 1048576;
+            let used_mb = u / 1048576;
+            let pct = if total_mb > 0 {
+                Some((used_mb as f32 / total_mb as f32 * 100.0).clamp(0.0, 100.0))
+            } else {
+                None
+            };
+            (Some(total_mb), Some(used_mb), pct)
+        }
+        _ => (None, None, None),
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const CIM_OS_CMD: &str = "(Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory | ConvertTo-Csv -NoTypeInformation)";
+#[cfg_attr(not(windows), allow(dead_code))]
+const PSDRIVE_CMD: &str = "(Get-PSDrive C | Select-Object Used,Free | ConvertTo-Csv -NoTypeInformation)";
+
 fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
+    #[cfg(windows)]
+    {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", PSDRIVE_CMD])
+            .output()
+            .ok();
+        return match out {
+            Some(o) => parse_psdrive_csv(&String::from_utf8_lossy(&o.stdout)),
+            None => (None, None, None),
+        };
+    }
+    #[cfg(not(windows))]
+    {
     let out = std::process::Command::new("/bin/df")
         .args(["-k", "/"])
         .output()
@@ -216,6 +323,7 @@ fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
         None
     };
     (Some(total_mb), Some(used_mb), pct)
+    }
 }
 
 #[tauri::command(async)]
@@ -236,6 +344,32 @@ pub fn get_sysinfo() -> SysInfo {
         disk_used_mb,
         disk_used_pct,
         boot_secs,
+    }
+}
+
+#[cfg(test)]
+mod win_tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_cim_os_csv() {
+        let sample = r#"TotalVisibleMemorySize","FreePhysicalMemory"
+"16777216","8388608""#;
+        let (total, used) = parse_cim_os_csv(sample);
+        assert_eq!(total, Some(16777216 * 1024));
+        assert_eq!(used, Some((16777216 - 8388608) * 1024));
+        assert_eq!(parse_cim_os_csv("bad"), (None, None));
+    }
+
+    #[test]
+    fn test_parse_psdrive_csv() {
+        let sample = r#"Used","Free"
+"107374182400","107374182400""#;
+        let (total, used, pct) = parse_psdrive_csv(sample);
+        assert_eq!(total, Some(204800));
+        assert_eq!(used, Some(102400));
+        assert!((pct.unwrap() - 50.0).abs() < 0.1);
+        assert_eq!(parse_psdrive_csv("bad"), (None, None, None));
     }
 }
 

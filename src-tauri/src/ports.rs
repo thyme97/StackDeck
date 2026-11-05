@@ -64,14 +64,107 @@ fn lsof_entries() -> Vec<PortEntry> {
     }
 }
 
+/// WIN-W2c：解析 `netstat -ano -p tcp`（Windows）为监听条目
+/// 行形：`  TCP    0.0.0.0:135    0.0.0.0:0    LISTENING    1234`（[::]:445 IPv6 同构）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_netstat_ano(text: &str) -> Vec<PortEntry> {
+    let mut out = vec![];
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 5 || !cols[0].eq_ignore_ascii_case("tcp") {
+            continue;
+        }
+        if !cols[3].eq_ignore_ascii_case("LISTENING") {
+            continue;
+        }
+        // 本地地址 0.0.0.0:135 / [::]:445 → 取最后一个 ':' 后的端口
+        let Some((host, port)) = cols[1].rsplit_once(':').and_then(|(h, p)| {
+            p.parse::<u16>().ok().map(|p| (h.to_string(), p))
+        }) else {
+            continue;
+        };
+        let pid: u32 = cols[4].parse().unwrap_or(0);
+        if pid == 0 {
+            continue;
+        }
+        out.push(PortEntry {
+            port,
+            pid,
+            command: String::new(),
+            user: String::new(),
+            addr: format!("{host}:{port}"),
+        });
+    }
+    out
+}
+
+/// WIN-W2c：解析 `tasklist /FO CSV /NH` 行 `"nginx.exe","1234","Console",...` → pid→镜像名
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_tasklist_csv(text: &str) -> std::collections::HashMap<u32, String> {
+    let mut map = std::collections::HashMap::new();
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split("\",\"").collect();
+        if cols.len() < 2 {
+            continue;
+        }
+        let name = cols[0].trim_start_matches('"').trim().to_string();
+        let Ok(pid) = cols[1].trim_end_matches('"').trim().parse::<u32>() else {
+            continue;
+        };
+        if !name.is_empty() {
+            map.insert(pid, name);
+        }
+    }
+    map
+}
+
+#[cfg(windows)]
+fn win_entries() -> Vec<PortEntry> {
+    let Ok(o) = Command::new("netstat").args(["-ano", "-p", "tcp"]).output() else {
+        return vec![];
+    };
+    let mut entries = parse_netstat_ano(&String::from_utf8_lossy(&o.stdout));
+    if let Ok(t) = Command::new("tasklist").args(["/FO", "CSV", "/NH"]).output() {
+        let names = parse_tasklist_csv(&String::from_utf8_lossy(&t.stdout));
+        for e in &mut entries {
+            if let Some(n) = names.get(&e.pid) {
+                e.command = n.clone();
+            }
+        }
+    }
+    entries
+}
+
 #[tauri::command(async)]
 pub fn get_ports() -> Vec<PortEntry> {
+    #[cfg(windows)]
+    return win_entries();
+    #[cfg(not(windows))]
     lsof_entries()
 }
 
 #[tauri::command(async)]
 pub fn check_port(port: u16) -> Option<PortEntry> {
+    #[cfg(windows)]
+    return win_entries().into_iter().find(|e| e.port == port);
+    #[cfg(not(windows))]
     lsof_entries().into_iter().find(|e| e.port == port)
+}
+
+/// 跨平台终止命令（WIN-W2c）：Windows=taskkill /F /T，Unix=kill -9
+fn kill_cmd(pid: &str) -> Command {
+    #[cfg(windows)]
+    {
+        let mut c = Command::new("taskkill");
+        c.args(["/PID", pid, "/F", "/T"]);
+        c
+    }
+    #[cfg(not(windows))]
+    {
+        let mut c = Command::new("/bin/kill");
+        c.args(["-9", pid]);
+        c
+    }
 }
 
 /// 结束占用端口的进程（kill -9）
@@ -87,7 +180,7 @@ pub fn kill_port(port: u16) -> Result<serde_json::Value, String> {
     let mut results = vec![];
     let mut all_ok = true;
     for e in &entries {
-        let out = Command::new("/bin/kill").args(["-9", &e.pid.to_string()]).output();
+        let out = kill_cmd(&e.pid.to_string()).output();
         match out {
             Ok(o) if o.status.success() => {
                 results.push(format!("已结束 {} (pid {})", e.command, e.pid));
@@ -114,6 +207,44 @@ pub fn kill_port(port: u16) -> Result<serde_json::Value, String> {
         }
     }
     Ok(serde_json::json!({ "ok": all_ok, "output": results.join("\n") }))
+}
+
+#[cfg(test)]
+mod win_tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_netstat_ano() {
+        let sample = r#"
+
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1234
+  TCP    192.168.1.5:8080       0.0.0.0:0              LISTENING       77
+  TCP    [::]:445               [::]:0                 LISTENING       5678
+  TCP    10.0.0.2:50001         20.1.2.3:443           ESTABLISHED     999
+  UDP    0.0.0.0:5353           *:*                                    42
+"#;
+        let v = parse_netstat_ano(sample);
+        assert_eq!(v.len(), 3, "{v:?}");
+        assert_eq!(v[0].port, 135);
+        assert_eq!(v[0].pid, 1234);
+        assert_eq!(v[0].addr, "0.0.0.0:135");
+        assert_eq!(v[1].port, 8080);
+        assert_eq!(v[1].addr, "192.168.1.5:8080");
+        assert_eq!(v[2].port, 445);
+        assert!(v[2].addr.starts_with("[::]"));
+    }
+
+    #[test]
+    fn test_parse_tasklist_csv() {
+        let sample = r#"System Idle Process","0","Services","0","8 K"
+"nginx.exe","1234","Console","1","12,345 K"
+"not-a-number","abc","x","0","1 K""#;
+        let m = parse_tasklist_csv(sample);
+        assert_eq!(m.get(&0).map(|s| s.as_str()), Some("System Idle Process"));
+        assert_eq!(m.get(&1234).map(|s| s.as_str()), Some("nginx.exe"));
+        assert_eq!(m.len(), 2, "非法 pid 行跳过: {m:?}");
+    }
 }
 
 #[cfg(test)]
