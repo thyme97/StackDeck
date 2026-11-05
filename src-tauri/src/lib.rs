@@ -81,7 +81,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let locale = settings::load_locale(&data_dir);
     let enabled = tray::read_enabled_pub(&data_dir);
     let (proxy_on, proxy_has_last) = crate::netproxy::tray_proxy_state();
-    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[], proxy_on, proxy_has_last)?;
+    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[], proxy_on, proxy_has_last, &[], &[])?;
 
     TrayIconBuilder::with_id("main-tray")
         .icon(app.default_window_icon().expect("missing app icon").clone())
@@ -98,6 +98,34 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                     std::thread::spawn(|| {
                         let _ = crate::netproxy::toggle_from_tray();
                     });
+                }
+                arm_id if arm_id.starts_with("clip:") => {
+                    // MAC-T2：剪贴板条目复制回写
+                    if let Ok(idx) = arm_id.trim_start_matches("clip:").parse::<usize>() {
+                        std::thread::spawn(move || {
+                            let items = crate::clipboard_watch::load_items();
+                            if let Some(item) = items.get(idx) {
+                                let _ = crate::files::copy_text(item.text.clone());
+                            }
+                        });
+                    }
+                }
+                arm_id if arm_id.starts_with("bm:") => {
+                    // MAC-T2：书签一键打开
+                    if let Ok(idx) = arm_id.trim_start_matches("bm:").parse::<usize>() {
+                        let app = app.clone();
+                        std::thread::spawn(move || {
+                            let dir = crate::projects::app_data_dir(&app);
+                            let list: Vec<crate::settings::Bookmark> = std::fs::read_to_string(dir.join("settings.json"))
+                                .ok()
+                                .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok())
+                                .map(|s| s.bookmarks)
+                                .unwrap_or_default();
+                            if let Some(b) = list.get(idx) {
+                                let _ = crate::services::open_url(b.url.clone());
+                            }
+                        });
+                    }
                 }
                 _ => {
                     if let Some(rest) = id.strip_prefix("svc:") {

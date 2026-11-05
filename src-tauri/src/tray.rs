@@ -42,6 +42,18 @@ fn read_enabled(data_dir: &Path) -> Option<Vec<String>> {
 }
 
 /// 托盘文案双语表（跟随设置里的 locale）
+/// MAC-T2：剪贴板菜单 label（换行/制表折空格，截 50 字符）
+fn clip_label(text: &str) -> String {
+    let flat = text.replace(['\r', '\n', '\t'], " ");
+    let flat = flat.trim();
+    if flat.chars().count() > 50 {
+        let cut: String = flat.chars().take(50).collect();
+        format!("{cut}…")
+    } else {
+        flat.to_string()
+    }
+}
+
 fn label(locale: &str, key: &str) -> &'static str {
     if locale == "en" {
         match key {
@@ -50,6 +62,11 @@ fn label(locale: &str, key: &str) -> &'static str {
             "start" => "Start",
             "stop" => "Stop",
             "restart" => "Restart",
+            "proxyOn" => "System Proxy: ON (click to disable)",
+            "proxyOff" => "System Proxy: OFF (click to enable)",
+            "proxySetup" => "System Proxy: OFF (configure in Toolbox first)",
+            "recentClips" => "Recent Clips",
+            "bookmarks" => "Bookmarks",
             _ => "",
         }
     } else {
@@ -61,6 +78,8 @@ fn label(locale: &str, key: &str) -> &'static str {
             "proxyOn" => "系统代理：已开启（点击关闭）",
             "proxyOff" => "系统代理：未开启（点击打开）",
             "proxySetup" => "系统代理：未开启（先在工具箱配置）",
+            "recentClips" => "最近剪贴板",
+            "bookmarks" => "书签",
             _ => "重启",
         }
     }
@@ -72,6 +91,7 @@ fn read_locale(data_dir: &Path) -> String {
 }
 
 /// 构建托盘菜单；运行中的服务标题带 ●，未运行带 ○
+#[allow(clippy::too_many_arguments)] // 菜单数据平铺比 builder 更直观（同 catalog::def 惯例）
 pub fn build_tray_menu(
     app: &tauri::AppHandle<tauri::Wry>,
     running: &[String],
@@ -80,6 +100,8 @@ pub fn build_tray_menu(
     order: &[String],
     proxy_on: bool,
     proxy_has_last: bool,
+    clips: &[String],
+    bookmarks: &[(String, String)],
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", label(locale, "open"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", label(locale, "quit"), true, None::<&str>)?;
@@ -92,6 +114,26 @@ pub fn build_tray_menu(
     };
     let proxy_item = MenuItem::with_id(app, "proxy:toggle", proxy_label, true, None::<&str>)?;
     let mut builder = MenuBuilder::new(app).item(&open).item(&proxy_item).separator();
+    // MAC-T2：最近剪贴板（前 3 条，点击复制回写）
+    if !clips.is_empty() {
+        let mut sub = SubmenuBuilder::new(app, label(locale, "recentClips"));
+        for (i, c) in clips.iter().enumerate().take(3) {
+            let item = MenuItem::with_id(app, format!("clip:{i}"), clip_label(c), true, None::<&str>)?;
+            sub = sub.item(&item);
+        }
+        let sm = sub.build()?;
+        builder = builder.item(&sm);
+    }
+    // MAC-T2：书签快捷（一键 open_url）
+    if !bookmarks.is_empty() {
+        let mut sub = SubmenuBuilder::new(app, label(locale, "bookmarks"));
+        for (i, (blabel, _)) in bookmarks.iter().enumerate() {
+            let item = MenuItem::with_id(app, format!("bm:{i}"), blabel.clone(), true, None::<&str>)?;
+            sub = sub.item(&item);
+        }
+        let sm = sub.build()?;
+        builder = builder.item(&sm);
+    }
     for def in tray_services(enabled, order) {
         let id = def.id;
         let marker = if running.iter().any(|r| r == id) { "●" } else { "○" };
@@ -123,8 +165,32 @@ pub fn update_tray_menu(app: tauri::AppHandle, running: Vec<String>) -> Result<(
     let enabled = read_enabled(&data_dir);
     let order = crate::settings::load_service_order(&data_dir);
     let (proxy_on, proxy_has_last) = crate::netproxy::tray_proxy_state();
-    let menu = build_tray_menu(&app, &running, &locale, &enabled, &order, proxy_on, proxy_has_last)
+    let clips: Vec<String> = crate::clipboard_watch::load_items()
+        .into_iter()
+        .take(3)
+        .map(|i| i.text)
+        .collect();
+    let bookmarks: Vec<(String, String)> = std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok())
+        .map(|s| s.bookmarks.into_iter().map(|b| (b.label, b.url)).collect())
+        .unwrap_or_default();
+    let menu = build_tray_menu(&app, &running, &locale, &enabled, &order, proxy_on, proxy_has_last, &clips, &bookmarks)
         .map_err(|e| e.to_string())?;
     tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tray_tests {
+    use super::*;
+
+    #[test]
+    fn test_clip_label() {
+        assert_eq!(clip_label("hello"), "hello");
+        assert_eq!(clip_label("a\nb\tc\rd"), "a b c d");
+        let long = "x".repeat(80);
+        let cut = clip_label(&long);
+        assert!(cut.chars().count() == 51 && cut.ends_with('…'));
+    }
 }
