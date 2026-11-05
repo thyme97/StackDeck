@@ -71,7 +71,8 @@ git pull --rebase origin main && git push     # push 被拒时吞并 Mac 期间�
 ## 7. 自动化任务定义（**未启动**）
 
 - 触发周期：每 30 分钟（暂定，可随时调整）。
-- 行为：无新提交时仅 fetch + 比对后静默退出（约 5 秒）；有新提交时自动执行 L0 → L1a → L1b → L2a → L2b → 最小冒烟，并自动推送报告到 `win-reports/`。
+- 行为：与最新报告基线对比后**无代码变更**（仅报告/文档差异）时 fetch + 比对后静默退出（约 5 秒）；有代码变更时自动执行 L0 → L1a → L1b → L2a → L2b → 最小冒烟，并自动推送报告到 `win-reports/`。
+- 运行状态：任务 automation-4fd4a3a1（2026-11-06 启动）内嵌提示词为修订前文本，**以本文件提示词原文为准**（每轮运行先读本文件）；重建任务时按下方原文创建。
 - **启动前置条件**：`rustc` / `cargo` 在 PATH 可用（Rust + MSVC 环境装完），否则首轮报告全是环境错误。
 - **启动方式**：用户确认后，ZCode 调用 CronCreate 按下方参数创建。
 
@@ -94,7 +95,7 @@ prompt:    ↓ 下方提示词原文照抄
 步骤：
 1. 锁检查：锁文件为 /c/Users/Administrator/.zcode/stackdeck-win-test.lock。若存在且修改时间距今不足 40 分钟，本轮直接结束；否则以当前时间创建或覆盖它。本轮任何结束路径都先删除锁文件再退出。
 2. 进入 /d/project/StackDeck，git fetch origin main，git rev-parse origin/main 记为目标 sha（完整 40 位）。
-3. 读 win-reports/ 下按文件名排序最新的报告，解析其「被测 commit:」行中的 40 位 sha。若无任何报告、或该 sha 不等于目标 sha，视为有新工作，继续；否则删锁后静默结束，不产出任何东西。
+3. 判定是否有新工作：读 win-reports/ 下按文件名排序最新的报告，解析其「被测 commit:」行中的 40 位 sha 为基线。若无任何报告 → 有新工作，继续。否则执行 git diff --name-only <基线sha> <目标sha> -- . ":(exclude)win-reports/**" ":(exclude)dev-docs/**"：diff 为空（两提交间仅报告/文档变更，无代码）→ 删锁后静默结束，不产出任何东西；diff 非空 → 有新工作，继续。（修订 2026-11-06：防止 Windows 自身的报告/文档提交触发空转；以被测 sha 为基线则测试轮期间 Mac 新推的代码不会漏测）
 4. git pull --ff-only origin main，然后 npm install --no-audit --no-fund。每完成一层 touch 一次锁文件。
 5. 依次执行并记录关键输出：
    a. cd src-tauri && cargo check —— 统计 error/warning 数；失败时完整抄录第一段 error（含 file:line）
