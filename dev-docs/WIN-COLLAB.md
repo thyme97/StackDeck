@@ -95,7 +95,7 @@ prompt:    ↓ 下方提示词原文照抄
 步骤：
 1. 锁检查：锁文件为 /c/Users/Administrator/.zcode/stackdeck-win-test.lock。若存在且修改时间距今不足 40 分钟，本轮直接结束；否则以当前时间创建或覆盖它。本轮任何结束路径都先删除锁文件再退出。
 2. 进入 /d/project/StackDeck，git fetch origin main，git rev-parse origin/main 记为目标 sha（完整 40 位）。
-3. 判定是否有新工作：读 win-reports/ 下按文件名排序最新的报告，解析其「被测 commit:」行中的 40 位 sha 为基线。若无任何报告 → 有新工作，继续。否则执行 git diff --name-only <基线sha> <目标sha> -- . ":(exclude)win-reports/**" ":(exclude)dev-docs/**"：diff 为空（两提交间仅报告/文档变更，无代码）→ 删锁后静默结束，不产出任何东西；diff 非空 → 有新工作，继续。（修订 2026-11-06：防止 Windows 自身的报告/文档提交触发空转；以被测 sha 为基线则测试轮期间 Mac 新推的代码不会漏测）
+3. 判定是否有新工作：读 win-reports/ 下**按修改时间最新**（`ls -t` 取第一，勿用文件名字典序——r10 会排在 r9 之前）的报告，解析其「被测 commit:」行中的 40 位 sha 为基线。若无任何报告 → 有新工作，继续。否则执行 git diff --name-only <基线sha> <目标sha> -- . ":(exclude)win-reports/**" ":(exclude)dev-docs/**"：diff 为空（两提交间仅报告/文档变更，无代码）→ 删锁后静默结束，不产出任何东西；diff 非空 → 有新工作，继续。（修订 2026-11-06：①防 Windows 自身报告/文档提交触发空转；②排序改 mtime，修复 r10 字典序错位）
 4. git pull --ff-only origin main，然后 npm install --no-audit --no-fund。每完成一层 touch 一次锁文件。
 5. 依次执行并记录关键输出：
    a. cd src-tauri && cargo check —— 统计 error/warning 数；失败时完整抄录第一段 error（含 file:line）
