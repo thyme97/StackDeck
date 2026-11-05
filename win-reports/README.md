@@ -1,7 +1,7 @@
 # win-reports — Windows 测试报告目录
 
 > 本目录由 **Windows 测试机独占写入**（含自动化轮询任务）；Mac 端只读，永远不要往这里写文件。
-> 协同规范全文见根目录 [`WIN-COLLAB.md`](../WIN-COLLAB.md)。
+> 协同规范全文见 [`../dev-docs/WIN-COLLAB.md`](../dev-docs/WIN-COLLAB.md)。
 
 ## Windows 侧用法
 

@@ -87,7 +87,7 @@ prompt:    ↓ 下方提示词原文照抄
 自动化提示词原文（创建时逐字使用，不在此改写逻辑；要改先改本文件再重建任务）：
 
 ```
-这是 StackDeck 双机协同的 Windows 编译测试轮询任务。仓库在 D:\project\StackDeck，Git Bash 环境。动手前先完整阅读仓库根目录 WIN-COLLAB.md，严格遵守其中铁律。
+这是 StackDeck 双机协同的 Windows 编译测试轮询任务。仓库在 D:\project\StackDeck，Git Bash 环境。动手前先完整阅读仓库 dev-docs/WIN-COLLAB.md，严格遵守其中铁律。
 
 最高约束：绝不修改、新增或删除 win-reports/ 以外的任何文件；绝不执行任何会改动代码的命令；git 写操作仅限「新增 win-reports/ 下的报告文件并推送」。
 
