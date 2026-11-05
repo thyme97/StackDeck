@@ -90,7 +90,7 @@ Windows 首版的功能取舍：**可用** = 直接工作；**替代** = 换实�
 | 日志 tail / 查看 | 文件读取 | 同 | 可用 | 零改动 |
 | Quick Look（空格预览） | qlmanage | 无对应能力 | 隐藏 | 工具箱文件卡隐藏预览按钮 |
 | 开机自启 | launchd（launchctl） | 注册表 Run 键枚举（HKCU/HKLM，只读） | 替代 | W4b 已实现枚举（0.36.0） |
-| 计划任务 | crontab | `schtasks` | 替代 | 输出解析差异大，W2c |
+| 计划任务 | crontab | `schtasks /fo csv` 只读清单 | 替代 | W5 已实现枚举（0.36.0），编辑器保留 mac |
 | mkcert SSL | mkcert -install | 同（scoop 装） | 可用 | 需管理员提示语差异 |
 | 通知（告警/检查完成） | osascript display | PowerShell BurntToast / win-toast | 后续 | 首版降级为应用内 toast |
 | webhook 外送 | curl | curl.exe（Win10+ 自带） | 可用 | 零改动（路径 /usr/bin/curl 需改 curl.exe） |

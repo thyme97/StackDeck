@@ -6,8 +6,18 @@ import { t } from '../i18n'
 import { errText } from '../utils'
 import Modal from '../components/Modal.vue'
 import { confirmDialog } from '../composables/confirm'
+import { useSettingsStore } from '../stores/settings'
 
 const toasts = useToastStore()
+const settingsStore = useSettingsStore()
+// WIN-W5：Windows 切换为 schtasks 只读清单
+const isWin = computed(() => settingsStore.appInfo?.os === 'windows')
+interface SchTask {
+  name: string
+  nextRun: string
+  status: string
+}
+const winTasks = ref<SchTask[]>([])
 const content = ref('')
 const loading = ref(false)
 const saving = ref(false)
@@ -149,6 +159,10 @@ async function restoreSnap() {
 async function load() {
   loading.value = true
   try {
+    if (isWin.value) {
+      winTasks.value = await invoke<SchTask[]>('schtasks_list')
+      return
+    }
     content.value = await invoke<string>('get_crontab')
     loadedEmpty.value = content.value.trim() === ''
   } catch (e) {
@@ -266,31 +280,36 @@ onMounted(() => {
   schedulePreview()
   loadSnaps()
 })
+
+// WIN-W5：appInfo 晚于挂载到达时（深链直开/慢启动），isWin 翻转后补拉任务清单
+watch(isWin, (win) => {
+  if (win && !winTasks.value.length && !loading.value) load()
+})
 </script>
 
 <template>
   <div class="page-head">
     <h1>{{ t('nav.crontab') }}</h1>
-    <span class="muted" style="font-size: 12px">{{ t('crontab.hint') }}</span>
+    <span class="muted" style="font-size: 12px">{{ isWin ? t('crontab.winHint') : t('crontab.hint') }}</span>
     <span class="spacer"></span>
     <button class="btn sm" :disabled="loading" @click="load">
       <span v-if="loading" class="spin"></span>
       {{ t('common.refresh') }}
     </button>
-    <button class="btn sm" :disabled="!content.trim() || loading" :title="t('crontab.exportHint')" @click="exportCrontab">⤓</button>
-    <button class="btn primary sm" :disabled="saving" @click="save">
+    <button v-if="!isWin" class="btn sm" :disabled="!content.trim() || loading" :title="t('crontab.exportHint')" @click="exportCrontab">⤓</button>
+    <button v-if="!isWin" class="btn primary sm" :disabled="saving" @click="save">
       <span v-if="saving" class="spin"></span>
       {{ t('common.save') }}
     </button>
-    <select v-if="snaps.length" class="input" v-model="selSnap" style="width: 170px; font-size: 11.5px">
+    <select v-if="snaps.length && !isWin" class="input" v-model="selSnap" style="width: 170px; font-size: 11.5px">
       <option value="">{{ t('cron.snapPh') }}</option>
       <option v-for="n in snaps" :key="n" :value="n">{{ fmtSnap(n) }}</option>
     </select>
-    <button v-if="snaps.length" class="btn sm" :disabled="!selSnap || restoring" @click="restoreSnap">
+    <button v-if="snaps.length && !isWin" class="btn sm" :disabled="!selSnap || restoring" @click="restoreSnap">
       <span v-if="restoring" class="spin"></span>
       {{ t('cron.snapRestore') }}
     </button>
-    <button v-if="snaps.length" class="btn sm" :disabled="!selSnap" @click="diffSnap">{{ t('cron.snapDiff') }}</button>
+    <button v-if="snaps.length && !isWin" class="btn sm" :disabled="!selSnap" @click="diffSnap">{{ t('cron.snapDiff') }}</button>
   </div>
 
   <Modal v-if="diffResult" :title="t('cron.snapDiffTitle', { name: fmtSnap(diffSnapName) })" @close="diffResult = null">
@@ -304,7 +323,27 @@ onMounted(() => {
     </div>
   </Modal>
 
-  <div class="grid-2" style="align-items: start; grid-template-columns: 2fr 1fr">
+  <div v-if="isWin" class="card">
+    <div v-if="winTasks.length" class="log-box mono" style="padding: 0; max-height: 420px; overflow: auto">
+      <div
+        v-for="task in winTasks"
+        :key="task.name"
+        style="display: flex; gap: 10px; align-items: center; padding: 5px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); font-size: 11px"
+      >
+        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="task.name">{{ task.name }}</span>
+        <span style="flex: 1"></span>
+        <span class="tag mono" style="font-size: 9.5px; padding: 1px 6px; flex-shrink: 0">{{ task.nextRun }}</span>
+        <span
+          class="tag"
+          :class="task.status === 'Running' || task.status.includes('运行') ? 'ok' : task.status === 'Ready' || task.status.includes('就绪') ? 'info' : ''"
+          style="font-size: 9px; padding: 1px 6px; flex-shrink: 0"
+        >{{ task.status }}</span>
+      </div>
+    </div>
+    <div v-else class="muted" style="font-size: 11px; padding: 10px 0">{{ loading ? t('common.loading') : t('crontab.winEmpty') }}</div>
+  </div>
+
+  <div v-if="!isWin" class="grid-2" style="align-items: start; grid-template-columns: 2fr 1fr">
     <div class="card">
       <div v-if="loadedEmpty" class="muted" style="font-size: 12px; margin-bottom: 8px">
         {{ t('crontab.empty') }}

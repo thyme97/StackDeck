@@ -25,6 +25,67 @@ pub fn get_crontab() -> Result<String, String> {
     }
 }
 
+/// WIN-W5：Windows 计划任务条目（schtasks 只读清单）
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchTaskInfo {
+    pub name: String,
+    pub next_run: String,
+    pub status: String,
+}
+
+/// WIN-W5：解析 `schtasks /query /fo csv /nh` 输出 → 任务列表（跳过表头行；字段引号边界切分）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_schtasks_csv(text: &str) -> Vec<SchTaskInfo> {
+    let mut out = vec![];
+    for line in text.lines() {
+        let l = line.trim();
+        if !l.starts_with('"') {
+            continue;
+        }
+        let inner = l.trim_start_matches('"').trim_end_matches('"');
+        let f: Vec<&str> = inner.split("\",\"").collect();
+        if f.len() < 3 || f[0] == "TaskName" {
+            continue; // 表头守卫
+        }
+        out.push(SchTaskInfo {
+            name: f[0].to_string(),
+            next_run: f[1].to_string(),
+            status: f[2].to_string(),
+        });
+    }
+    out
+}
+
+/// WIN-W5：cmd 会话 chcp 65001 后查询，规避 zh-CN 默认 GBK 乱码
+#[cfg(windows)]
+fn schtasks_list_inner() -> Vec<SchTaskInfo> {
+    let out = std::process::Command::new("cmd")
+        .args(["/C", "chcp 65001 >nul & schtasks /query /fo csv /nh"])
+        .output();
+    match out {
+        Ok(o) => parse_schtasks_csv(&format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        )),
+        Err(_) => vec![],
+    }
+}
+
+/// WIN-W5：Windows 计划任务只读清单（mac 返回空——前端 isWin 才调用）
+#[tauri::command(async)]
+pub fn schtasks_list() -> Vec<SchTaskInfo> {
+    #[cfg(windows)]
+    {
+        return schtasks_list_inner();
+    }
+    #[cfg(not(windows))]
+    {
+        vec![]
+    }
+}
+
 /// 非法 cron 行号（J3：1-based；跳过注释/@简写/环境变量行，校验前 5 段）
 pub fn invalid_cron_lines(content: &str) -> Vec<usize> {
     let mut out = vec![];
@@ -213,6 +274,19 @@ pub fn describe_cron_expr(expr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_schtasks_csv() {
+        let sample = "\"TaskName\",\"Next Run Time\",\"Status\"\r\n\"\\Microsoft\\Windows\\Scan\",\"2026/11/7 3:12:00\",\"就绪\"\r\n\"\\Backup\",\"N/A\",\"已禁用\"\r\n";
+        let list = parse_schtasks_csv(sample);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "\\Microsoft\\Windows\\Scan");
+        assert_eq!(list[0].next_run, "2026/11/7 3:12:00");
+        assert_eq!(list[0].status, "就绪");
+        assert_eq!(list[1].status, "已禁用");
+        assert!(parse_schtasks_csv("garbage").is_empty());
+        assert!(parse_schtasks_csv("").is_empty());
+    }
 
     #[test]
     fn test_invalid_cron_lines() {

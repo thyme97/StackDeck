@@ -1514,6 +1514,12 @@ export async function mockInvoke<T>(
         { label: 'com.apple.pluginkit', path: '/System/Library/LaunchAgents/x.plist', scope: 'system', program: '/usr/bin/pluginkit', run_at_load: true, keep_alive: true, running_pid: 431, last_exit: null },
         { label: 'com.example.worker', path: '/Users/me/Library/LaunchAgents/w.plist', scope: 'user', program: '/opt/homebrew/bin/node', run_at_load: true, keep_alive: false, running_pid: null, last_exit: 127 }
       ] as T
+    case 'schtasks_list':
+      return [
+        { name: '\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan', nextRun: '2026/11/7 3:12:00', status: '就绪' },
+        { name: '\\StackDeckNightlyBackup', nextRun: '2026/11/7 2:00:00', status: '就绪' },
+        { name: '\\OneDriveStandaloneUpdater', nextRun: 'N/A', status: '已禁用' }
+      ] as T
     case 'docker_containers':
       return [
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },

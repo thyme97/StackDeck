@@ -713,6 +713,8 @@ const zh: Dict = {
 
   // ===== 计划任务 =====
   'crontab.hint': '编辑当前用户的 crontab（无需管理员权限）',
+  'crontab.winHint': 'Windows 计划任务只读清单（schtasks /fo csv；编辑器后续版本支持）',
+  'crontab.winEmpty': '未发现计划任务',
   'cron.snapPh': '历史快照…',
   'cron.snapRestore': '恢复',
   'cron.snapRestoreConfirm': '确定把 crontab 恢复到快照 {name}？（当前内容会先自动快照）',
@@ -2068,6 +2070,8 @@ const en: Dict = {
 
   // ===== Crontab =====
   'crontab.hint': 'Edit the current user\'s crontab (no admin required)',
+  'crontab.winHint': 'Windows scheduled tasks read-only list (schtasks /fo csv; editor in a later release)',
+  'crontab.winEmpty': 'No scheduled tasks found',
   'cron.snapPh': 'Snapshots…',
   'cron.snapRestore': 'Restore',
   'cron.snapRestoreConfirm': 'Restore crontab to snapshot {name}? (current content will be snapshotted first)',
