@@ -800,6 +800,7 @@ pub trait ServiceBackend: Send + Sync {
     fn action(&self, def: &ServiceDef, verb: &str) -> Result<(bool, String), String>;
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub struct BrewBackend;
 
 impl ServiceBackend for BrewBackend {

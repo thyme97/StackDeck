@@ -20,6 +20,7 @@ pub struct SysInfo {
 }
 
 /// 解析 `sysctl -n kern.boottime` 的 sec= 秒数（纯函数）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_boottime_secs(out: &str) -> Option<u64> {
     let idx = out.find("sec = ")?; // { sec = 1730000000, usec = ... }
     let rest = &out[idx + 6..];
@@ -61,6 +62,7 @@ fn pct_before(line: &str, keyword: &str) -> Option<f32> {
 }
 
 /// 解析 `top -l 1 -n 0` 中的 "CPU usage: 5.20% user, 3.10% sys, 91.70% idle"
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_cpu_usage(text: &str) -> Option<f32> {
     let line = text.lines().find(|l| l.contains("CPU usage"))?;
     let user = pct_before(line, "user")?;
@@ -69,6 +71,7 @@ pub fn parse_cpu_usage(text: &str) -> Option<f32> {
 }
 
 /// 解析 `vm_stat` 输出 → (used_bytes, total_bytes)
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_memory(stat_text: &str, memsize: u64) -> (Option<u64>, Option<u64>) {
     let page_size: u64 = stat_text
         .lines()
@@ -105,6 +108,7 @@ pub fn parse_memory(stat_text: &str, memsize: u64) -> (Option<u64>, Option<u64>)
 }
 
 /// 解析 `sysctl -n vm.loadavg` → "{ 1.23 2.34 3.45 }"
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_loadavg(text: &str) -> Option<(f64, f64, f64)> {
     let inner = text.trim().trim_start_matches('{').trim_end_matches('}');
     let mut it = inner.split_whitespace();
@@ -238,6 +242,7 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
 
 /// netstat -ib 解析（H11）：全接口累计收发字节（排除 lo*；同接口多协议行计数相同，按名去重）。
 /// 列从行尾取：Ibytes = 倒数第 5 列、Obytes = 倒数第 2 列（有无 Address/Coll 两种行形都成立）。
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_netstat_ib(text: &str) -> (u64, u64) {
     let mut rx = 0u64;
     let mut tx = 0u64;
@@ -293,6 +298,7 @@ pub fn read_loadavg() -> Option<(f64, f64, f64)> {
 }
 
 /// 解析 `df -k /` 数据行 → (total_mb, used_mb)（纯函数；跳过表头，第 2/3 列 KB）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_df(text: &str) -> Option<(u64, u64)> {
     let line = text
         .lines()

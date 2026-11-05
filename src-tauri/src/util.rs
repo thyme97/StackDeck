@@ -236,6 +236,7 @@ pub mod platform {
 
     /// 提权覆盖 hosts 的 shell 片段（osascript do shell script 模板，{} 为临时文件占位）。
     /// Windows 首版：Start-Process -Verb RunAs 覆盖（W2c 实现，先返回占位模板避免误用）。
+#[cfg_attr(target_os = "windows", allow(dead_code))]
     pub fn hosts_install_script(tmp_quoted: &str) -> String {
         if cfg!(windows) {
             format!(
