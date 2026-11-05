@@ -831,10 +831,79 @@ impl ServiceBackend for BrewBackend {
     }
 }
 
-/// 当前平台的服务后端（macOS 固定 Brew；Windows 分支随 W2c 扩充）
+/// WIN-W2b：解析 `sc query <name>` 输出 → STATE 码（4=RUNNING 1=STOPPED）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_sc_query(text: &str) -> Option<u32> {
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with("STATE") {
+            let code = l.split(':').nth(1)?.split_whitespace().next()?;
+            return code.parse().ok();
+        }
+    }
+    None
+}
+
+/// WIN-W2b：Windows SCM 后端（首批假设：SCM 服务名取 def.brew 首个候选）
+#[cfg(windows)]
+pub struct ScmBackend;
+
+#[cfg(windows)]
+fn run_sc(args: &[&str]) -> Result<String, String> {
+    let out = Command::new("sc")
+        .args(args)
+        .output()
+        .map_err(|e| format!("sc 执行失败: {e}"))?;
+    Ok(format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    ))
+}
+
+#[cfg(windows)]
+impl ServiceBackend for ScmBackend {
+    fn action(&self, def: &ServiceDef, verb: &str) -> Result<(bool, String), String> {
+        let name = def.brew.first().copied().unwrap_or(def.id);
+        let state = || parse_sc_query(&run_sc(&["query", name]).unwrap_or_default());
+        let mut log: Vec<String> = vec![];
+        match verb {
+            "start" | "stop" | "restart" => {
+                if verb == "restart" {
+                    log.push(run_sc(&["stop", name]).unwrap_or_default());
+                    std::thread::sleep(std::time::Duration::from_millis(800));
+                }
+                if verb != "stop" {
+                    log.push(run_sc(&["start", name]).unwrap_or_default());
+                } else {
+                    log.push(run_sc(&["stop", name]).unwrap_or_default());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                let want_running = verb != "stop";
+                match state() {
+                    Some(4) => Ok((want_running, log.join("\n"))),
+                    Some(1) => Ok((!want_running, log.join("\n"))),
+                    Some(_) => Ok((false, log.join("\n"))),
+                    None => Ok((false, format!("sc query {} 无响应:\n{}", name, log.join("\n")))),
+                }
+            }
+            other => Err(format!("SCM 后端不支持动词: {other}")),
+        }
+    }
+}
+
+/// 当前平台的服务后端（macOS=Brew；Windows=SCM，WIN-W2b 首批）
 pub fn service_backend() -> &'static dyn ServiceBackend {
-    static BREW: BrewBackend = BrewBackend;
-    &BREW
+    #[cfg(windows)]
+    {
+        static SCM: ScmBackend = ScmBackend;
+        return &SCM;
+    }
+    #[cfg(not(windows))]
+    {
+        static BREW: BrewBackend = BrewBackend;
+        &BREW
+    }
 }
 
 /// 核心实现（GUI / 托盘 / MCP 共用；缓存失效由调用方负责）
@@ -1206,6 +1275,20 @@ pub fn process_detail(id: &str) -> Result<Vec<ProcDetail>, String> {
 #[tauri::command(async)]
 pub fn service_process_detail(id: String) -> Result<Vec<ProcDetail>, String> {
     process_detail(&id)
+}
+
+#[cfg(test)]
+mod scm_tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_sc_query() {
+        let running = "SERVICE_NAME: nginx\n        TYPE               : 10  WIN32_OWN_PROCESS\n        STATE              : 4  RUNNING\n";
+        assert_eq!(parse_sc_query(running), Some(4));
+        let stopped = "        STATE              : 1  STOPPED\n";
+        assert_eq!(parse_sc_query(stopped), Some(1));
+        assert_eq!(parse_sc_query("no state here"), None);
+    }
 }
 
 #[cfg(test)]

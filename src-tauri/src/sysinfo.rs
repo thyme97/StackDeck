@@ -30,7 +30,16 @@ pub fn parse_boottime_secs(out: &str) -> Option<u64> {
 /// 系统开机时间（epoch 秒）
 pub fn read_boot_secs() -> Option<u64> {
     #[cfg(windows)]
-    return None; // W2c 后续：Win32_OperatingSystem.LastBootUpTime
+    {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", LAST_BOOT_CMD])
+            .output()
+            .ok();
+        return match out {
+            Some(o) => parse_last_boot(&String::from_utf8_lossy(&o.stdout)),
+            None => None,
+        };
+    }
     #[cfg(not(windows))]
     {
     let out = std::process::Command::new("/usr/sbin/sysctl")
@@ -118,9 +127,76 @@ pub fn cpu_mem_snapshot() -> (Option<f64>, f64) {
     (cpu, mem)
 }
 
+/// WIN-W2c：解析 LoadPercentage CSV（{"LoadPercentage"} 5 {/多行取首个非空}）→ 百分比
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_load_percentage(text: &str) -> Option<f32> {
+    for (i, line) in text.lines().enumerate() {
+        if i == 0 {
+            continue;
+        }
+        let v = line.trim().trim_matches('"');
+        if !v.is_empty() {
+            return v.parse().ok();
+        }
+    }
+    None
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const LOAD_PCT_CMD: &str = "(Get-CimInstance Win32_Processor | Select-Object LoadPercentage | ConvertTo-Csv -NoTypeInformation)";
+
+/// WIN-W2c：解析 DMTF 时间（yyyymmddhhmmss.frac±bias_min）→ UTC epoch 秒
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_last_boot(text: &str) -> Option<u64> {
+    let v = text.lines().filter(|l| !l.trim().is_empty()).nth(1)?;
+    let v = v.trim().trim_matches('"');
+    if v.len() < 14 {
+        return None;
+    }
+    let num = |a: usize, b: usize| v[a..b].parse::<u64>().ok();
+    let y = num(0, 4)? as i64;
+    let m = num(4, 6)? as u32;
+    let d = num(6, 8)? as u32;
+    let hh = num(8, 10)?;
+    let mi = num(10, 12)?;
+    let ss = num(12, 14)?;
+    // days_from_civil（Hinnant）：日期 → 自 1970-01-01 的天数
+    let days_from_civil = |y: i64, m: u32, d: u32| -> i64 {
+        let y = if m <= 2 { y - 1 } else { y };
+        let era = if y >= 0 { y } else { y - 399 } / 400;
+        let yoe = y - era * 400;
+        let mp = (m + 9) % 12;
+        let doy = (153 * mp as i64 + 2) / 5 + d as i64 - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146097 + doe - 719468
+    };
+    let local = (days_from_civil(y, m, d) * 86400 + (hh * 3600 + mi * 60 + ss) as i64) as u64;
+    // DMTF ±bias 分钟：+480 表示 UTC+8 → UTC = local - bias
+    let rest = &v[14..];
+    let sign_idx = rest.find('+').or_else(|| rest.find('-'))?;
+    let bias: i64 = rest[sign_idx + 1..]
+        .trim_end_matches(|c: char| !c.is_ascii_digit())
+        .parse()
+        .ok()?;
+    let epoch = local as i64 - if rest.as_bytes()[sign_idx] == b'+' { bias * 60 } else { -(bias * 60) };
+    if epoch < 0 { None } else { Some(epoch as u64) }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const LAST_BOOT_CMD: &str = "(Get-CimInstance Win32_OperatingSystem | Select-Object LastBootUpTime | ConvertTo-Csv -NoTypeInformation)";
+
 fn read_top() -> Option<f32> {
     #[cfg(windows)]
-    return None; // W2c 后续：Get-CimInstance Win32_Processor LoadPercentage
+    {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", LOAD_PCT_CMD])
+            .output()
+            .ok();
+        return match out {
+            Some(o) => parse_load_percentage(&String::from_utf8_lossy(&o.stdout)),
+            None => None,
+        };
+    }
     #[cfg(not(windows))]
     {
     let out = std::process::Command::new("/usr/bin/top")
@@ -370,6 +446,31 @@ mod win_tests {
         assert_eq!(used, Some(102400));
         assert!((pct.unwrap() - 50.0).abs() < 0.1);
         assert_eq!(parse_psdrive_csv("bad"), (None, None, None));
+    }
+
+    #[test]
+    fn test_parse_load_percentage() {
+        let sample = r#""LoadPercentage"
+"5"
+"#;
+        assert_eq!(parse_load_percentage(sample), Some(5.0));
+        assert_eq!(parse_load_percentage(r#""LoadPercentage"
+"#), None);
+    }
+
+    #[test]
+    fn test_parse_last_boot() {
+        // 2026-11-06 12:00:00 UTC（bias 0）→ 1793966400（python calendar.timegm 复核）
+        let sample = r#""LastBootUpTime"
+"20261106120000.000000+000"
+"#;
+        assert_eq!(parse_last_boot(sample), Some(1793966400));
+        // UTC+8（bias 480）：本地 12:00 → UTC 04:00 = 1793966400 - 480*60 = 1793937600
+        let sample8 = r#""LastBootUpTime"
+"20261106120000.000000+480"
+"#;
+        assert_eq!(parse_last_boot(sample8), Some(1793937600));
+        assert_eq!(parse_last_boot("bad"), None);
     }
 }
 
