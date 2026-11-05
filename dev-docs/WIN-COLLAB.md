@@ -1,7 +1,7 @@
 # WIN-COLLAB — 双机协同规范（Mac 开发 ↔ Windows 编译测试）
 
 > 状态：规范已落地；自动化任务**未启动**（启动参数与提示词原文见 §7，等用户确认后再创建）。
-> 关联文档：`WIN-PORTING.md`（移植技术路线，Mac 维护）；`win-reports/`（测试报告目录，Windows 独占写）。
+> 关联文档：`dev-docs/WIN-PORTING.md`（移植技术路线，Mac 维护）；`win-reports/`（测试报告目录，Windows 独占写）。
 
 ## 1. 角色与写权限
 

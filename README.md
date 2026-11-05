@@ -180,7 +180,7 @@ src/
 
 ## Roadmap
 
-详细的中长期开发规划见 [ROADMAP.md](ROADMAP.md)，功能/界面/操作三维度专项清单见 [FEATURE-PLAN.md](FEATURE-PLAN.md)。
+详细的中长期开发规划见 [ROADMAP.md](dev-docs/ROADMAP.md)，功能/界面/操作三维度专项清单见 [FEATURE-PLAN.md](dev-docs/FEATURE-PLAN.md)。
 
 已完成：本地站点管理 / mkcert SSL / crontab / 多版本切换 / MCP Server（21 工具）/ 项目 dev server / 环境变量 / 工具箱 21 项 / 启动组 / 服务可见性 / 资源占用与趋势线 / 桌面级操作。
 
@@ -224,7 +224,7 @@ src/
 | 工具箱 | 9 类 50+ 卡（加密国密全套/Jasypt/cron/Diff/Markdown/磁盘扫描/剪贴板/HTTP Mock…） |
 | 看护 | 体检 16 项 + 健康分 + 修复动作 + watchdog 自动恢复 + webhook 外送 |
 | 质量 | cargo test 244 + vitest 12 + MCP smoke（39 工具）+ 全站 UI 巡检，clippy 零告警 |
-| 平台 | macOS arm64 DMG + Windows 适配立项（WIN-PORTING.md）+ CI workflow 就绪 |
+| 平台 | macOS arm64 DMG + Windows 适配立项（dev-docs/WIN-PORTING.md）+ CI workflow 就绪 |
 
 > **1.0.1**（2026-11-02）：首次启动向导（欢迎 → 主题/语言 → Homebrew 检测，完成即落盘）。G 批滚动开始。
 > **1.0.2**（2026-11-02）：配置编辑器语法着色（nginx/ini/yaml 双层渲染零依赖）、自愈报告月度导出。

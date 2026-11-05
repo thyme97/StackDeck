@@ -1,6 +1,6 @@
 # Windows 适配说明
 
-macOS 是当前主平台。Windows 移植已完成依赖盘点（`WIN-PORTING.md`）与接口抽象：
+macOS 是当前主平台。Windows 移植已完成依赖盘点（`dev-docs/WIN-PORTING.md`）与接口抽象：
 
 ## 已就绪
 
@@ -15,4 +15,4 @@ macOS 是当前主平台。Windows 移植已完成依赖盘点（`WIN-PORTING.md
 
 - 替代：`sc`/scoop 服务、`netstat -ano` 端口、UAC 提权 hosts、scoop/winget 安装
 - 隐藏：Quick Look、PHP 扩展管理
-- 详见 WIN-PORTING.md 第七节
+- 详见 dev-docs/WIN-PORTING.md 第七节
