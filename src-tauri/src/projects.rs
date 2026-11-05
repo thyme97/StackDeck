@@ -364,7 +364,30 @@ fn md5ish(s: &str) -> String {
 // 进程管理：独立进程组启动 / 整组终止
 // ---------------------------------------------------------------------------
 
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+/// Windows：CREATE_NEW_PROCESS_GROUP（独立进程组等效；进程树清理由 taskkill /T 负责）
+#[cfg(windows)]
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
+
+/// 跨平台终止进程树：unix=kill -SIG -pgid（sh 组长，pgid=pid）；Windows=taskkill /T /F
+fn kill_tree(pid: u32, sig: &str) -> std::io::Result<std::process::Output> {
+    #[cfg(windows)]
+    {
+        let mut c = Command::new("taskkill");
+        c.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        c.output()
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new("/bin/kill")
+            .args([format!("-{sig}"), format!("-{pid}")])
+            .output()
+    }
+}
 
 /// 读取进程的 lstart 串（进程不存在返回 None）
 fn pid_lstart(pid: u32) -> Option<String> {
@@ -470,13 +493,19 @@ pub fn start_project_inner(
         .try_clone()
         .map_err(|e| e.to_string())?;
 
-    // process_group(0)：sh 成为组长，之后 kill(-pgid) 可终止整棵进程树
+    // unix：sh -lc + process_group(0)（sh 成为组长，之后 kill(-pgid) 终止整棵树）
+    // Windows（WIN 报告 r1 修复）：cmd /C + CREATE_NEW_PROCESS_GROUP；清理由 kill_tree→taskkill /T
     // 应用级环境变量覆盖（settings.json envOverrides）注入到启动进程
-    let mut cmd = Command::new("/bin/sh");
+    let mut cmd = Command::new(if cfg!(windows) { "cmd" } else { "/bin/sh" });
+    #[cfg(windows)]
+    cmd.args(["/C", &project.command])
+        .current_dir(&project.path)
+        .creation_flags(CREATE_NEW_PROCESS_GROUP);
+    #[cfg(unix)]
     cmd.args(["-lc", &project.command])
         .current_dir(&project.path)
-        .process_group(0)
-        .stdout(log_file)
+        .process_group(0);
+    cmd.stdout(log_file)
         .stderr(log_file_err);
     for v in crate::envs::load_overrides(data_dir) {
         cmd.env(&v.key, &v.value);
@@ -519,12 +548,10 @@ fn kill_owned_group(info: &RunningInfo) {
     if !pid_owned(info.pid, &info.start_lstart) {
         return; // PID 已被系统复用或进程不存在，不误杀
     }
-    let pgid = format!("-{}", info.pid);
-    let _ = Command::new("/bin/kill").args(["-TERM", &pgid]).output();
+    let _ = kill_tree(info.pid, "TERM");
     std::thread::sleep(std::time::Duration::from_millis(800));
     if pid_owned(info.pid, &info.start_lstart) {
-        let pgid = format!("-{}", info.pid);
-        let _ = Command::new("/bin/kill").args(["-KILL", &pgid]).output();
+        let _ = kill_tree(info.pid, "KILL");
     }
 }
 
@@ -536,15 +563,13 @@ pub fn kill_all(state: &ProjectsState) {
     // 先整组 TERM，等待后对仍存活的 KILL 兜底（与 stop_inner 同策略）
     for info in running.values() {
         if pid_owned(info.pid, &info.start_lstart) {
-            let pgid = format!("-{}", info.pid);
-            let _ = Command::new("/bin/kill").args(["-TERM", &pgid]).output();
+            let _ = kill_tree(info.pid, "TERM");
         }
     }
     std::thread::sleep(std::time::Duration::from_millis(800));
     for info in running.values() {
         if pid_owned(info.pid, &info.start_lstart) {
-            let pgid = format!("-{}", info.pid);
-            let _ = Command::new("/bin/kill").args(["-KILL", &pgid]).output();
+            let _ = kill_tree(info.pid, "KILL");
         }
     }
 }
