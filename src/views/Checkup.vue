@@ -509,6 +509,7 @@ onMounted(() => {
         @click="fixAllSafe"
             >⚡ {{ bulkFixing ? `${bulkProgress}/${bulkSafeCount}` : t('checkup.bulkFix') }} ({{ bulkSafeCount }})</button>
     </h3>
+      <p v-if="settings.appInfo?.os === 'windows'" class="muted" style="font-size: 11px; margin: 6px 0 0">{{ t('settings.winLimited') }}</p>
     <div v-if="mutedOpen" class="log-box" style="padding: 10px; margin-bottom: 10px">
       <div class="muted" style="font-size: 11.5px; margin-bottom: 6px">{{ t('checkup.mutedTitle') }}</div>
       <div v-for="id in mutedIds" :key="id" style="display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px">
