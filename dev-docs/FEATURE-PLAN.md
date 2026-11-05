@@ -388,6 +388,7 @@
 | WIN-W2b ScmBackend 服务控制：parse_sc_query + ScmBackend（start/stop/restart 经 sc，状态校验）+ service_backend 平台选择（scoop 清单映射后续） | 功能丰富性 | P1 | WIN-PORTING W2b | ✅ 0.35.0 |
 | WIN-W2b2 SCM 服务名映射（catalog::win_scm_name：mysql→MySQL80/mariadb→MariaDB/postgresql→postgresql-x64-16/redis→Memurai，未列出回退 brew 名）+ sc query 1060 未安装早退；初版清单待 Win 实测回填 | 功能丰富性 | P1 | WIN-PORTING W2b | ✅ 0.35.0 |
 | WIN-W2b3 警告清零续（报告 r6 的 3 个：netproxy service 参数 ×2 + parse_services；**数据回填结论：Win 测试机无目标服务安装，SCM 名清单保留发行版默认待用户装服务后实测**） | 稳定性 | P3 | win-reports/2026-11-06-r6 | ✅ 0.35.0 |
+| WIN-W2b4 scoop shim 探测数据层（scoop_shim_path 三级回退 + WinPresence 三态枚举 + win_presence_with 纯函数 2 组单测；运行时接线待 Windows 实测数据） | 功能丰富性 | P2 | WIN-PORTING W2b | ✅ 0.35.0 |
 | WIN-W4d 体检页 Windows 限制提示（隐藏项原则收尾：关于页已有，体检问题卡同款 muted 行） | 界面美化 | P3 | WIN-PORTING W4 | ✅ 0.36.0 |
 
 > **里程碑 0.36.0（2026-11-06）**：WIN 批第一波批量收口——C1 剪贴板 / C2 CI / W2b ScmBackend+SCM 名映射 / W2c 观测层（ports/sysinfo/disk/cpu/boot）/ W2c2 hosts UAC / W4 前端降级矩阵 / PKG nsis / ENVa 环境枚举 / ENVb 注册表代理；双机协同落地（win-reports r1~r7 七轮闭环，Windows 侧连续全绿清零）；build.yml 通道修正。版本按政策小幅递增 0.35.0 → 0.36.0。
