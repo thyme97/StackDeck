@@ -395,5 +395,5 @@
 | WIN-PKG Windows 打包（bundle targets 加 nsis + webviewInstallMode downloadBootstrapper + NSIS 双语言选择器） | 操作性 | P2 | ROADMAP v1.1 | ✅ 0.35.0 |
 | WIN-PKG Windows 打包（tauri.conf nsis 目标 + WebView2 引导说明） | 操作性 | P2 | ROADMAP v1.1 | ☐ |
 | WIN-ENVa 环境变量枚举 Windows 分支（Get-ChildItem Env: → ConvertTo-Json，parse_env_json 纯函数；PATH 分隔符 ';' 平台感知 + 大小写不敏感） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ✅ 0.35.0 |
-| WIN-ENVb 系统代理 Windows 替代（注册表 ProxyEnable/ProxyServer 读写替代 networksetup） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ☐ |
+| WIN-ENVb 系统代理 Windows 替代（注册表 HKCU Internet Settings：parse_reg_query 纯函数 3 组 mac 可测 + win_status/win_apply reg add 读写 + enable/disable/services 平台分发；已知限制：写后需网络栈刷新才全局生效） | 功能丰富性 | P3 | WIN-PORTING 一/二节 | ✅ 0.35.0 |
 | WIN-PRJ 项目 dev server Windows 运行时（报告 r1 修复：cmd /C + CREATE_NEW_PROCESS_GROUP + kill_tree=taskkill /T；stop/start 跨平台闭环） | 稳定性 | P1 | win-reports/2026-11-06-r1 | ✅ 0.35.0 |

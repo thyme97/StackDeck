@@ -25,6 +25,7 @@ pub struct ProxyStatus {
 }
 
 /// 解析 `scutil --proxy` 输出（纯函数）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_scutil(text: &str) -> ProxyStatus {
     let get = |key: &str| -> Option<String> {
         text.lines()
@@ -72,6 +73,7 @@ pub fn parse_services(text: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn run_networksetup(args: &[String]) -> Result<String, String> {
     let out = std::process::Command::new("/usr/sbin/networksetup")
         .args(args)
@@ -105,6 +107,7 @@ fn elevated_networksetup(args: &[String]) -> Result<(), String> {
     }
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn current_status() -> ProxyStatus {
     let out = std::process::Command::new("/usr/sbin/scutil")
         .arg("--proxy")
@@ -115,6 +118,7 @@ fn current_status() -> ProxyStatus {
 }
 
 /// 应用/恢复代理：enable=true 用 host/port 开启 HTTP+HTTPS；false 恢复快照或全关
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn apply_to_service(service: &str, st: &ProxyStatus) -> Result<(), String> {
     let svc = service.to_string();
     let mut args: Vec<String> = vec![];
@@ -152,8 +156,114 @@ fn apply_to_service(service: &str, st: &ProxyStatus) -> Result<(), String> {
     elevated_networksetup(&args)
 }
 
+/// WIN-ENVb：解析 `reg query "HKCU\...\Internet Settings"` 输出 → ProxyStatus
+/// ProxyServer 两形："host:port"（http/https 共用）或 "http=h:p;https=h:p"（逐协议）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_reg_query(text: &str) -> ProxyStatus {
+    let mut enable = false;
+    let mut server = String::new();
+    let mut bypass: Vec<String> = vec![];
+    for line in text.lines() {
+        let l = line.trim();
+        let mut it = l.split_whitespace();
+        let name = it.next().unwrap_or("");
+        match name {
+            "ProxyEnable" => enable = it.last().map(|v| v == "0x1").unwrap_or(false),
+            "ProxyServer" => server = it.last().unwrap_or("").to_string(),
+            "ProxyOverride" => {
+                bypass = it.last().unwrap_or("").split(';').filter(|s| !s.is_empty()).map(String::from).collect();
+            }
+            _ => {}
+        }
+    }
+    if server.contains(';') {
+        // 逐协议形：http=h:p;https=h:p;ftp=...
+        let get = |proto: &str| -> (String, u16) {
+            for part in server.split(';') {
+                let mut kv = part.splitn(2, '=');
+                if kv.next() == Some(proto) {
+                    let addr = kv.next().unwrap_or("");
+                    if let Some((host, port)) = addr.rsplit_once(':') {
+                        return (host.to_string(), port.parse().unwrap_or(0));
+                    }
+                }
+            }
+            (String::new(), 0)
+        };
+        let (hh, hp) = get("http");
+        let (sh, sp) = get("https");
+        return ProxyStatus {
+            http: ProxyEndpoint { enabled: enable && hp > 0, host: hh, port: hp },
+            https: ProxyEndpoint { enabled: enable && sp > 0, host: sh, port: sp },
+            socks: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+            bypass,
+        };
+    }
+    if let Some((host, port)) = server.rsplit_once(':') {
+        let port: u16 = port.parse().unwrap_or(0);
+        return ProxyStatus {
+            http: ProxyEndpoint { enabled: enable && port > 0, host: host.to_string(), port },
+            https: ProxyEndpoint { enabled: enable && port > 0, host: host.to_string(), port },
+            socks: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+            bypass,
+        };
+    }
+    ProxyStatus {
+        http: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+        https: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+        socks: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+        bypass,
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+const REG_KEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+
+/// WIN-ENVb：读注册表代理状态（单次 reg query 全值列表）
+#[cfg(windows)]
+fn win_status() -> ProxyStatus {
+    let out = std::process::Command::new("reg")
+        .args(["query", REG_KEY])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default();
+    parse_reg_query(&out)
+}
+
+/// WIN-ENVb：注册表写代理（HKCU 用户级，免管理员）；notify 缺席 → 系统 App 网络栈重启/刷新后生效（已知限制）
+#[cfg(windows)]
+fn win_apply(enable: bool, host: &str, port: u16) -> Result<(), String> {
+    let run = |args: &[&str]| -> Result<(), String> {
+        let out = std::process::Command::new("reg").args(args).output().map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    };
+    if enable {
+        run(&["add", REG_KEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"])?;
+        run(&["add", REG_KEY, "/v", "ProxyServer", "/t", "REG_SZ", "/d", &format!("{host}:{port}"), "/f"])?;
+        // bypass 保底含 localhost
+        let cur = win_status();
+        let mut bypass = cur.bypass;
+        for b in ["localhost", "127.*", "<local>"] {
+            if !bypass.iter().any(|x| x == b) {
+                bypass.push(b.to_string());
+            }
+        }
+        run(&["add", REG_KEY, "/v", "ProxyOverride", "/t", "REG_SZ", "/d", &bypass.join(";"), "/f"])?;
+        Ok(())
+    } else {
+        run(&["add", REG_KEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"])
+    }
+}
+
 /// 系统代理状态
 pub fn status() -> ProxyStatus {
+    #[cfg(windows)]
+    return win_status();
+    #[cfg(not(windows))]
     current_status()
 }
 
@@ -162,6 +272,13 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
     if host.trim().is_empty() || port == 0 {
         return Err("代理地址/端口不能为空".into());
     }
+    #[cfg(windows)]
+    {
+        win_apply(true, host, port)?;
+        return Ok(win_status());
+    }
+    #[cfg(not(windows))]
+    {
     let cur = proxy_status();
     let target = ProxyStatus {
         http: ProxyEndpoint { enabled: true, host: host.into(), port },
@@ -175,10 +292,18 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("proxy-snapshot.json"), serde_json::to_string_pretty(&cur).unwrap());
     Ok(current_status())
+    }
 }
 
 /// 关闭：优先恢复快照；无快照则全关
 pub fn disable_proxy(service: &str) -> Result<ProxyStatus, String> {
+    #[cfg(windows)]
+    {
+        win_apply(false, "", 0)?;
+        return Ok(win_status());
+    }
+    #[cfg(not(windows))]
+    {
     let dir = crate::mcp_data_dir();
     let snap = std::fs::read_to_string(dir.join("proxy-snapshot.json"))
         .ok()
@@ -192,8 +317,47 @@ pub fn disable_proxy(service: &str) -> Result<ProxyStatus, String> {
     apply_to_service(service, &target)?;
     let _ = std::fs::remove_file(dir.join("proxy-snapshot.json"));
     Ok(current_status())
+    }
 }
 
+#[cfg(test)]
+mod win_tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_reg_query_simple() {
+        let sample = r#"
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings
+    ProxyEnable    REG_DWORD    0x1
+    ProxyServer    REG_SZ    127.0.0.1:7890
+    ProxyOverride    REG_SZ    localhost;127.*
+"#;
+        let st = parse_reg_query(sample);
+        assert!(st.http.enabled);
+        assert_eq!(st.http.host, "127.0.0.1");
+        assert_eq!(st.http.port, 7890);
+        assert!(st.https.enabled);
+        assert_eq!(st.https.port, 7890);
+        assert_eq!(st.bypass, vec!["localhost", "127.*"]);
+    }
+
+    #[test]
+    fn test_parse_reg_query_per_proto() {
+        let sample = "    ProxyEnable    REG_DWORD    0x0\n    ProxyServer    REG_SZ    http=10.0.0.1:8080;https=10.0.0.1:8443\n";
+        let st = parse_reg_query(sample);
+        assert!(!st.http.enabled, "ProxyEnable=0 时即使有 server 也未启用");
+        assert_eq!(st.http.port, 8080);
+        assert_eq!(st.https.port, 8443);
+    }
+
+    #[test]
+    fn test_parse_reg_query_empty() {
+        let st = parse_reg_query("HKEY_CURRENT_USER\\x");
+        assert!(!st.http.enabled);
+        assert_eq!(st.http.port, 0);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,6 +405,9 @@ pub fn proxy_status() -> ProxyStatus {
 
 #[tauri::command(async)]
 pub fn proxy_services() -> Vec<String> {
+    #[cfg(windows)]
+    return vec!["Windows 系统代理".to_string()];
+    #[cfg(not(windows))]
     match run_networksetup(&["-listallnetworkservices".to_string()]) {
         Ok(out) => parse_services(&out),
         Err(_) => vec![],
