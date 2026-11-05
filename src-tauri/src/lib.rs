@@ -81,7 +81,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let locale = settings::load_locale(&data_dir);
     let enabled = tray::read_enabled_pub(&data_dir);
     let (proxy_on, proxy_has_last) = crate::netproxy::tray_proxy_state();
-    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[], proxy_on, proxy_has_last, &[], &[])?;
+    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[], proxy_on, proxy_has_last, &[], &[], &[])?;
 
     TrayIconBuilder::with_id("main-tray")
         .icon(app.default_window_icon().expect("missing app icon").clone())
@@ -107,6 +107,25 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                             if let Some(item) = items.get(idx) {
                                 let _ = crate::files::copy_text(item.text.clone());
                             }
+                        });
+                    }
+                }
+                arm_id if arm_id.starts_with("prj:") => {
+                    // MAC-T3：项目 dev server 启停（start_project_inner 独立进程组，非阻塞）
+                    let rest = arm_id.trim_start_matches("prj:").to_string();
+                    let mut parts = rest.splitn(2, ':');
+                    let (verb, id) = (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string());
+                    if !id.is_empty() {
+                        let app = app.clone();
+                        std::thread::spawn(move || {
+                            let state = app.state::<crate::projects::ProjectsState>();
+                            let dir = crate::projects::app_data_dir(&app);
+                            let r = match verb.as_str() {
+                                "start" => crate::projects::start_project_inner(&state, &dir, &id).map(|_| ()),
+                                "stop" => crate::projects::stop_inner(&state, &id).map(|_| ()),
+                                _ => Ok(()),
+                            };
+                            let _ = r;
                         });
                     }
                 }

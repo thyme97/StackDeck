@@ -392,6 +392,7 @@
 | WIN-W2b5 警告清零续（报告 r10 的 3 个：W2b4 数据层双平台 dead——无条件 allow + TODO 接线后移除；r10 同时确认托盘 7 参签名 Windows 启动不炸） | 稳定性 | P3 | win-reports/2026-11-06-r10 | ✅ 0.35.0 |
 | MAC-T1 托盘系统代理开关（菜单项显示当前状态，点击 toggle：关→用上次参数恢复 / 开→恢复快照关闭；proxy-last.json 持久化上次参数；enable 时后端自动写入） | 功能丰富性 | P2 | 自主规划（ENVb 对称体验，Maccy 式快捷） | ✅ 0.36.0 |
 | MAC-T2 托盘效率包：最近剪贴板子菜单（前 3 条点击复制回写，Maccy 对标）+ 书签快捷子菜单（一键 open_url） | 功能丰富性 | P2 | 自主规划（托盘效率三件套之三） | ✅ 0.36.0 |
+| MAC-T3 托盘项目 dev server 子菜单（前 5 个 ●/○ 状态 + 启动/停止，start_project_inner/stop_inner 复用；**托盘效率三件套收官**） | 功能丰富性 | P2 | 自主规划 | ✅ 0.36.0 |
 | WIN-W4d 体检页 Windows 限制提示（隐藏项原则收尾：关于页已有，体检问题卡同款 muted 行） | 界面美化 | P3 | WIN-PORTING W4 | ✅ 0.36.0 |
 
 > **里程碑 0.36.0（2026-11-06）**：WIN 批第一波批量收口——C1 剪贴板 / C2 CI / W2b ScmBackend+SCM 名映射 / W2c 观测层（ports/sysinfo/disk/cpu/boot）/ W2c2 hosts UAC / W4 前端降级矩阵 / PKG nsis / ENVa 环境枚举 / ENVb 注册表代理；双机协同落地（win-reports r1~r7 七轮闭环，Windows 侧连续全绿清零）；build.yml 通道修正。版本按政策小幅递增 0.35.0 → 0.36.0。
