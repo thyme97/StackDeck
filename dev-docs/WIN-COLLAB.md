@@ -104,7 +104,7 @@ prompt:    ↓ 下方提示词原文照抄
    任一层失败即停止后续层（报告中标「未执行」），进入第 6 步。
 6. 若第 5 步全部成功，做最小冒烟：启动 src-tauri/target/release/ 下的 stackdeck.exe，等 10 秒检查进程仍存活——存活记 PASS 并结束该进程；启动即退或无进程记 FAIL。截图（仅失败或异常时）存 /d/project/StackDeck-win-shots/（不入库），报告里只写文件名。
 7. 按 win-reports/TEMPLATE.md 撰写报告，命名 win-reports/<今日日期 YYYY-MM-DD>-r<N>-<短hash>.md，N 为当日已有报告数加一。报告头部「被测 commit:」必须是完整 40 位 sha，格式不得改动。用 git log 查看被测 commit 的 message，如有 WIN-VERIFY 清单则逐项对照填写。
-8. git add win-reports/ 并 commit（message：test(win): report <日期>-r<N> <短hash>），然后 git push；若被拒，git pull --rebase origin main 后重试一次；仍失败则保留报告文件，结束并说明。严禁 add 该目录以外的任何文件。
+8. 提交前若 git status --porcelain 显示 win-reports/ 以外存在本地改动（典型：npm install 对 package-lock.json 的回写，属工具链噪音），先 git checkout -- 这些文件恢复为 HEAD 内容；绝不提交或暂存 win-reports/ 以外的文件。然后 git add win-reports/ 并 commit（message：test(win): report <日期>-r<N> <短hash>），git push；若被拒，git pull --rebase origin main 后重试一次；仍失败则保留报告文件，结束并说明。
 9. 删除锁文件，最后只输出一行本轮结论（各层 PASS/FAIL 摘要）。
 ```
 
