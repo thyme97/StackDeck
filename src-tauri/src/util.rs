@@ -147,6 +147,27 @@ pub fn shell_quote(s: &str) -> String {
 }
 
 /// 执行外部命令并捕获 stdout+stderr
+/// WIN-OPEN：用系统默认方式打开文件/目录/URL（mac=open / win=cmd start / linux=xdg-open）
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))] // 调用点全在 cfg(windows) 分支（open 系同型第 6 次）
+pub fn open_with_system(target: &str) -> std::io::Result<std::process::Output> {
+    #[cfg(target_os = "windows")]
+    {
+        // start 首参为窗口标题，空串占位；目标手动加引号防 cmd 元字符（& 等）拆断
+        let quoted = format!("\"{}\"", target);
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &quoted])
+            .output()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        #[cfg(target_os = "macos")]
+        let prog = "/usr/bin/open";
+        #[cfg(not(target_os = "macos"))]
+        let prog = "xdg-open";
+        std::process::Command::new(prog).arg(target).output()
+    }
+}
+
 pub fn run_capture(program: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new(program).args(args).output()
 }

@@ -129,10 +129,34 @@ pub fn trash_script(path: &str) -> String {
     format!("tell application \"Finder\" to delete POSIX file \"{path}\"")
 }
 
+/// WIN-TRASH：回收站脚本（Microsoft.VisualBasic SendToRecycleBin；纯函数 mac 可测）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_win_trash_script(path: &str) -> String {
+    // 单引号包路径防 PS 解析歧义；路径内单引号按 PS 规则翻倍（char::from(39) 规避字面量转义）
+    let p = path.replace(char::from(39), "''");
+    format!(
+        "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('{}', 'OnlyErrorDialogs', 'SendToRecycleBin')",
+        p
+    )
+}
+
+/// WIN-TRASH：单路径移入废纸篓/回收站（mac=osascript Finder / win=PowerShell 回收站）
+fn trash_one(path: &str) -> std::io::Result<std::process::Output> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &build_win_trash_script(path)])
+            .output()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        crate::util::run_capture("/usr/bin/osascript", &["-e", &trash_script(path)])
+    }
+}
+
 /// 多选移到废纸篓：逐个执行，返回 (成功释放字节, 失败路径)
 #[tauri::command(async)]
 pub fn disk_trash(paths: Vec<String>) -> Result<(u64, Vec<String>), String> {
-    use crate::util::run_capture;
     let mut freed = 0u64;
     let mut failed = vec![];
     for p in &paths {
@@ -147,11 +171,7 @@ pub fn disk_trash(paths: Vec<String>) -> Result<(u64, Vec<String>), String> {
                 m.len()
             }
         }).unwrap_or(0);
-        let out = run_capture(
-            "/usr/bin/osascript",
-            &["-e", &trash_script(p)],
-        )
-        .map_err(|e| format!("osascript 启动失败: {e}"))?;
+        let out = trash_one(p).map_err(|e| format!("执行失败: {e}"))?;
         if out.status.success() {
             freed += meta;
         } else {
@@ -167,6 +187,15 @@ pub fn disk_trash(paths: Vec<String>) -> Result<(u64, Vec<String>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_build_win_trash_script() {
+        let s = build_win_trash_script("C:\\Temp\\cache");
+        assert!(s.contains("DeleteDirectory('C:\\Temp\\cache'"), "{s}");
+        assert!(s.contains("SendToRecycleBin"));
+        let q = build_win_trash_script("C:\\it's");
+        assert!(q.contains("it''s"), "{q}");
+    }
 
     #[test]
     fn test_trash_whitelist() {

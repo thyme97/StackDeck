@@ -722,7 +722,7 @@ pub fn save_settings(
     Ok(())
 }
 
-/// 打开应用数据目录（Finder）
+/// 打开应用数据目录（Finder / 资源管理器）
 #[tauri::command]
 pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
     let dir = app
@@ -730,11 +730,18 @@ pub fn open_data_dir(app: AppHandle) -> Result<(), String> {
         .app_data_dir()
         .unwrap_or_else(|_| std::path::PathBuf::from("."));
     let _ = std::fs::create_dir_all(&dir);
-    std::process::Command::new("/usr/bin/open")
-        .arg(dir.to_string_lossy().as_ref())
-        .output()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    #[cfg(target_os = "windows")]
+    return crate::util::open_with_system(&dir.to_string_lossy())
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(dir.to_string_lossy().as_ref())
+            .output()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 // ---------------------------------------------------------------------------

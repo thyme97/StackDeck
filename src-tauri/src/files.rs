@@ -160,31 +160,47 @@ pub fn backup_file(path: String) -> Result<String, String> {
     Ok(backup)
 }
 
-/// 在 Finder 中显示
+/// 在 Finder/资源管理器中显示
 #[tauri::command(async)]
 pub fn reveal_path(path: String) -> Result<(), String> {
-    let p = Path::new(&path);
-    let target = if p.is_file() { p.parent().unwrap_or(p) } else { p };
-    std::process::Command::new("/usr/bin/open")
-        .args(["-R", path.as_str()])
-        .output()
-        .or_else(|_| {
-            std::process::Command::new("/usr/bin/open")
-                .arg(target.to_string_lossy().as_ref())
-                .output()
-        })
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    // WIN-OPEN：explorer /select 定位选中；mac 行为不变（Finder -R + 目录取父目录兜底）
+    #[cfg(target_os = "windows")]
+    {
+        return std::process::Command::new("explorer")
+            .arg(format!("/select,{}", path.replace('/', "\\")))
+            .output()
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let p = Path::new(&path);
+        let target = if p.is_file() { p.parent().unwrap_or(p) } else { p };
+        std::process::Command::new("/usr/bin/open")
+            .args(["-R", path.as_str()])
+            .output()
+            .or_else(|_| {
+                std::process::Command::new("/usr/bin/open")
+                    .arg(target.to_string_lossy().as_ref())
+                    .output()
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 /// 用系统默认文本编辑器打开
 #[tauri::command(async)]
 pub fn open_text(path: String) -> Result<(), String> {
-    std::process::Command::new("/usr/bin/open")
-        .args(["-t", &path])
-        .output()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    #[cfg(target_os = "windows")]
+    return crate::util::open_with_system(&path).map(|_| ()).map_err(|e| e.to_string());
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .args(["-t", &path])
+            .output()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 /// 复制文本到剪贴板（pbcopy）

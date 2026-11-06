@@ -762,11 +762,16 @@ pub fn open_url(url: String) -> Result<(), String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("仅支持 http/https 地址".into());
     }
-    std::process::Command::new("/usr/bin/open")
-        .arg(&url)
-        .output()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    #[cfg(target_os = "windows")]
+    return crate::util::open_with_system(&url).map(|_| ()).map_err(|e| e.to_string());
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(&url)
+            .output()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 #[tauri::command(async)]
