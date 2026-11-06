@@ -156,6 +156,21 @@ async function restoreSnap() {
   }
 }
 
+// CRN-1：手动立即快照当前 crontab（滚动保留 5 份；体检修复动作同命令）
+const snapping = ref(false)
+async function snapshotNow() {
+  if (snapping.value) return
+  snapping.value = true
+  try {
+    const name = await invoke<string>('cron_snapshot_manual')
+    toasts.success(t('checkup.cronSnapDone', { name }))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    snapping.value = false
+  }
+}
+
 async function load() {
   loading.value = true
   try {
@@ -295,6 +310,9 @@ watch(isWin, (win) => {
     <button class="btn sm" :disabled="loading" @click="load">
       <span v-if="loading" class="spin"></span>
       {{ t('common.refresh') }}
+    </button>
+    <button class="btn sm" :disabled="snapping" :title="t('crontab.snapNowHint')" @click="snapshotNow">
+      <span v-if="snapping" class="spin"></span>⧉ {{ t('crontab.snapNow') }}
     </button>
     <button v-if="!isWin" class="btn sm" :disabled="!content.trim() || loading" :title="t('crontab.exportHint')" @click="exportCrontab">⤓</button>
     <button v-if="!isWin" class="btn primary sm" :disabled="saving" @click="save">
