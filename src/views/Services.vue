@@ -277,6 +277,36 @@ async function exportResCsv() {
 
 // 资源占用（运行中服务）+ 历史曲线（40 点，详情页停留时 5s 采样）
 const resources = ref<ResourceUsage | null>(null)
+
+// DIAG-1：一键复制单服务诊断信息（报障/AI 排障输入；纯前端编排既有命令）
+async function copyDiag() {
+  const svc = selected.value
+  if (!svc) return
+  const lines: string[] = []
+  lines.push(`StackDeck 服务诊断 — ${svc.id}`)
+  lines.push(`版本: ${svc.version ?? '—'} | 状态: ${svc.running ? '运行中' : '停止'} | 已安装: ${svc.installed ? '是' : '否'}`)
+  lines.push(`端口: ${svc.ports.join(', ') || '—'}`)
+  if (resources.value) {
+    lines.push(`CPU: ${resources.value.cpu.toFixed(1)}% | 内存: ${resources.value.memMb.toFixed(0)} MB`)
+  }
+  try {
+    const log = svc.logs.find((l) => l.exists !== false) ?? svc.logs[0]
+    if (log) {
+      const tail = await invoke<string>('tail_file', { path: log.path, lines: 5 })
+      if (tail.trim()) lines.push(`日志尾 (${log.path}):
+${tail.trim()}`)
+    }
+  } catch {
+    /* 日志不可读则跳过 */
+  }
+  const text = lines.join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    await invoke('copy_text', { text })
+  }
+  toasts.success(t('common.copied'))
+}
 const resLoading = ref(false)
 const resHistory = ref<number[]>([])
 let resTimer: number | undefined
@@ -1119,6 +1149,7 @@ onMounted(() => {
         <span v-if="selected.version" class="tag info">v{{ selected.version }}</span>
         <span v-if="selected.brewName" class="tag mono">{{ selected.brewName }}</span>
         <span v-if="isWatchdog(selected.id)" class="tag" :title="t('svc.watchdogOn')">🛡</span>
+        <button class="btn sm" style="margin-left: auto" :title="t('svc.copyDiagHint')" @click="copyDiag">⧉ {{ t('svc.copyDiag') }}</button>
         <span
           v-if="procStats.get(selected.id)"
           class="tag mono"
