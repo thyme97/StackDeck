@@ -43,7 +43,10 @@ pub fn parse_schtasks_csv(text: &str) -> Vec<SchTaskInfo> {
         if !l.starts_with('"') {
             continue;
         }
-        let inner = l.trim_start_matches('"').trim_end_matches('"');
+        // 各剥一个引号（trim_end_matches 会剥掉空尾字段引号，破坏分隔符——见坑册 CSV 条）
+        let Some(inner) = l.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+            continue;
+        };
         let f: Vec<&str> = inner.split("\",\"").collect();
         if f.len() < 3 || f[0] == "TaskName" {
             continue; // 表头守卫

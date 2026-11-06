@@ -118,6 +118,40 @@ pub fn parse_tasklist_csv(text: &str) -> std::collections::HashMap<u32, String> 
     map
 }
 
+/// WIN-RES：tasklist /FO CSV /NH 全表 → (pid, 映像名, 内存 MB)（纯函数 mac 可测）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_tasklist_rows(text: &str) -> Vec<(u32, String, f32)> {
+    let mut out = vec![];
+    for line in text.lines() {
+        let l = line.trim();
+        if !l.starts_with('"') {
+            continue;
+        }
+        let Some(inner) = l.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+            continue;
+        };
+        let cols: Vec<&str> = inner.split("\",\"").collect();
+        if cols.len() < 5 {
+            continue;
+        }
+        let name = cols[0].trim().to_string();
+        let Ok(pid) = cols[1].trim().parse::<u32>() else {
+            continue;
+        };
+        // 内存列形如 "123,456 K"（千分位逗号 + K 单位，zh/en locale 列位一致）
+        let mem_kb: f32 = cols[4]
+            .trim()
+            .trim_end_matches(" K")
+            .trim_end_matches('K')
+            .replace(',', "")
+            .trim()
+            .parse()
+            .unwrap_or(0.0);
+        out.push((pid, name, mem_kb / 1024.0));
+    }
+    out
+}
+
 #[cfg(windows)]
 fn win_entries() -> Vec<PortEntry> {
     let Ok(o) = Command::new("netstat").args(["-ano", "-p", "tcp"]).output() else {
@@ -250,6 +284,18 @@ mod win_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_tasklist_rows() {
+        let sample = "\"nginx.exe\",\"1234\",\"Services\",\"0\",\"45,678 K\"\r\n\"mysqld.exe\",\"5678\",\"Services\",\"0\",\"1,024,000 K\"\r\n\"System\",\"4\",\"Services\",\"0\",\"144 K\"";
+        let rows = parse_tasklist_rows(sample);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].0, 1234);
+        assert_eq!(rows[0].1, "nginx.exe");
+        assert!((rows[0].2 - 45678.0 / 1024.0).abs() < 0.01);
+        assert!((rows[1].2 - 1024000.0 / 1024.0).abs() < 0.01);
+        assert!(parse_tasklist_rows("garbage").is_empty());
+    }
 
     #[test]
     fn test_parse_lsof_entries() {

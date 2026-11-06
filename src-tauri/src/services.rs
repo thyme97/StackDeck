@@ -668,6 +668,46 @@ pub fn service_resources(id: String) -> Result<ResourceUsage, String> {
 
 /// 采样某服务的资源占用（I2：命令与后台采样共用）
 pub fn collect_usage(def: &catalog::ServiceDef) -> ResourceUsage {
+    // WIN-RES：tasklist 全表采样（内存；CPU 留 0 待差分）；mac 走 pgrep+ps 零改动
+    #[cfg(windows)]
+    {
+        return collect_usage_win(def);
+    }
+    #[cfg(not(windows))]
+    collect_usage_mac(def)
+}
+
+/// WIN-RES：Windows 资源采样（tasklist 全表 → 映像名匹配 def.processes，.exe 归一不区分大小写）
+#[cfg(windows)]
+fn collect_usage_win(def: &catalog::ServiceDef) -> ResourceUsage {
+    let table = Command::new("tasklist")
+        .args(["/FO", "CSV", "/NH"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let mut pids: Vec<u32> = vec![];
+    let mut mem_mb = 0.0f32;
+    for (pid, image, mb) in crate::ports::parse_tasklist_rows(&table) {
+        let base = image.strip_suffix(".exe").unwrap_or(&image);
+        if def.processes.iter().any(|pr| base.eq_ignore_ascii_case(pr)) {
+            if !pids.contains(&pid) {
+                pids.push(pid);
+            }
+            mem_mb += mb;
+        }
+    }
+    ResourceUsage {
+        pids,
+        cpu: 0.0,
+        mem_mb,
+        uptime_sec: None,
+        uptime_text: None,
+    }
+}
+
+/// mac 资源采样（pgrep -x 精确名 + ps 聚合）
+#[cfg(not(windows))]
+fn collect_usage_mac(def: &catalog::ServiceDef) -> ResourceUsage {
     let mut pids: Vec<u32> = vec![];
     for proc_name in def.processes {
         if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
