@@ -1241,6 +1241,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_is_cleanable_report() {
+        assert!(is_cleanable_report("checkup-20261101.md"));
+        assert!(is_cleanable_report("auto-checkup-20261101.md"));
+        assert!(is_cleanable_report("weekly-202645.md"));
+        assert!(is_cleanable_report("selfheal-202611.md"));
+        assert!(is_cleanable_report("bundle-20261107-120000.json"));
+        assert!(!is_cleanable_report("crontab-20261107.txt"));
+        assert!(!is_cleanable_report("readme.md"));
+    }
+
+    #[test]
     fn test_autostart_issue() {
         assert!(autostart_issue(0).is_none());
         assert!(autostart_issue(40).is_none());
@@ -2098,6 +2109,50 @@ pub struct ReportEntry {
 }
 
 /// 列出 reports/ 下的体检报告（mtime 倒序，名称倒序破平）
+/// CLN-1：生成类报告名判定（用户手动导出的 crontab-/export 等不参与自动清理）
+pub fn is_cleanable_report(name: &str) -> bool {
+    ["checkup-", "auto-checkup-", "weekly-", "selfheal-", "bundle-"]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
+/// CLN-1：清理 N 天前的生成类报告（天数下限 7 防误删；返回删除份数与释放字节）
+#[tauri::command(async)]
+pub fn cleanup_old_reports(days: Option<u32>) -> Result<serde_json::Value, String> {
+    let days = days.unwrap_or(30).max(7) as u64;
+    let dir = crate::mcp_data_dir().join("reports");
+    let cutoff = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+        .saturating_sub(days * 86400);
+    let mut removed: u32 = 0;
+    let mut freed: u64 = 0;
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let Some(name) = e.file_name().into_string().ok() else { continue };
+            if !is_cleanable_report(&name) {
+                continue;
+            }
+            let Ok(md) = e.metadata() else { continue };
+            let mtime = md
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            if mtime > 0 && mtime < cutoff {
+                let size = md.len();
+                if std::fs::remove_file(e.path()).is_ok() {
+                    removed += 1;
+                    freed += size;
+                }
+            }
+        }
+    }
+    Ok(serde_json::json!({ "removed": removed, "freedBytes": freed }))
+}
+
 pub fn list_reports_in(dir: &std::path::Path) -> Vec<ReportEntry> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut out: Vec<ReportEntry> = rd

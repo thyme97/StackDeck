@@ -1424,6 +1424,8 @@ export async function mockInvoke<T>(
         netRx: 120 + Math.sin(i / 4) * 90,
         netTx: 45 + Math.cos(i / 5) * 30
       })) as T
+    case 'cleanup_old_reports':
+      return { removed: 3, freedBytes: 1835008 } as T
     case 'list_checkup_reports':
       return [
         {

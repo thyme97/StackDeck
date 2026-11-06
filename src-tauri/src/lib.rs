@@ -479,6 +479,7 @@ pub fn run() {
             notify::webhook_test,
             notify::desktop_notify,
             diagnostics::reports_list,
+            diagnostics::cleanup_old_reports,
             diagnostics::reports_delete,
             notify::notify_custom,
             settings::storage_usage,

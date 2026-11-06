@@ -269,6 +269,24 @@ function humanSize(n: number): string {
   if (n >= 1024) return (n / 1024).toFixed(1) + ' KB'
   return n + ' B'
 }
+// CLN-1：清理 30 天前的生成类报告（后端下限 7 天；用户导出文件不动）
+const cleaning = ref(false)
+async function cleanOldReports() {
+  if (cleaning.value) return
+  const ok = await confirmDialog(t('checkup.cleanOldConfirm'))
+  if (!ok) return
+  cleaning.value = true
+  try {
+    const r = await invoke<{ removed: number; freedBytes: number }>('cleanup_old_reports')
+    toasts.success(t('checkup.cleanOldDone', { n: r.removed, mb: (r.freedBytes / 1024 / 1024).toFixed(1) }))
+    await loadReports()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    cleaning.value = false
+  }
+}
+
 async function loadReports() {
   try {
     reports.value = await invoke<ReportEntry[]>('list_checkup_reports')
@@ -505,6 +523,9 @@ onMounted(() => {
         :title="t('checkup.exportIssuesHint')"
         @click="exportIssuesCsv"
       >⬇ {{ t('checkup.exportIssues') }}</button>
+      <button class="btn" :disabled="cleaning" :title="t('checkup.cleanOldHint')" @click="cleanOldReports">
+        <span v-if="cleaning" class="spin"></span>🧹 {{ t('checkup.cleanOld') }}
+      </button>
       <button
         class="btn sm"
         style="font-size: 10.5px; padding: 2px 8px; margin-right: 4px"
