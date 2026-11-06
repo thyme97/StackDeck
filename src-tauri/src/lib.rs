@@ -491,6 +491,7 @@ pub fn run() {
             sysinfo::get_sysinfo,
             settings::get_settings,
             settings::settings_reset,
+            settings::check_release_latest,
             settings::first_run_check,
             settings::finish_first_run,
             settings::save_settings,

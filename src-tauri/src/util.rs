@@ -147,6 +147,22 @@ pub fn shell_quote(s: &str) -> String {
 }
 
 /// 执行外部命令并捕获 stdout+stderr
+/// UPD-2：从 GitHub releases/latest JSON 提取 tag_name（无签名依赖的版本检查）
+pub fn parse_tag_name(json_text: &str) -> Option<String> {
+    // 轻量提取：找 "tag_name":"vX.Y.Z"（子串匹配，不引 serde_json）
+    let key = "\"tag_name\":";
+    let pos = json_text.find(key)? + key.len();
+    let rest = json_text[pos..].trim_start();
+    let q = rest.strip_prefix('"')?;
+    let end = q.find('"')?;
+    let tag = &q[..end];
+    if tag.is_empty() {
+        None
+    } else {
+        Some(tag.to_string())
+    }
+}
+
 /// WIN-CURL：curl 可执行路径（Win10+ 系统自带 curl.exe，参数与 GNU curl 兼容）
 pub fn curl_bin() -> &'static str {
     #[cfg(target_os = "windows")]
@@ -213,6 +229,19 @@ pub fn expand_home(path: &str) -> String {
         }
     }
     path.to_string()
+}
+
+#[cfg(test)]
+mod upd_tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_tag_name() {
+        let s = "{\"url\":\"https://api.github.com/x\",\"tag_name\":\"v0.37.0\",\"name\":\"0.37.0\"}";
+        assert_eq!(parse_tag_name(s).as_deref(), Some("v0.37.0"));
+        assert_eq!(parse_tag_name("{\"nope\":1}"), None);
+        assert_eq!(parse_tag_name("{\"tag_name\":\"\"}"), None);
+    }
 }
 
 #[cfg(test)]

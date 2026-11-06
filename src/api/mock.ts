@@ -1444,6 +1444,8 @@ export async function mockInvoke<T>(
       })) as T
     case 'cron_snapshot_manual':
       return 'cron-1762416000.txt' as T
+    case 'check_release_latest':
+      return 'v0.37.0' as T
     case 'cleanup_old_reports':
       return { removed: 3, freedBytes: 1835008 } as T
     case 'list_checkup_reports':

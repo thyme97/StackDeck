@@ -360,6 +360,27 @@ pub fn events_clear() -> Result<usize, String> {
 }
 
 /// 从数据目录读启动组定义（MCP 等非前端场景使用）
+/// UPD-2：查 GitHub 最新 Release tag（curl_bin 跨平台；匿名 API 60 次/时足够手动检查）
+#[tauri::command(async)]
+pub fn check_release_latest() -> Result<String, String> {
+    let out = std::process::Command::new(crate::util::curl_bin())
+        .args([
+            "-s",
+            "--max-time",
+            "8",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "https://api.github.com/repos/thyme97/StackDeck/releases/latest",
+        ])
+        .output()
+        .map_err(|e| format!("请求失败: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("GitHub API 响应异常（{}）", out.status));
+    }
+    crate::util::parse_tag_name(&String::from_utf8_lossy(&out.stdout))
+        .ok_or_else(|| "响应中未找到 tag_name".into())
+}
+
 /// 恢复默认设置（M105）：备份当前 settings.json 后移除，下次加载走 Default；返回备份路径
 #[tauri::command(async)]
 pub fn settings_reset(app: tauri::AppHandle) -> Result<String, String> {

@@ -60,6 +60,20 @@ async function checkUpdate() {
   updBusy.value = true
   updMsg.value = ''
   updNotReady.value = false
+  // UPD-2：GitHub API 版本检查优先（无签名依赖）；失败回退 updater 插件
+  try {
+    const tag = await invoke<string>('check_release_latest')
+    const cur = `v${settings.appInfo?.version ?? '0.0.0'}`
+    if (tag && tag !== cur) {
+      updMsg.value = t('settings.newVersion', { v: tag, cur })
+      updNotReady.value = true // 复用 Releases 直达按钮
+    } else {
+      updMsg.value = t('settings.upToDate')
+    }
+    return
+  } catch {
+    /* API 不可达 → 走 updater 插件 */
+  }
   try {
     const { check } = await import('@tauri-apps/plugin-updater')
     const { relaunch } = await import('@tauri-apps/plugin-process')
