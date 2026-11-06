@@ -1028,6 +1028,22 @@ export async function mockInvoke<T>(
       return { pids: [4566], cpu: 1.2, memMb: 156.4, uptimeSec: 93784, uptimeText: '1天 02:03:04' } as T
     case 'open_url':
       return undefined as T
+    case 'docker_daemon_status':
+      return [true, false] as T
+    case 'registry_current_cmd':
+      return { current: 'https://registry.npmmirror.com' } as T
+    case 'registry_set_cmd':
+      return 'ok' as T
+    case 'open_in_terminal':
+      return undefined as T
+    case 'qr_decode_file':
+      return ['https://stackdeck.local/demo'] as T
+    case 'set_window_title':
+      return undefined as T
+    case 'settings_reset':
+      return 'mock-reset-backup' as T
+    case 'update_tray_menu':
+      return undefined as T
     case 'sync_sites_hosts_cmd':
       return mockSites.filter((s) => s.enabled).length as T
     case 'export_data':
