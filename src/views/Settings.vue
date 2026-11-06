@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
 import { useSitesStore } from '../stores/sites'
-import { invoke } from '../api/client'
+import { invoke, isTauri } from '../api/client'
 import { pickFile, saveFileDialog } from '../api/dialog'
 import { errText } from '../utils'
 import { t } from '../i18n'
@@ -17,6 +17,37 @@ import FileViewer from '../components/FileViewer.vue'
 const settings = useSettingsStore()
 
 // ⬆ 自动更新（updater 插件；未配置 endpoints/签名时 check 会 reject → 提示）
+// AUTOSTART-APP：登录自启开关（插件 JS API 仅 Tauri 环境可用；mock 下保持关闭态）
+const autoStart = ref(false)
+const autoStartBusy = ref(false)
+async function loadAutoStart() {
+  if (!isTauri) return
+  try {
+    const { isEnabled } = await import('@tauri-apps/plugin-autostart')
+    autoStart.value = await isEnabled()
+  } catch {
+    autoStart.value = false
+  }
+}
+async function toggleAutoStart() {
+  if (autoStartBusy.value) return
+  autoStartBusy.value = true
+  try {
+    const mod = await import('@tauri-apps/plugin-autostart')
+    if (autoStart.value) {
+      await mod.disable()
+      autoStart.value = false
+    } else {
+      await mod.enable()
+      autoStart.value = true
+    }
+    toasts.success(t(autoStart.value ? 'settings.autoStartOn' : 'settings.autoStartOff'))
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    autoStartBusy.value = false
+  }
+}
 const updBusy = ref(false)
 const updMsg = ref('')
 const updNotReady = ref(false)
@@ -548,6 +579,7 @@ function toggleServiceVisible(id: string) {
 // ===== 配置监听目标展示 =====
 const watchList = ref<string[]>([])
   onMounted(async () => {
+    loadAutoStart()
   loadReports()
   loadUsage()
   try {
@@ -1139,6 +1171,15 @@ const tabs: { id: Tab; label: () => string }[] = [
       <div style="margin-top: 6px">
         <button class="btn sm" :disabled="updBusy" :title="t('settings.checkUpdateHint')" @click="checkUpdate">
           <span v-if="updBusy" class="spin"></span>⬆ {{ t('settings.checkUpdate') }}
+        </button>
+        <button
+          v-if="isTauri"
+          class="btn sm"
+          :disabled="autoStartBusy"
+          :title="t('settings.autoStartHint')"
+          @click="toggleAutoStart"
+        >
+          {{ autoStart ? '⏹' : '▶' }} {{ t('settings.autoStart') }}
         </button>
         <div v-if="updMsg" class="muted" style="font-size: 11.5px; margin-top: 6px">
           {{ updMsg }}

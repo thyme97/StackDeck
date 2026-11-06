@@ -207,6 +207,8 @@ pub fn run() {
         // 启用步骤：①GitHub Secrets 配 TAURI_SIGNING_PRIVATE_KEY/PASSWORD ②tauri.conf.json 加 plugins.updater 段（pubkey 见 build.yml 注释）③此处恢复两行注册 ④Windows 测试机构建时也需签名密钥环境（届时与用户确认私钥分发方式）
         // （依赖 tauri-plugin-updater/process 已在 Cargo.toml；前端「检查更新」UI 已就绪，未启用时点击提示「更新服务未就绪」）
         .plugin(tauri_plugin_dialog::init())
+        // AUTOSTART-APP：登录自启（mac=LaunchAgent / win=注册表 Run；无配置依赖，无 updater 式启动风险）
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .setup(|app| {
             app.manage(settings::init(app.handle()));
             app.manage(services::AppState::default());
