@@ -128,6 +128,14 @@ fn tool_defs() -> Vec<Value> {
             &[],
         ),
         tool(
+            "stackdeck_cleanup_old_reports",
+            "清理 N 天前的生成类报告（默认 30 天，下限 7；用户手动导出文件不受影响）",
+            json!({
+                "days": { "type": "integer", "description": "可选，清理多少天前的报告（默认 30，最小 7）" }
+            }),
+            &["days"],
+        ),
+        tool(
             "stackdeck_set_crontab",
             "覆盖写入当前用户的 crontab（完整内容）",
             json!({
@@ -532,6 +540,13 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
         )),
         "stackdeck_autostart_list" => {
             Ok(text_content(json!({ "items": crate::launchd_list::launch_agents() })))
+        }
+        "stackdeck_cleanup_old_reports" => {
+            let days = args.get("days").and_then(|v| v.as_u64()).map(|v| v as u32);
+            match crate::diagnostics::cleanup_old_reports(days) {
+                Ok(v) => Ok(text_content(v)),
+                Err(e) => Ok(text_content(json!({ "error": e }))),
+            }
         }
         "stackdeck_get_crontab" => match crate::crontab::get_crontab() {
             Ok(c) => Ok(text_content(json!({ "crontab": c }))),
@@ -1081,7 +1096,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 45);
+        assert_eq!(tools.len(), 46);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
