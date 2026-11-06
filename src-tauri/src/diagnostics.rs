@@ -572,6 +572,22 @@ fn check_crontab_syntax(cron_raw: &str, out: &mut Vec<DiagnosticIssue>) {
     }
 }
 
+/// 检查 23：自启项数量审计（纯函数；跨平台数据源 launch_agents：mac=LaunchAgents / win=注册表 Run 键）
+fn autostart_issue(count: usize) -> Option<DiagnosticIssue> {
+    if count > 40 {
+        Some(issue(
+            "autostart-many",
+            "warn",
+            format!("开机自启项较多（{count} 项）"),
+            "自启项过多会拖慢开机并占用后台资源。建议到「工具箱-环境-自启动清单」复核，确认无误的可从对应机制移除。".to_string(),
+            None,
+            None,
+        ))
+    } else {
+        None
+    }
+}
+
 /// 检查 17：Docker CLI 已装但 daemon 未运行（info——容器/Compose 管理不可用）
 fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
     if crate::docker_cli::docker_bin().is_none() {
@@ -764,6 +780,9 @@ pub fn run_checks(
     check_reports_size(&mut issues);
     check_docker_daemon(&mut issues);
     check_crontab_syntax(cron_raw, &mut issues);
+    if let Some(i) = autostart_issue(crate::launchd_list::launch_agents().len()) {
+        issues.push(i);
+    }
     check_cert_expiry(sites, &mut issues);
     check_wildcard_listeners(catalog, &mut issues);
     check_outdated_services(catalog, &mut issues);
@@ -1220,6 +1239,16 @@ pub fn reports_delete(paths: Vec<String>) -> Result<u32, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_autostart_issue() {
+        assert!(autostart_issue(0).is_none());
+        assert!(autostart_issue(40).is_none());
+        let i = autostart_issue(41).expect("41 should warn");
+        assert_eq!(i.id, "autostart-many");
+        assert_eq!(i.severity, "warn");
+        assert!(i.title.contains("41"));
+    }
     use serde_json::json;
 
     fn group(id: &str, services: serde_json::Value) -> CatalogGroup {
