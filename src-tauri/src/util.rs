@@ -147,6 +147,22 @@ pub fn shell_quote(s: &str) -> String {
 }
 
 /// 执行外部命令并捕获 stdout+stderr
+/// WIN-UAC：以管理员运行一段 PowerShell 脚本（临时 ps1 → Start-Process -Verb RunAs -PassThru；退出码透传，1=UAC 取消）
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))] // 调用点在 cfg(windows) 分支（同型第 7 次）
+pub fn win_run_elevated_ps1(script: &str) -> std::io::Result<std::process::Output> {
+    let ps1 = std::env::temp_dir().join(format!("stackdeck_elevate_{}.ps1", std::process::id()));
+    std::fs::write(&ps1, script)?;
+    let runner = format!(
+        "$p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{}'; exit $p.ExitCode",
+        ps1.to_string_lossy()
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", &runner])
+        .output();
+    let _ = std::fs::remove_file(&ps1);
+    out
+}
+
 /// WIN-OPEN：用系统默认方式打开文件/目录/URL（mac=open / win=cmd start / linux=xdg-open）
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] // 调用点全在 cfg(windows) 分支（open 系同型第 6 次）
 pub fn open_with_system(target: &str) -> std::io::Result<std::process::Output> {

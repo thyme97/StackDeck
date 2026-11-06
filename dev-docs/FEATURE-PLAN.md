@@ -405,6 +405,7 @@
 | 体检检查 23 自启项审计（autostart_issue 纯函数：>40 项 warn 提示复核；run_checks 经 launch_agents 平台分发天然跨平台）+ README 里程碑表补 0.x 线调整与 0.35/0.36 两行（滞后自 1.3.0）+ .gitignore 补 .zcode/ | 文档/健壮性 | P3 | 自主规划（r16 会话轮建议 + 文档债） | ✅ 0.36.0 |
 | WIN-OPEN 打开类命令平台分支（util::open_with_system：mac=open / win=cmd start / linux=xdg-open；reveal_path=explorer /select；open_text/open_data_dir/open_url/open_site_url 共 5 处，mac 行为零改动） | 稳定性 | P1 | 自主规划（open 系审计） | ✅ 0.36.0 |
 | WIN-TRASH 磁盘扫描回收站分支（build_win_trash_script 纯函数：Microsoft.VisualBasic SendToRecycleBin；trash_one 平台分发） | 稳定性 | P2 | 自主规划（open 系审计顺带） | ✅ 0.36.0 |
+| WIN-MKCERT mkcert -install UAC 提权分支（util::win_run_elevated_ps1 通用 helper：临时 ps1 → Start-Process -Verb RunAs -PassThru；安装文案中性化）——open 系审计收官（dnsmasq/netproxy 已确认 W4 覆盖） | 稳定性 | P2 | 自主规划（open 系审计收官） | ✅ 0.36.0 |
 
 > **里程碑 0.36.0（2026-11-06）**：WIN 批第一波批量收口——C1 剪贴板 / C2 CI / W2b ScmBackend+SCM 名映射 / W2c 观测层（ports/sysinfo/disk/cpu/boot）/ W2c2 hosts UAC / W4 前端降级矩阵 / PKG nsis / ENVa 环境枚举 / ENVb 注册表代理；双机协同落地（win-reports r1~r7 七轮闭环，Windows 侧连续全绿清零）；build.yml 通道修正。版本按政策小幅递增 0.35.0 → 0.36.0。
 | WIN-W2c 观测层 Windows 实现：ports（netstat -ano + tasklist CSV，kill=taskkill）、sysinfo/disk（CIM/PSDrive）+ cpu（LoadPercentage）/boot（DMTF LastBootUpTime）——解析纯函数 6 组 mac 可测 | 功能丰富性 | P1 | WIN-PORTING W2c | ✅ 0.35.0 |

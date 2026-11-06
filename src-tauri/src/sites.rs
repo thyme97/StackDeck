@@ -834,8 +834,26 @@ pub fn mkcert_info(app: AppHandle, _state: tauri::State<'_, SitesState>) -> Mkce
 #[tauri::command(async)]
 pub fn mkcert_install_ca() -> Result<String, String> {
     let Some(bin) = find_binary("mkcert", false) else {
-        return Err("未找到 mkcert，请先安装（brew install mkcert）".into());
+        return Err("未找到 mkcert，请先安装（brew/scoop install mkcert）".into());
     };
+    // WIN-MKCERT：UAC 提权执行 -install；mac 行为不变（osascript 管理员）
+    #[cfg(target_os = "windows")]
+    {
+        let script = format!("& '{}' -install\nexit $LASTEXITCODE", bin.to_string_lossy());
+        let out = crate::util::win_run_elevated_ps1(&script)
+            .map_err(|e| format!("执行失败: {e}"))?;
+        if out.status.success() {
+            return Ok("本地 CA 已安装到系统信任链".into());
+        }
+        if out.status.code() == Some(1) {
+            return Err("已取消：未获得管理员授权（UAC）".into());
+        }
+        return Err(format!(
+            "安装失败: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    #[cfg(not(target_os = "windows"))]
     let script = format!(
         "do shell script {} with administrator privileges",
         shell_quote(&format!("{} -install", bin.to_string_lossy()))
@@ -861,7 +879,7 @@ pub fn mkcert_generate(app: AppHandle, domain: String) -> Result<String, String>
         return Err("域名不合法".into());
     }
     let Some(bin) = find_binary("mkcert", false) else {
-        return Err("未找到 mkcert，请先安装（brew install mkcert）".into());
+        return Err("未找到 mkcert，请先安装（brew/scoop install mkcert）".into());
     };
     let (cert, key) = cert_paths(&app, &domain);
     let out = run_capture(
