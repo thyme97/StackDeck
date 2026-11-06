@@ -9,6 +9,20 @@ macOS 是当前主平台。Windows 移植已完成依赖盘点（`dev-docs/WIN-P
 - `find_binary` 支持 `.exe` 与 PATH 扫描
 - CI workflow（macOS + Windows matrix）已就绪，push 后即生效
 
+## 0.35/0.36 实现进度（2026-11-07）
+
+Windows 深度适配已大规模落地（全部经双机测试机 r1~r16 报告验证编译与构建）：
+
+- **服务控制**：ScmBackend（`sc query/start/stop` + 常见服务名映射）
+- **观测层**：netstat -ano 端口 / CIM 系统信息 / PSDrive 磁盘 / tasklist 资源采样（内存）
+- **一键安装**：scoop 分支 + scoop 预检（where.exe）
+- **系统操作**：UAC 提权 hosts 写入、mkcert -install 提权、磁盘清理回收站（SendToRecycleBin）
+- **打开类**：URL/目录/文件全平台（cmd start / explorer /select）
+- **网络**：注册表系统代理读写、HTTP 探活（curl.exe）、DNS 查询（Resolve-DnsName）
+- **计划任务**：schtasks 只读清单（CP936/GBK 解码 + 系统任务过滤）
+- **自启动**：注册表 Run 键枚举（HKCU/HKLM）
+- **MCP**：autostart_list 双机自启查询（45 工具）
+
 ## 首版降级原则
 
 18 项功能按 **可用（9）/ 替代（7）/ 隐藏（2）/ 后续（1）** 处理：

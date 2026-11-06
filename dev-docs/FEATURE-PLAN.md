@@ -408,6 +408,7 @@
 | WIN-MKCERT mkcert -install UAC 提权分支（util::win_run_elevated_ps1 通用 helper：临时 ps1 → Start-Process -Verb RunAs -PassThru；安装文案中性化）——open 系审计收官（dnsmasq/netproxy 已确认 W4 覆盖） | 稳定性 | P2 | 自主规划（open 系审计收官） | ✅ 0.36.0 |
 | WIN-CURL 探活/HTTP 工具跨平台（util::curl_bin：mac=/usr/bin/curl / win=curl.exe 系统自带 / linux=curl；http_probe + http_tool 两处替换——Windows 健康探活/webhook 恢复） | 稳定性 | P1 | 自主规划（二进制审计续） | ✅ 0.36.0 |
 | WIN-DNS dns_lookup Windows 分支（Resolve-DnsName | ConvertTo-Csv，parse_resolve_dns_csv 纯函数 A/AAAA/CNAME 提取；mac dig 零改动） | 稳定性 | P2 | 自主规划（二进制审计续） | ✅ 0.36.0 |
+| 文档站 0.36.0 补录（porting.md 实现进度清单 + mcp.md 工具数 39→45）+ ⌘K 面板补「聚合诊断包」动作（act:aggBundle → diagnostic_bundle + reveal 路径 toast；D1 入口从体检页扩到全局命令面板） | 功能丰富性 | P3 | 自主规划（D1 入口补齐） | ✅ 0.36.0 |
 | WIN-RES 服务资源 Windows 采样（parse_tasklist_rows 纯函数 pid/映像/内存 MB，collect_usage_win 按 def.processes 过滤 .exe 归一；CPU 留 0 待差分采样；mac ps 零改动）+ schtasks parse 剥引号统一 strip（消除 trim_end 空尾字段隐患） | 功能丰富性 | P2 | 自主规划（观测层补全） | ✅ 0.36.0 |
 
 > **里程碑 0.36.0（2026-11-06）**：WIN 批第一波批量收口——C1 剪贴板 / C2 CI / W2b ScmBackend+SCM 名映射 / W2c 观测层（ports/sysinfo/disk/cpu/boot）/ W2c2 hosts UAC / W4 前端降级矩阵 / PKG nsis / ENVa 环境枚举 / ENVb 注册表代理；双机协同落地（win-reports r1~r7 七轮闭环，Windows 侧连续全绿清零）；build.yml 通道修正。版本按政策小幅递增 0.35.0 → 0.36.0。

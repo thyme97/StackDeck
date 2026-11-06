@@ -190,6 +190,22 @@ const items = computed<Item[]>(() => {
     }
   })
   list.push({
+    id: 'act:aggBundle',
+    icon: '🧬',
+    label: t('checkup.aggBundle'),
+    category: t('palette.catActions'),
+    keywords: 'aggregate bundle diagnostic json 聚合 诊断 AI',
+    run: async () => {
+      try {
+        const path = await invoke<string>('diagnostic_bundle')
+        toasts.success(`${t('checkup.aggBundleDone')}: ${path.split('/').pop()}`)
+      } catch {
+        toasts.error(t('palette.checkupFail'))
+      }
+      router.push('/checkup')
+    }
+  })
+  list.push({
     id: 'act:weekly',
     icon: '📈',
     label: t('palette.weekly'),

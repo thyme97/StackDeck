@@ -1,6 +1,6 @@
 # MCP Server
 
-StackDeck 内置 stdio MCP 服务器（39 个工具），AI 客户端可直接管理本地环境。
+StackDeck 内置 stdio MCP 服务器（45 个工具），AI 客户端可直接管理本地环境。
 
 ## 接入
 
