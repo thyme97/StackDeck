@@ -206,6 +206,35 @@ const items = computed<Item[]>(() => {
     }
   })
   list.push({
+    id: 'act:dataDir',
+    icon: '📂',
+    label: t('settings.openDataDir'),
+    category: t('palette.catActions'),
+    keywords: 'data directory folder 数据目录 打开 finder',
+    run: async () => {
+      try {
+        await invoke('open_data_dir')
+      } catch (e) {
+        toasts.error(errText(e))
+      }
+    }
+  })
+  list.push({
+    id: 'act:cleanReports',
+    icon: '🧹',
+    label: t('checkup.cleanOld'),
+    category: t('palette.catActions'),
+    keywords: 'clean reports cleanup 清理 旧报告 体检',
+    run: async () => {
+      try {
+        const r = await invoke<{ removed: number; freedBytes: number }>('cleanup_old_reports')
+        toasts.success(t('checkup.cleanOldDone', { n: r.removed, mb: (r.freedBytes / 1024 / 1024).toFixed(1) }))
+      } catch (e) {
+        toasts.error(errText(e))
+      }
+    }
+  })
+  list.push({
     id: 'act:weekly',
     icon: '📈',
     label: t('palette.weekly'),
