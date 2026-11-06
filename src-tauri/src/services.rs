@@ -965,6 +965,7 @@ pub fn build_win_install_script(pkg: &str) -> String {
 }
 
 /// 构造安装脚本：stderr 并入 stdout（单管道读取，避免双管道死锁）
+#[cfg_attr(target_os = "windows", allow(dead_code))] // WIN-INST 后 mac 专属（r15 #1）
 pub fn build_install_script(brew: &str, formula: &str) -> String {
     format!(
         "exec {} install {} 2>&1",

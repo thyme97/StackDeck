@@ -57,18 +57,27 @@ pub fn parse_schtasks_csv(text: &str) -> Vec<SchTaskInfo> {
     out
 }
 
-/// WIN-W5：cmd 会话 chcp 65001 后查询，规避 zh-CN 默认 GBK 乱码
+/// WIN-W5b：用户侧任务判定（\Microsoft\ 前缀为系统内置——r15 实测 369 条中占绝大多数，避免一次塞满列表）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn is_user_task(name: &str) -> bool {
+    !name.to_ascii_lowercase().starts_with("\\microsoft\\")
+}
+
+/// WIN-W5：计划任务查询。r15 实测：zh-CN Windows 的 schtasks 输出走系统代码页（CP936/GBK），
+/// chcp 65001 包装无效——按 GBK 解码（ASCII 内容不受影响，其他语区英文输出同样兼容）
 #[cfg(windows)]
 fn schtasks_list_inner() -> Vec<SchTaskInfo> {
-    let out = std::process::Command::new("cmd")
-        .args(["/C", "chcp 65001 >nul & schtasks /query /fo csv /nh"])
+    let out = std::process::Command::new("schtasks")
+        .args(["/query", "/fo", "csv", "/nh"])
         .output();
     match out {
-        Ok(o) => parse_schtasks_csv(&format!(
-            "{}{}",
-            String::from_utf8_lossy(&o.stdout),
-            String::from_utf8_lossy(&o.stderr)
-        )),
+        Ok(o) => {
+            let (text, _, _) = encoding_rs::GBK.decode(&o.stdout);
+            parse_schtasks_csv(&text)
+                .into_iter()
+                .filter(|t| is_user_task(&t.name))
+                .collect()
+        }
         Err(_) => vec![],
     }
 }
@@ -286,6 +295,14 @@ mod tests {
         assert_eq!(list[1].status, "已禁用");
         assert!(parse_schtasks_csv("garbage").is_empty());
         assert!(parse_schtasks_csv("").is_empty());
+    }
+
+    #[test]
+    fn test_is_user_task() {
+        assert!(is_user_task("\\AMDInstallLauncher"));
+        assert!(is_user_task("\\StackDeckNightlyBackup"));
+        assert!(!is_user_task("\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan"));
+        assert!(!is_user_task("\\MICROSOFT\\Windows\\X")); // 大小写不敏感
     }
 
     #[test]
