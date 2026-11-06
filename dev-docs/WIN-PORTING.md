@@ -82,7 +82,7 @@ Windows 首版的功能取舍：**可用** = 直接工作；**替代** = 换实�
 | 功能 | macOS 现状 | Windows 首版 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | 服务管理（启停/重启） | brew services | `sc query/start/stop` + Scoop shims 探测 | 替代 | W2b `ServiceBackend` 已留接口，实现 ScmBackend |
-| 一键安装 | brew install | scoop install / winget install | 替代 | 安装脚本模板按包管理器分支 |
+| 一键安装 | brew install | scoop install（powershell 单命令） | 替代 | WIN-INST 已实现模板（0.36.0）；scoop 包名映射待实测 |
 | 端口探测 | lsof | `netstat -ano` 解析 + `tasklist` 归属 | 替代 | `platform::lsof_path()` 返回 None 处已有分支点 |
 | hosts 编辑 | osascript 提权 | Start-Process -Verb RunAs（UAC） | 替代 | `hosts_install_script` 已留 powershell 模板 |
 | 服务配置文件编辑 | 原生路径 | 同（绝对路径 per-service 清单） | 可用 | W2b 最大头：per-OS 路径清单 |

@@ -958,6 +958,12 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
 // 一键安装（brew install，流式输出事件 install://progress）
 // ---------------------------------------------------------------------------
 
+/// WIN-INST：Windows 安装脚本（scoop 单命令；包名经 brew 家族校验，无注入面）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_win_install_script(pkg: &str) -> String {
+    format!("scoop install '{}' 2>&1", pkg)
+}
+
 /// 构造安装脚本：stderr 并入 stdout（单管道读取，避免双管道死锁）
 pub fn build_install_script(brew: &str, formula: &str) -> String {
     format!(
@@ -984,6 +990,7 @@ pub async fn install_service(
     formula: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+    #[cfg(not(windows))]
     let Some(brew) = brew_path() else {
         return Err("未找到 Homebrew，无法安装".into());
     };
@@ -1005,14 +1012,24 @@ pub async fn install_service(
         }
         None => base,
     };
+    #[cfg(not(windows))]
     let brew_s = brew.to_string_lossy().into_owned();
     let app2 = app.clone();
     let id2 = id.clone();
 
     let result = tauri::async_runtime::spawn_blocking(move || {
+        // WIN-INST：Windows 走 scoop（powershell 单命令），mac 走 brew 脚本；输出单管道一致
+        #[cfg(windows)]
+        let script = build_win_install_script(&formula);
+        #[cfg(not(windows))]
         let script = build_install_script(&brew_s, &formula);
-        let child = Command::new("/bin/sh")
-            .args(["-c", &script])
+        let (prog, shell_arg): (&str, &str) = if cfg!(windows) {
+            ("powershell", "-Command")
+        } else {
+            ("/bin/sh", "-c")
+        };
+        let child = Command::new(prog)
+            .args([shell_arg, &script])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null()) // 已被脚本 2>&1 并入 stdout
             .spawn();
@@ -1049,7 +1066,7 @@ pub async fn install_service(
                 }
             }
             Err(e) => {
-                collected.push_str(&format!("启动 brew 失败: {e}"));
+                collected.push_str(&format!("启动安装进程失败: {e}"));
                 false
             }
         };
@@ -1333,6 +1350,12 @@ mod tests {
         // 带空格/特殊字符的路径被正确转义
         let s2 = build_install_script("/my brew/brew", "x");
         assert!(s2.contains("'"), "{s2}");
+    }
+
+    #[test]
+    fn test_build_win_install_script() {
+        assert_eq!(build_win_install_script("mysql"), "scoop install 'mysql' 2>&1");
+        assert_eq!(build_win_install_script("php@8.3"), "scoop install 'php@8.3' 2>&1");
     }
 
     #[test]

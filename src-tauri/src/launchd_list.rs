@@ -16,6 +16,7 @@ pub struct LaunchAgentInfo {
 }
 
 /// plist 轻量键提取（纯函数）：取 `<key>K</key>` 后首个 `<string>V</string>` / `<true/>` / `<false/>`
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn plist_get_string(text: &str, key: &str) -> Option<String> {
     let needle = format!("<key>{key}</key>");
     let pos = text.find(&needle)? + needle.len();
@@ -26,6 +27,7 @@ pub fn plist_get_string(text: &str, key: &str) -> Option<String> {
     Some(xml_unescape(&rest[start..end]))
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn plist_get_bool(text: &str, key: &str) -> bool {
     let needle = format!("<key>{key}</key>");
     let Some(pos) = text.find(&needle) else { return false };
@@ -41,6 +43,7 @@ pub fn plist_get_bool(text: &str, key: &str) -> bool {
     }
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn xml_unescape(s: &str) -> String {
     s.replace("&lt;", "<")
         .replace("&gt;", ">")
@@ -50,6 +53,7 @@ pub fn xml_unescape(s: &str) -> String {
 }
 
 /// Program 或 ProgramArguments 首元素（纯函数优先级：Program → ProgramArguments → 无）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn plist_program(text: &str) -> String {
     plist_get_string(text, "Program")
         .or_else(|| {
@@ -66,6 +70,7 @@ pub fn plist_program(text: &str) -> String {
 }
 
 /// launchctl list 输出 → (label → (pid, last_exit))（纯函数）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_launchctl_list(text: &str) -> Vec<(String, Option<u64>, Option<i64>)> {
     text.lines()
         .skip(1) // header: PID	Status	Label
@@ -86,6 +91,7 @@ pub fn parse_launchctl_list(text: &str) -> Vec<(String, Option<u64>, Option<i64>
         .collect()
 }
 
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 fn scan_dir(dir: &str, scope: &str, ctl: &[(String, Option<u64>, Option<i64>)]) -> Vec<LaunchAgentInfo> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut out: Vec<LaunchAgentInfo> = rd
@@ -119,6 +125,7 @@ fn scan_dir(dir: &str, scope: &str, ctl: &[(String, Option<u64>, Option<i64>)]) 
 }
 
 /// 全量清单（用户级 + 系统级；launchctl list 匹配当前用户会话运行态）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn list_agents() -> Vec<LaunchAgentInfo> {
     let ctl = run_capture("/bin/launchctl", &["list"])
         .map(|o| parse_launchctl_list(&String::from_utf8_lossy(&o.stdout)))
