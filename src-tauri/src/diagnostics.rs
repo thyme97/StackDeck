@@ -572,6 +572,37 @@ fn check_crontab_syntax(cron_raw: &str, out: &mut Vec<DiagnosticIssue>) {
     }
 }
 
+/// 检查 25：关注端口无监听（watchedPorts 中的端口当前没有任何 LISTEN——早期预警）
+/// 与 port_watch（变化外送）互补：watch 是事件流，此检查是当前状态快照
+fn check_watched_ports(out: &mut Vec<DiagnosticIssue>) {
+    let watched: Vec<u16> = std::fs::read_to_string(crate::mcp_data_dir().join("settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok())
+        .map(|s| s.watched_ports)
+        .unwrap_or_default();
+    if watched.is_empty() {
+        return;
+    }
+    let listening: Vec<u16> = crate::ports::get_ports().iter().map(|e| e.port).collect();
+    let missing: Vec<u16> = watched.iter().filter(|p| !listening.contains(p)).copied().collect();
+    if missing.is_empty() {
+        return;
+    }
+    let list = missing
+        .iter()
+        .map(|p| p.to_string())
+        .collect::<Vec<_>>()
+        .join("、");
+    out.push(issue(
+        "watched-ports-down",
+        "info",
+        format!("{} 个关注端口当前无监听", missing.len()),
+        format!("关注列表中的端口 {list} 当前没有任何进程监听——对应服务可能未启动或端口配置已变更。可在「端口」页复核。"),
+        None,
+        None,
+    ));
+}
+
 /// 检查 24：crontab 备份陈旧（非空 crontab 且无快照或超 90 天 → info + 一键快照修复）
 fn check_cron_backup(cron_raw: &str, out: &mut Vec<DiagnosticIssue>) {
     if cron_raw.trim().is_empty() {
@@ -811,6 +842,7 @@ pub fn run_checks(
     check_docker_daemon(&mut issues);
     check_crontab_syntax(cron_raw, &mut issues);
     check_cron_backup(cron_raw, &mut issues);
+    check_watched_ports(&mut issues);
     if let Some(i) = autostart_issue(crate::launchd_list::launch_agents().len()) {
         issues.push(i);
     }
