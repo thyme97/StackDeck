@@ -427,6 +427,10 @@ const netNow = ref<{ rx: number; tx: number } | null>(null)
 // F2：网络速率历史（KB/s，前端每 tick 对 net_sample 差分；落盘样本 prefell 同语义）
 const netRateHistory = ref<number[]>([])
 const netMax = computed(() => Math.max(64, ...netRateHistory.value))
+// IO-1：磁盘 IO 速率（KB/s，disk_io_sample 累计差分；恢复段读落盘 io_kb）
+const ioNow = ref<number | null>(null)
+const ioHistory = ref<number[]>([])
+const ioMax = computed(() => Math.max(64, ...ioHistory.value))
 const HISTORY_MAX = 40
 
 function pushHistory(cpu: number | null, mem: number, load1: number | null, net: { rx: number; tx: number } | null) {
@@ -491,6 +495,27 @@ async function sampleNet() {
   }
 }
 
+let lastIo: { mb: number; at: number } | null = null
+async function sampleIo() {
+  try {
+    const mb = await invoke<number | null>('disk_io_sample')
+    if (mb == null) return
+    const now = Date.now()
+    if (lastIo) {
+      const dt = (now - lastIo.at) / 1000
+      if (dt > 1) {
+        const kbs = Math.max(0, (mb - lastIo.mb) * 1024 / dt)
+        ioNow.value = kbs
+        ioHistory.value.push(kbs)
+        if (ioHistory.value.length > HISTORY_MAX) ioHistory.value.shift()
+      }
+    }
+    lastIo = { mb, at: now }
+  } catch {
+    /* ignore */
+  }
+}
+
 async function loadSys() {
   try {
     sys.value = await invoke<SysInfo>('get_sysinfo')
@@ -509,7 +534,7 @@ onMounted(() => {
   // 跨重启趋势：先读落盘指标历史（cap 120，取最近 40 对齐 Sparkline）
   invoke('metrics_load')
     .then((list) => {
-      const arr = list as { cpu: number | null; mem: number; load1?: number | null; netRx?: number | null; netTx?: number | null }[]
+      const arr = list as { cpu: number | null; mem: number; load1?: number | null; netRx?: number | null; netTx?: number | null; ioKb?: number | null }[]
       if (Array.isArray(arr) && arr.length) {
         cpuHistory.value = arr.slice(-HISTORY_MAX).filter((x) => x.cpu != null).map((x) => x.cpu as number)
         memHistory.value = arr.slice(-HISTORY_MAX).map((x) => x.mem)
@@ -517,6 +542,9 @@ onMounted(() => {
         const nets = arr.slice(-HISTORY_MAX).filter((x) => x.netRx != null && x.netTx != null)
         netRateHistory.value = nets.map((x) => (x.netRx as number) + (x.netTx as number))
         if (nets.length) netNow.value = { rx: nets[nets.length - 1].netRx as number, tx: nets[nets.length - 1].netTx as number }
+        const ios = arr.slice(-HISTORY_MAX).filter((x) => x.ioKb != null)
+        ioHistory.value = ios.map((x) => x.ioKb as number)
+        if (ios.length) ioNow.value = ios[ios.length - 1].ioKb as number
       }
     })
     .catch(() => {})
@@ -525,9 +553,10 @@ onMounted(() => {
   timer = window.setInterval(() => {
     loadSys()
     loadProjects()
-    // 网络（F2）：每拍实时差分采样
+    // 网络（F2）+ 磁盘（IO-1）：每拍实时差分采样
     tickN.value++
     sampleNet()
+    sampleIo()
   }, 5000)
   loadEvents()
 })
@@ -639,6 +668,14 @@ async function toggle(id: string, running: boolean) {
         </div>
         <div class="label">{{ t('dash.netIo') }}</div>
         <Sparkline v-if="netRateHistory.length >= 2" :values="netRateHistory" :max="netMax" :height="24" color="#3fb6a8" show-latest />
+      </div>
+      <div class="dash-tile">
+        <div class="num" style="font-size: 17px">
+          {{ ioNow != null ? ioNow.toFixed(0) : '—' }}
+          <span class="muted" style="font-size: 11px">KB/s</span>
+        </div>
+        <div class="label">{{ t('dash.diskIo') }}</div>
+        <Sparkline v-if="ioHistory.length >= 2" :values="ioHistory" :max="ioMax" :height="24" color="#8a7bd8" show-latest />
       </div>
       <div class="dash-tile">
         <div class="num" :style="diskPct != null && diskPct >= 90 ? 'color: var(--err)' : ''">

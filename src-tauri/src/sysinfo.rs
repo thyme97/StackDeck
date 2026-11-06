@@ -243,6 +243,69 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
 /// netstat -ib 解析（H11）：全接口累计收发字节（排除 lo*；同接口多协议行计数相同，按名去重）。
 /// 列从行尾取：Ibytes = 倒数第 5 列、Obytes = 倒数第 2 列（有无 Address/Coll 两种行形都成立）。
 #[cfg_attr(target_os = "windows", allow(dead_code))]
+/// IO-1：解析 `iostat -d -c 2 disk0` 输出 → 末数据行 MB/s（采样窗口速率；表头/首行自启动均值跳过）
+pub fn parse_iostat(text: &str) -> Option<f64> {
+    let mut last: Option<f64> = None;
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() != 3 {
+            continue; // 磁盘名行 / KB/t tps MB/s 表头行列数不同
+        }
+        if let Ok(v) = cols[2].parse::<f64>() {
+            last = Some(v);
+        }
+    }
+    last
+}
+
+/// IO-1：磁盘 IO 速率（mac=iostat 采样窗口 MB/s；Windows/其他 None 待后续实现）
+pub fn read_disk_io() -> Option<f64> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/iostat")
+            .args(["-d", "-c", "2", "disk0"])
+            .output()
+            .ok()?;
+        parse_iostat(&String::from_utf8_lossy(&out.stdout))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// IO-1：解析 `iostat -d -I -c 1 disk0` 输出 → 末行累计 MB（供前端差分，同 net_sample 模式）
+pub fn parse_iostat_total(text: &str) -> Option<f64> {
+    let mut last: Option<f64> = None;
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() != 3 {
+            continue;
+        }
+        if let Ok(v) = cols[2].parse::<f64>() {
+            last = Some(v);
+        }
+    }
+    last
+}
+
+/// IO-1：磁盘累计 IO（MB）——mac=iostat -I；Windows/其他 None
+#[tauri::command(async)]
+pub fn disk_io_sample() -> Option<f64> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/iostat")
+            .args(["-d", "-I", "-c", "1", "disk0"])
+            .output()
+            .ok()?;
+        parse_iostat_total(&String::from_utf8_lossy(&out.stdout))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
 pub fn parse_netstat_ib(text: &str) -> (u64, u64) {
     let mut rx = 0u64;
     let mut tx = 0u64;
@@ -483,6 +546,21 @@ mod win_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_iostat() {
+        let sample = "              disk0 \n    KB/t  tps  MB/s \n   28.65   58  1.63 \n  510.00    4  1.98 \n";
+        assert_eq!(parse_iostat(sample), Some(1.98));
+        assert_eq!(parse_iostat("disk0\nKB/t tps MB/s\n"), None);
+        assert_eq!(parse_iostat(""), None);
+    }
+
+    #[test]
+    fn test_parse_iostat_total() {
+        let sample = "              disk0 \n    KB/t xfrs   MB \n   28.65 104388425 2921079.86 \n";
+        assert_eq!(parse_iostat_total(sample), Some(2921079.86));
+        assert_eq!(parse_iostat_total("disk0\nKB/t xfrs MB\n"), None);
+    }
 
     #[test]
     fn test_parse_netstat_ib() {

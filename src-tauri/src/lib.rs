@@ -354,6 +354,8 @@ pub fn run() {
                                     load1,
                                     net_rx: net_rate.map(|n| n.0),
                                     net_tx: net_rate.map(|n| n.1),
+                                    // IO-1：磁盘 IO（iostat 采样窗口 MB/s → KB/s；Windows None）
+                                    io_kb: crate::sysinfo::read_disk_io().map(|mb| mb * 1024.0),
                                 });
                                 settings::save_metrics_to(&dir, &mut list);
 
@@ -543,6 +545,7 @@ pub fn run() {
             netutil::service_stats,
             netutil::dns_lookup,
             sysinfo::net_sample,
+            sysinfo::disk_io_sample,
             files::shell_profiles,
             tools::hash_text,
             tools::hmac_text,

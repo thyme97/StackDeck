@@ -1028,6 +1028,8 @@ export async function mockInvoke<T>(
       return { pids: [4566], cpu: 1.2, memMb: 156.4, uptimeSec: 93784, uptimeText: '1天 02:03:04' } as T
     case 'open_url':
       return undefined as T
+    case 'disk_io_sample':
+      return (2921079.86 + (Math.floor(Date.now() / 1000) % 97) * 0.02) as T
     case 'docker_daemon_status':
       return [true, false] as T
     case 'registry_current_cmd':
