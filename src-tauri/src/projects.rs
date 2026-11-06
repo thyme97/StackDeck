@@ -733,6 +733,16 @@ pub fn open_in_terminal(path: String) -> Result<(), String> {
     if !p.is_dir() {
         return Err("目录不存在".into());
     }
+    // OPEN-2：Windows 在该目录开 cmd 窗口；mac 行为不变（Terminal.app）
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", "cmd", "/K", &format!("/d \"{}\"", p.to_string_lossy())])
+            .output()
+            .map_err(|e| format!("打开失败: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(not(target_os = "windows"))]
     std::process::Command::new("/usr/bin/open")
         .args(["-a", "Terminal", &p.to_string_lossy()])
         .output()

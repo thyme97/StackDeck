@@ -750,12 +750,13 @@ fn collect_usage_win(def: &catalog::ServiceDef) -> ResourceUsage {
             }
         }
         if !pids.is_empty() {
+            let uptime = win_process_uptime(&pids);
             return ResourceUsage {
                 pids,
                 cpu,
                 mem_mb,
-                uptime_sec: None,
-                uptime_text: None,
+                uptime_sec: uptime,
+                uptime_text: uptime.map(crate::sysinfo::fmt_uptime),
             };
         }
     }
@@ -775,13 +776,87 @@ fn collect_usage_win(def: &catalog::ServiceDef) -> ResourceUsage {
             mem_mb += mb;
         }
     }
+    let uptime = win_process_uptime(&pids);
     ResourceUsage {
         pids,
         cpu: 0.0,
         mem_mb,
-        uptime_sec: None,
-        uptime_text: None,
+        uptime_sec: uptime,
+        uptime_text: uptime.map(crate::sysinfo::fmt_uptime),
     }
+}
+
+/// WIN-CPU 续：命中进程的最早启动时间 → uptime 秒（单次 CIM 查询；失败 None）
+#[cfg(windows)]
+fn win_process_uptime(pids: &[u32]) -> Option<u64> {
+    if pids.is_empty() {
+        return None;
+    }
+    let out = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Get-CimInstance Win32_Process | Select-Object ProcessId,CreationDate | ConvertTo-Csv -NoTypeInformation",
+        ])
+        .output()
+        .ok()?;
+    let list = parse_process_creation(&String::from_utf8_lossy(&out.stdout));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let earliest = list
+        .into_iter()
+        .filter(|(pid, _)| pids.contains(pid))
+        .map(|(_, created)| created)
+        .min()?;
+    Some(now.saturating_sub(earliest))
+}
+
+/// WIN-CPU 续：Win32_Process CreationDate CSV → (pid, 启动 epoch)（DMTF 前 14 位 UTC 简算，bias 误差分钟级展示可接受；纯函数）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_process_creation(text: &str) -> Vec<(u32, u64)> {
+    let mut out = vec![];
+    let mut header: Option<Vec<String>> = None;
+    for line in text.lines() {
+        let l = line.trim();
+        let Some(inner) = l.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+            continue;
+        };
+        let f: Vec<&str> = inner.split("\",\"").collect();
+        if header.is_none() {
+            header = Some(f.iter().map(|s| s.to_string()).collect());
+            continue;
+        }
+        let h = header.as_ref().unwrap();
+        let col = |name: &str| {
+            h.iter()
+                .position(|c| c == name)
+                .and_then(|i| f.get(i))
+                .map(|s| s.trim().to_string())
+        };
+        let (Some(pid), Some(created)) = (col("ProcessId"), col("CreationDate")) else {
+            continue;
+        };
+        let Ok(pid) = pid.parse::<u32>() else { continue };
+        if created.len() < 14 {
+            continue;
+        }
+        let num = |a: usize, b: usize| created[a..b].parse::<u64>().ok();
+        let (Some(y), Some(mo), Some(d)) = (num(0, 4), num(4, 6), num(6, 8)) else { continue };
+        let (Some(hh), Some(mi), Some(ss)) = (num(8, 10), num(10, 12), num(12, 14)) else { continue };
+        let yy = if mo <= 2 { y as i64 - 1 } else { y as i64 };
+        let era = if yy >= 0 { yy } else { yy - 399 } / 400;
+        let yoe = yy - era * 400;
+        let mp = ((mo + 9) % 12) as i64;
+        let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let days = era * 146097 + doe - 719468;
+        let secs = (hh * 3600 + mi * 60 + ss) as i64;
+        let epoch = (days * 86400 + secs) as u64;
+        out.push((pid, epoch));
+    }
+    out
 }
 
 /// mac 资源采样（pgrep -x 精确名 + ps 聚合）
@@ -1487,6 +1562,17 @@ mod tests {
         // 带空格/特殊字符的路径被正确转义
         let s2 = build_install_script("/my brew/brew", "x");
         assert!(s2.contains("'"), "{s2}");
+    }
+
+    #[test]
+    fn test_parse_process_creation() {
+        // 2026-11-07 00:00:00 UTC = 1794009600（python calendar.timegm 复核）
+        let sample = "\"ProcessId\",\"CreationDate\"\r\n\"1234\",\"20261107000000.500000+480\"\r\n\"abc\",\"bad\"";
+        let rows = parse_process_creation(sample);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, 1234);
+        assert_eq!(rows[0].1, 1794009600);
+        assert!(parse_process_creation("garbage").is_empty());
     }
 
     #[test]
