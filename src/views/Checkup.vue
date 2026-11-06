@@ -68,6 +68,12 @@ async function applyFixCore(issue: DiagnosticIssue) {
       await invoke('mkcert_generate', { domain: issue.fixArg ?? '' })
       toasts.success(t('sites.sslRegenDone', { domain: issue.fixArg ?? '' }))
       break
+    case 'cleanup-old-reports': {
+      // CLN-1 修复动作：清 30 天前生成类报告（复用体检页 🧹 同命令）
+      const r = await invoke<{ removed: number; freedBytes: number }>('cleanup_old_reports', { days: 30 })
+      toasts.success(t('checkup.cleanOldDone', { n: r.removed, mb: (r.freedBytes / 1024 / 1024).toFixed(1) }))
+      break
+    }
     case 'copy-path-hint': {
       // 从 issue.detail 提取失效目录，生成 sed 风格排查命令复制
       const dirs = (issue.detail.match(/以下目录已不存在：([^。]+)。/) ?? [])[1] ?? ''
@@ -95,7 +101,7 @@ async function applyFix(issue: DiagnosticIssue) {
 }
 
 // M72：一键批量修复安全项（幂等动作循环，完成后重跑一次体检）
-const SAFE_FIX_IDS = new Set(['restart-service', 'start-php', 'sync-hosts', 'regen-cert'])
+const SAFE_FIX_IDS = new Set(['restart-service', 'start-php', 'sync-hosts', 'regen-cert', 'cleanup-old-reports'])
 const bulkFixing = ref(false)
 const bulkProgress = ref(0)
 const bulkSafeCount = computed(() => issues.value.filter((i: DiagnosticIssue) => i.fixId && SAFE_FIX_IDS.has(i.fixId)).length)

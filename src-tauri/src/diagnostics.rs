@@ -513,7 +513,7 @@ fn check_reports_size(out: &mut Vec<DiagnosticIssue>) {
             "报告目录 {} 已超过 50MB——自动体检每日一份会持续累积，可清理旧报告（保留最近几份即可）。",
             dir.display()
         ),
-        None,
+        Some("cleanup-old-reports"),
         None,
     ));
 }
