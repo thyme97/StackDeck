@@ -677,9 +677,88 @@ pub fn collect_usage(def: &catalog::ServiceDef) -> ResourceUsage {
     collect_usage_mac(def)
 }
 
+/// WIN-CPU：解析 `Win32_PerfFormattedData_PerfProc_Process | ConvertTo-Csv` → (pid, 映像, CPU%, 内存 MB)
+/// （PercentProcessorTime 已是格式化百分比，无需差分；_Total/Idle 行由调用方过滤）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_perf_rows(text: &str) -> Vec<(u32, String, f32, f32)> {
+    let mut out = vec![];
+    let mut header: Option<Vec<String>> = None;
+    for line in text.lines() {
+        let l = line.trim();
+        let Some(inner) = l.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+            continue;
+        };
+        let f: Vec<&str> = inner.split("\",\"").collect();
+        if header.is_none() {
+            header = Some(f.iter().map(|s| s.to_string()).collect());
+            continue;
+        }
+        let h = header.as_ref().unwrap();
+        let col = |name: &str| {
+            h.iter()
+                .position(|c| c == name)
+                .and_then(|i| f.get(i))
+                .map(|s| s.trim().to_string())
+        };
+        let (Some(pid), Some(name)) = (col("IDProcess"), col("Name")) else {
+            continue;
+        };
+        if name == "_Total" || name == "Idle" {
+            continue;
+        }
+        let Ok(pid) = pid.parse::<u32>() else { continue };
+        let pct: f32 = col("PercentProcessorTime").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        let ws: f32 = col("WorkingSet").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        out.push((pid, name, pct, ws / 1024.0 / 1024.0));
+    }
+    out
+}
+
+/// WIN-CPU：CIM 性能计数器全进程表（单次 powershell 调用；失败 None 回退 tasklist）
+#[cfg(windows)]
+fn cim_perf_rows() -> Option<Vec<(u32, String, f32, f32)>> {
+    let out = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Select-Object IDProcess,Name,PercentProcessorTime,WorkingSet | ConvertTo-Csv -NoTypeInformation",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(parse_perf_rows(&String::from_utf8_lossy(&out.stdout)))
+}
+
 /// WIN-RES：Windows 资源采样（tasklist 全表 → 映像名匹配 def.processes，.exe 归一不区分大小写）
 #[cfg(windows)]
 fn collect_usage_win(def: &catalog::ServiceDef) -> ResourceUsage {
+    // WIN-CPU：优先 CIM 性能计数器（CPU% 直接可用 + 内存）；失败回退 tasklist（内存 only）
+    if let Some(rows) = cim_perf_rows() {
+        let mut pids: Vec<u32> = vec![];
+        let mut cpu = 0.0f32;
+        let mut mem_mb = 0.0f32;
+        for (pid, image, pct, ws_mb) in rows {
+            let base = image.strip_suffix(".exe").unwrap_or(&image);
+            if def.processes.iter().any(|pr| base.eq_ignore_ascii_case(pr)) {
+                if !pids.contains(&pid) {
+                    pids.push(pid);
+                }
+                cpu += pct;
+                mem_mb += ws_mb;
+            }
+        }
+        if !pids.is_empty() {
+            return ResourceUsage {
+                pids,
+                cpu,
+                mem_mb,
+                uptime_sec: None,
+                uptime_text: None,
+            };
+        }
+    }
     let table = Command::new("tasklist")
         .args(["/FO", "CSV", "/NH"])
         .output()
@@ -1408,6 +1487,18 @@ mod tests {
         // 带空格/特殊字符的路径被正确转义
         let s2 = build_install_script("/my brew/brew", "x");
         assert!(s2.contains("'"), "{s2}");
+    }
+
+    #[test]
+    fn test_parse_perf_rows() {
+        let sample = "\"IDProcess\",\"Name\",\"PercentProcessorTime\",\"WorkingSet\"\r\n\"1234\",\"nginx\",\"12\",\"104857600\"\r\n\"_Total\",\"_Total\",\"96\",\"8589934592\"\r\n\"5678\",\"mysqld\",\"3\",\"524288000\"";
+        let rows = parse_perf_rows(sample);
+        assert_eq!(rows.len(), 2); // _Total 过滤
+        assert_eq!(rows[0].0, 1234);
+        assert_eq!(rows[0].1, "nginx");
+        assert!((rows[0].2 - 12.0).abs() < 0.01);
+        assert!((rows[0].3 - 100.0).abs() < 0.01); // 104857600 / 1024^2 = 100 MB
+        assert!(parse_perf_rows("garbage").is_empty());
     }
 
     #[test]
