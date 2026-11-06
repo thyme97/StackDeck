@@ -13,6 +13,39 @@ export const confirmState = reactive<ConfirmState>({
   resolve: null
 })
 
+interface PromptState {
+  open: boolean
+  message: string
+  value: string
+  resolve: ((v: string | null) => void) | null
+}
+
+// FB4：文本输入弹窗（WKWebView 不支持 window.prompt——静默返回 null）
+export const promptState = reactive<PromptState>({
+  open: false,
+  message: '',
+  value: '',
+  resolve: null
+})
+
+/** 展示输入弹窗，resolve 输入内容；取消/关闭 = null */
+export function promptDialog(message: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    promptState.resolve?.(null)
+    promptState.message = message
+    promptState.value = ''
+    promptState.open = true
+    promptState.resolve = resolve
+  })
+}
+
+export function resolvePrompt(value: string | null) {
+  const r = promptState.resolve
+  promptState.open = false
+  promptState.resolve = null
+  r?.(value)
+}
+
 /** 展示确认弹窗，resolve 用户选择 */
 export function confirmDialog(message: string): Promise<boolean> {
   return new Promise((resolve) => {

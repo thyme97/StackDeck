@@ -398,6 +398,7 @@
 | WIN-W4b 开机自启 Windows 替代：launch_agents 注册表 Run 键分支（HKCU/HKLM reg query 只读枚举，parse_reg_run 纯函数单测）+ 前端解除 LaunchAgents 卡隐藏 + i18n 通用化 + mock 双平台样例 | 功能丰富性 | P2 | WIN-PORTING 七（开机自启=替代） | ✅ 0.36.0 |
 | WIN-W5 计划任务 Windows 替代：schtasks_list 只读清单（schtasks /fo csv 经 chcp 65001 取 UTF-8，parse_schtasks_csv 纯函数含表头守卫）+ Crontab.vue isWin 切只读任务表（编辑器/保存/快照 mac 专属）+ mock 样例 | 功能丰富性 | P2 | WIN-PORTING 七（计划任务=替代） | ✅ 0.36.0 |
 | WIN-INST Windows 一键安装分支：build_win_install_script scoop 模板（powershell 单命令单管道）+ install_service 平台分发（brew 检查/脚本/进程三处 cfg 门控）——scoop 包名映射待 Win 实测回填；附 r14 报告 launchd_list 7 处 mac 函数 dead_code 清零 | 功能丰富性 | P2 | win-reports/2026-11-06-r14 | ✅ 0.36.0 |
+| FB4 卸载确认 window.prompt 修复（WKWebView 不支持静默返回 null——M111 后引入漏网，v0.5.1 审计时未存在）：confirm.ts 扩展 promptDialog 输入模式 + ConfirmHost 输入弹窗；附 WIN-UI 服务页 Windows 中性化（卸载按钮隐藏/安装弹窗 scoop 文案/未装提示 scoop 变体） | 稳定性 | P1 | 自查（v0.5.0 教训复扫） | ✅ 0.36.0 |
 
 > **里程碑 0.36.0（2026-11-06）**：WIN 批第一波批量收口——C1 剪贴板 / C2 CI / W2b ScmBackend+SCM 名映射 / W2c 观测层（ports/sysinfo/disk/cpu/boot）/ W2c2 hosts UAC / W4 前端降级矩阵 / PKG nsis / ENVa 环境枚举 / ENVb 注册表代理；双机协同落地（win-reports r1~r7 七轮闭环，Windows 侧连续全绿清零）；build.yml 通道修正。版本按政策小幅递增 0.35.0 → 0.36.0。
 | WIN-W2c 观测层 Windows 实现：ports（netstat -ano + tasklist CSV，kill=taskkill）、sysinfo/disk（CIM/PSDrive）+ cpu（LoadPercentage）/boot（DMTF LastBootUpTime）——解析纯函数 6 组 mac 可测 | 功能丰富性 | P1 | WIN-PORTING W2c | ✅ 0.35.0 |

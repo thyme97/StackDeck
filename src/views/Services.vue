@@ -8,7 +8,7 @@ import { useServicesStore, useToastStore } from '../stores/services'
 import { useSettingsStore } from '../stores/settings'
 import { overrideFields } from '../serviceOverrideSchema'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
-import { confirmDialog } from '../composables/confirm'
+import { confirmDialog, promptDialog } from '../composables/confirm'
 import { withTask } from '../composables/tasks'
 import { saveFileDialog } from '../api/dialog'
 import { t } from '../i18n'
@@ -645,7 +645,7 @@ const uninstalling = ref(false)
 async function uninstallService() {
   const svc = selected.value
   if (!svc || uninstalling.value) return
-  const ans = window.prompt(t('svc.uninstallPrompt', { id: svc.id }))
+  const ans = await promptDialog(t('svc.uninstallPrompt', { id: svc.id }))
   if (ans !== svc.id) {
     if (ans !== null) toasts.error(t('svc.uninstallMismatch'))
     return
@@ -1151,7 +1151,7 @@ onMounted(() => {
       </div>
 
       <div v-if="!selected.installed && selected.kind === 'service'" class="muted" style="margin-bottom: 12px">
-        {{ t('svc.notInstalledHint') }}
+        {{ isWin ? t('svc.notInstalledHintWin') : t('svc.notInstalledHint') }}
       </div>
       <div v-else-if="selected.kind === 'runtime'" class="muted" style="margin-bottom: 12px">
         {{ t('svc.runtimeHint') }}
@@ -1555,7 +1555,7 @@ onMounted(() => {
 
       <!-- M111：危险区（brew 卸载，catalog 白名单后端校验 + 输入 id 确认） -->
       <div v-if="selected.brewName && !selected.running" style="margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border)">
-        <button class="btn sm danger" :disabled="uninstalling" @click="uninstallService">
+        <button v-if="!isWin" class="btn sm danger" :disabled="uninstalling" @click="uninstallService">
           🗑 {{ t('svc.uninstallBtn') }}
         </button>
         <span class="muted" style="font-size: 11px; margin-left: 8px">{{ t('svc.uninstallHint') }}</span>
@@ -1591,10 +1591,10 @@ onMounted(() => {
   <Modal
     v-if="installTarget"
     :title="t('svc.installTitle', { name: installFormula ?? installTarget.id })"
-    :subtitle="`brew install ${installFormula ?? installTarget.brewName ?? installTarget.id}`"
+    :subtitle="`${isWin ? 'scoop' : 'brew'} install ${installFormula ?? installTarget.brewName ?? installTarget.id}`"
     @close="installTarget = null"
   >
-    <p class="muted" style="margin-bottom: 10px">{{ t('svc.installHint', { formula: installFormula ?? installTarget.brewName ?? installTarget.id }) }}</p>
+    <p class="muted" style="margin-bottom: 10px">{{ isWin ? t('svc.installHintWin', { formula: installFormula ?? installTarget.brewName ?? installTarget.id }) : t('svc.installHint', { formula: installFormula ?? installTarget.brewName ?? installTarget.id }) }}</p>
     <div class="log-box" style="max-height: 40vh">{{ installLogs.join('\n') || ' ' }}</div>
     <div style="margin-top: 10px">
       <template v-if="installDone === null"><span class="spin"></span> {{ t('svc.installing') }}…</template>
