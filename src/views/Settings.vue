@@ -19,10 +19,16 @@ const settings = useSettingsStore()
 // ⬆ 自动更新（updater 插件；未配置 endpoints/签名时 check 会 reject → 提示）
 const updBusy = ref(false)
 const updMsg = ref('')
+const updNotReady = ref(false)
+// UPD-1：未就绪时提供 Releases 页直达（open_url 已跨平台）
+function openReleases() {
+  invoke('open_url', { url: 'https://github.com/thyme97/StackDeck/releases' }).catch((e) => toasts.error(String(e)))
+}
 async function checkUpdate() {
   if (updBusy.value) return
   updBusy.value = true
   updMsg.value = ''
+  updNotReady.value = false
   try {
     const { check } = await import('@tauri-apps/plugin-updater')
     const { relaunch } = await import('@tauri-apps/plugin-process')
@@ -38,6 +44,7 @@ async function checkUpdate() {
     await relaunch()
   } catch (e) {
     updMsg.value = t('settings.updUnavailable')
+    updNotReady.value = true
   } finally {
     updBusy.value = false
   }
@@ -1133,7 +1140,12 @@ const tabs: { id: Tab; label: () => string }[] = [
         <button class="btn sm" :disabled="updBusy" :title="t('settings.checkUpdateHint')" @click="checkUpdate">
           <span v-if="updBusy" class="spin"></span>⬆ {{ t('settings.checkUpdate') }}
         </button>
-        <div v-if="updMsg" class="muted" style="font-size: 11.5px; margin-top: 6px">{{ updMsg }}</div>
+        <div v-if="updMsg" class="muted" style="font-size: 11.5px; margin-top: 6px">
+          {{ updMsg }}
+          <button v-if="updNotReady" class="btn sm" style="margin-left: 6px" @click="openReleases">
+            ↗ {{ t('settings.openReleases') }}
+          </button>
+        </div>
       </div>
       <p v-if="settings.appInfo?.os === 'windows'" class="muted" style="font-size: 11.5px; margin: 4px 0 0">{{ t('settings.winLimited') }}</p>
       <div class="info-grid">
