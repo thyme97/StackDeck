@@ -572,6 +572,36 @@ fn check_crontab_syntax(cron_raw: &str, out: &mut Vec<DiagnosticIssue>) {
     }
 }
 
+/// 检查 24：crontab 备份陈旧（非空 crontab 且无快照或超 90 天 → info + 一键快照修复）
+fn check_cron_backup(cron_raw: &str, out: &mut Vec<DiagnosticIssue>) {
+    if cron_raw.trim().is_empty() {
+        return;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let days = crate::crontab::latest_snapshot_mtime()
+        .map(|m| now.saturating_sub(m) / 86400)
+        .unwrap_or(u64::MAX);
+    if days < 90 {
+        return;
+    }
+    let (title, fix) = if days == u64::MAX {
+        ("crontab 尚无备份快照".to_string(), true)
+    } else {
+        (format!("crontab 已 {days} 天未备份"), true)
+    };
+    out.push(issue(
+        "cron-backup-stale",
+        "info",
+        title,
+        "计划任务是手工维护的重要资产，仅在保存时自动快照。建议立即生成当前快照（滚动保留 5 份）。".to_string(),
+        if fix { Some("cron-snapshot-now") } else { None },
+        None,
+    ));
+}
+
 /// 检查 23：自启项数量审计（纯函数；跨平台数据源 launch_agents：mac=LaunchAgents / win=注册表 Run 键）
 fn autostart_issue(count: usize) -> Option<DiagnosticIssue> {
     if count > 40 {
@@ -780,6 +810,7 @@ pub fn run_checks(
     check_reports_size(&mut issues);
     check_docker_daemon(&mut issues);
     check_crontab_syntax(cron_raw, &mut issues);
+    check_cron_backup(cron_raw, &mut issues);
     if let Some(i) = autostart_issue(crate::launchd_list::launch_agents().len()) {
         issues.push(i);
     }

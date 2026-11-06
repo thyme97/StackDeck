@@ -152,6 +152,47 @@ fn snapshot_before_save(new_content: &str) {
     let _ = crate::diagnostics::prune_prefixed(&dir, "cron-", ".txt", 5);
 }
 
+/// CRN-1：最新快照 mtime（unix 秒；目录空/不存在 None）
+pub fn latest_snapshot_mtime() -> Option<u64> {
+    let dir = cron_snapshots_dir();
+    let mut latest: Option<u64> = None;
+    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if !valid_snapshot_name(&e.file_name().to_string_lossy()) {
+            continue;
+        }
+        if let Ok(md) = e.metadata() {
+            if let Ok(t) = md.modified() {
+                if let Ok(d) = t.duration_since(std::time::UNIX_EPOCH) {
+                    let s = d.as_secs();
+                    if latest.map(|l| s > l).unwrap_or(true) {
+                        latest = Some(s);
+                    }
+                }
+            }
+        }
+    }
+    latest
+}
+
+/// CRN-1：手动立即快照当前 crontab（体检修复动作用；滚动保留 5 份）
+#[tauri::command(async)]
+pub fn cron_snapshot_manual() -> Result<String, String> {
+    let current = get_crontab()?;
+    if current.trim().is_empty() {
+        return Err("当前 crontab 为空，无需备份".into());
+    }
+    let dir = cron_snapshots_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let name = format!("cron-{ts}.txt");
+    std::fs::write(dir.join(&name), &current).map_err(|e| format!("写快照失败: {e}"))?;
+    let _ = crate::diagnostics::prune_prefixed(&dir, "cron-", ".txt", 5);
+    Ok(name)
+}
+
 /// 快照列表（H12）：文件名倒序（新→旧）
 #[tauri::command(async)]
 pub fn cron_snapshots_list() -> Vec<String> {
