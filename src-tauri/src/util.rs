@@ -147,6 +147,18 @@ pub fn shell_quote(s: &str) -> String {
 }
 
 /// 执行外部命令并捕获 stdout+stderr
+/// WIN-CURL：curl 可执行路径（Win10+ 系统自带 curl.exe，参数与 GNU curl 兼容）
+pub fn curl_bin() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        "curl.exe"
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        "/usr/bin/curl"
+    }
+}
+
 /// WIN-UAC：以管理员运行一段 PowerShell 脚本（临时 ps1 → Start-Process -Verb RunAs -PassThru；退出码透传，1=UAC 取消）
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] // 调用点在 cfg(windows) 分支（同型第 7 次）
 pub fn win_run_elevated_ps1(script: &str) -> std::io::Result<std::process::Output> {

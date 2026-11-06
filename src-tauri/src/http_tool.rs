@@ -171,7 +171,7 @@ pub fn request(
     }
     args.push(url.trim().to_string());
 
-    let mut child = Command::new("/usr/bin/curl")
+    let mut child = Command::new(crate::util::curl_bin())
         .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

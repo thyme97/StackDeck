@@ -96,6 +96,43 @@ pub struct DnsResult {
     pub error: Option<String>,
 }
 
+/// WIN-DNS：解析 `Resolve-DnsName | ConvertTo-Csv` 输出（表头 Name,Type,TTL,...,IPAddress,NameHost...；
+/// Type 1=A / 28=AAAA 取 IPAddress，5=CNAME 取 NameHost；纯函数 mac 可测）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_resolve_dns_csv(text: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut header: Option<Vec<String>> = None;
+    for line in text.lines() {
+        let l = line.trim();
+        if !l.starts_with('"') {
+            continue;
+        }
+        // 各剥一个引号（trim_end_matches 会剥掉空尾字段的引号，破坏最后的 "," 分隔符）
+        let Some(inner) = l.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+            continue;
+        };
+        let f: Vec<&str> = inner.split("\",\"").collect();
+        if header.is_none() {
+            header = Some(f.iter().map(|s| s.to_string()).collect());
+            continue;
+        }
+        let h = header.as_ref().unwrap();
+        let col = |name: &str| h.iter().position(|c| c == name).and_then(|i| f.get(i)).map(|s| s.trim().to_string());
+        let t = col("Type").unwrap_or_default();
+        let v = match t.as_str() {
+            "1" | "28" => col("IPAddress"),
+            "5" => col("NameHost"),
+            _ => None,
+        };
+        if let Some(v) = v {
+            if !v.is_empty() && !out.contains(&v) {
+                out.push(v);
+            }
+        }
+    }
+    out
+}
+
 #[tauri::command(async)]
 pub fn dns_lookup(domain: String) -> DnsResult {
     let domain = domain.trim().to_string();
@@ -107,6 +144,25 @@ pub fn dns_lookup(domain: String) -> DnsResult {
         };
     }
     let mut records = vec![];
+    // WIN-DNS：Windows 用 Resolve-DnsName（dig 不存在）；mac 行为不变（dig +short）
+    #[cfg(target_os = "windows")]
+    {
+        let out = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!("Resolve-DnsName {} | ConvertTo-Csv -NoTypeInformation", domain),
+            ])
+            .output();
+        if let Ok(o) = out {
+            for v in parse_resolve_dns_csv(&String::from_utf8_lossy(&o.stdout)) {
+                if !records.contains(&v) {
+                    records.push(v);
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
     for rtype in ["A", "AAAA", "CNAME"] {
         if let Ok(o) = Command::new("/usr/bin/dig")
             .args(["+short", rtype, &domain])
@@ -130,6 +186,20 @@ pub fn dns_lookup(domain: String) -> DnsResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_resolve_dns_csv() {
+        let sample = "\"Name\",\"Type\",\"TTL\",\"Section\",\"IPAddress\",\"NameHost\"\r\n\"example.com\",\"1\",\"300\",\"Answer\",\"93.184.216.34\",\"\"
+\"example.com\",\"28\",\"300\",\"Answer\",\"2606:2800:220:1::1\",\"\"
+\"example.com\",\"5\",\"300\",\"Answer\",\"\",\"cname.example.net\"
+\"example.com\",\"16\",\"300\",\"Answer\",\"\",\"\"";
+        let list = parse_resolve_dns_csv(sample);
+        assert_eq!(list.len(), 3);
+        assert!(list.contains(&"93.184.216.34".to_string()));
+        assert!(list.contains(&"2606:2800:220:1::1".to_string()));
+        assert!(list.contains(&"cname.example.net".to_string()));
+        assert!(parse_resolve_dns_csv("garbage").is_empty());
+    }
 
     #[test]
     fn test_valid_host() {

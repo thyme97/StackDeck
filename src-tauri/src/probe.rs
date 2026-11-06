@@ -31,7 +31,7 @@ fn http_probe(port: u16, path: &str, ssl: bool) -> ProbeResult {
     let scheme = if ssl { "https" } else { "http" };
     let path = if path.is_empty() { "/" } else { path };
     let url = format!("{scheme}://127.0.0.1:{port}{path}");
-    let out = Command::new("/usr/bin/curl")
+    let out = Command::new(crate::util::curl_bin())
         .args([
             "-s",
             "-o",
