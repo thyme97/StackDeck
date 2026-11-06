@@ -991,6 +991,18 @@ pub async fn install_service(
     formula: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+    // WIN-INSTb：scoop 预检（where.exe 全 PATH 探测），缺失给安装引导而非失败日志
+    #[cfg(windows)]
+    {
+        let ok = std::process::Command::new("where")
+            .arg("scoop")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !ok {
+            return Err("未找到 scoop。请先安装 scoop（https://scoop.sh）再一键安装，或在 PowerShell 中手动安装该服务。".into());
+        }
+    }
     #[cfg(not(windows))]
     let Some(brew) = brew_path() else {
         return Err("未找到 Homebrew，无法安装".into());

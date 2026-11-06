@@ -400,6 +400,8 @@
 | WIN-INST Windows 一键安装分支：build_win_install_script scoop 模板（powershell 单命令单管道）+ install_service 平台分发（brew 检查/脚本/进程三处 cfg 门控）——scoop 包名映射待 Win 实测回填；附 r14 报告 launchd_list 7 处 mac 函数 dead_code 清零 | 功能丰富性 | P2 | win-reports/2026-11-06-r14 | ✅ 0.36.0 |
 | FB4 卸载确认 window.prompt 修复（WKWebView 不支持静默返回 null——M111 后引入漏网，v0.5.1 审计时未存在）：confirm.ts 扩展 promptDialog 输入模式 + ConfirmHost 输入弹窗；附 WIN-UI 服务页 Windows 中性化（卸载按钮隐藏/安装弹窗 scoop 文案/未装提示 scoop 变体） | 稳定性 | P1 | 自查（v0.5.0 教训复扫） | ✅ 0.36.0 |
 | WIN-W5b schtasks GBK 编码修复（r15 实测：zh-CN 输出走系统代码页 CP936，chcp 65001 包装无效）——encoding_rs GBK 解码（cfg(windows) 专属依赖）+ \\Microsoft\\ 系统任务过滤（is_user_task 纯函数）；附 r15 #1 build_install_script Windows 视角 dead_code 注解 | 稳定性 | P1 | win-reports/2026-11-06-r15 | ✅ 0.36.0 |
+| MCP-M16 autostart_list 工具（暴露 launch_agents 平台分发：mac=LaunchAgents plist+launchctl / win=注册表 Run 键；AI 诊断双机自启项；工具数 44→45） | 功能丰富性 | P2 | 自主规划（MCP 双机诊断向） | ✅ 0.36.0 |
+| WIN-INSTb 一键安装 scoop 预检（where.exe scoop 探测，缺失返回安装引导错误而非失败日志） | 操作性 | P2 | 自主规划（INST 接线补片） | ✅ 0.36.0 |
 
 > **里程碑 0.36.0（2026-11-06）**：WIN 批第一波批量收口——C1 剪贴板 / C2 CI / W2b ScmBackend+SCM 名映射 / W2c 观测层（ports/sysinfo/disk/cpu/boot）/ W2c2 hosts UAC / W4 前端降级矩阵 / PKG nsis / ENVa 环境枚举 / ENVb 注册表代理；双机协同落地（win-reports r1~r7 七轮闭环，Windows 侧连续全绿清零）；build.yml 通道修正。版本按政策小幅递增 0.35.0 → 0.36.0。
 | WIN-W2c 观测层 Windows 实现：ports（netstat -ano + tasklist CSV，kill=taskkill）、sysinfo/disk（CIM/PSDrive）+ cpu（LoadPercentage）/boot（DMTF LastBootUpTime）——解析纯函数 6 组 mac 可测 | 功能丰富性 | P1 | WIN-PORTING W2c | ✅ 0.35.0 |

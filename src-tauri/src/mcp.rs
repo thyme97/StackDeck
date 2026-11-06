@@ -122,6 +122,12 @@ fn tool_defs() -> Vec<Value> {
             &[],
         ),
         tool(
+            "stackdeck_autostart_list",
+            "列出开机自启项（macOS=LaunchAgents plist 扫描 + launchctl 运行态匹配；Windows=注册表 Run 键 HKCU/HKLM 枚举）",
+            json!({}),
+            &[],
+        ),
+        tool(
             "stackdeck_set_crontab",
             "覆盖写入当前用户的 crontab（完整内容）",
             json!({
@@ -524,6 +530,9 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
         "stackdeck_get_sysinfo" => Ok(text_content(
             serde_json::to_value(crate::sysinfo::get_sysinfo()).unwrap_or_default(),
         )),
+        "stackdeck_autostart_list" => {
+            Ok(text_content(json!({ "items": crate::launchd_list::launch_agents() })))
+        }
         "stackdeck_get_crontab" => match crate::crontab::get_crontab() {
             Ok(c) => Ok(text_content(json!({ "crontab": c }))),
             Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
@@ -1072,7 +1081,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 44);
+        assert_eq!(tools.len(), 45);
         let names: Vec<&str> = tools
             .iter()
             .map(|t| t["name"].as_str().unwrap())
