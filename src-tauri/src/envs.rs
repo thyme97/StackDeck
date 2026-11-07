@@ -103,13 +103,14 @@ pub fn parse_env_json(text: &str) -> Vec<EnvVar> {
 pub fn get_env_info() -> EnvInfo {
     #[cfg(windows)]
     {
-        // WIN-ENV：PowerShell 枚举环境变量（JSON 输出，值可含换行/逗号）；PATH 大小写不敏感
+        // WIN-ENV1：枚举改注册表合并读（Machine 先入 + User 覆盖）——反映持久化真实状态，
+        // setx / reg delete 后 UI 刷新立即可见（原 Get-ChildItem Env: 读进程环境块，setx 后不刷新）
         let shell = "powershell".to_string();
         let out = Command::new("powershell")
             .args([
                 "-NoProfile",
                 "-Command",
-                "Get-ChildItem Env: | Select-Object Name,Value | ConvertTo-Json -Compress",
+                "$m=[Environment]::GetEnvironmentVariables('Machine');$u=[Environment]::GetEnvironmentVariables('User');$h=@{};foreach($k in $m.Keys){$h[$k]=$m[$k]};foreach($k in $u.Keys){$h[$k]=$u[$k]};$h.GetEnumerator()|ForEach-Object{[PSCustomObject]@{Name=$_.Key;Value=$_.Value}}|ConvertTo-Json -Compress",
             ])
             .output();
         let vars = match out {
@@ -247,9 +248,147 @@ pub fn get_env_info_cmd() -> EnvInfo {
     get_env_info()
 }
 
+/// WIN-ENV1：受保护的系统关键变量（禁止 setx/reg delete 编辑——PATH 经 setx 有合并截断数据丢失风险）
+pub const ENV_PROTECTED: [&str; 15] = [
+    "PATH",
+    "TEMP",
+    "TMP",
+    "ComSpec",
+    "SystemRoot",
+    "windir",
+    "USERNAME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramW6432",
+    "APPDATA",
+    "LOCALAPPDATA",
+];
+
+/// WIN-ENV1：环境变量名合法性（字母/数字/下划线/括号/点，1~255；不可含 = 或空白开头；纯函数）
+pub fn valid_env_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty()
+        && n.len() <= 255
+        && !n.contains('=')
+        && !n.starts_with(' ')
+        && n.chars().all(|c| c.is_ascii_alphanumeric() || "()._-".contains(c))
+}
+
+/// WIN-ENV1：setx 用户级参数构造（纯函数，可断言）——免提权；保护名单拒绝；值含空格由 args 数组天然处理
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_env_set_args(name: &str, value: &str) -> Result<Vec<String>, String> {
+    let n = name.trim();
+    if !valid_env_name(n) {
+        return Err(format!("变量名非法: {name}"));
+    }
+    if ENV_PROTECTED.iter().any(|p| p.eq_ignore_ascii_case(n)) {
+        return Err(format!("{n} 为系统关键变量，禁止编辑"));
+    }
+    Ok(vec!["setx".into(), n.into(), value.into()])
+}
+
+/// WIN-ENV1：reg delete 用户级参数构造（纯函数，可断言）——HKCU 免提权；保护名单拒绝
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_env_delete_args(name: &str) -> Result<Vec<String>, String> {
+    let n = name.trim();
+    if !valid_env_name(n) {
+        return Err(format!("变量名非法: {name}"));
+    }
+    if ENV_PROTECTED.iter().any(|p| p.eq_ignore_ascii_case(n)) {
+        return Err(format!("{n} 为系统关键变量，禁止删除"));
+    }
+    Ok(vec![
+        "reg".into(),
+        "delete".into(),
+        "HKCU\\Environment".into(),
+        "/v".into(),
+        n.into(),
+        "/f".into(),
+    ])
+}
+
+/// WIN-ENV1：环境变量设置（用户级 setx，免提权）——成功后当前进程环境不变，UI 刷新走注册表合并枚举
+#[tauri::command(async)]
+pub fn env_var_set(name: String, value: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let args = build_env_set_args(&name, &value)?;
+        let out = std::process::Command::new("cmd")
+            .args(["/C"])
+            .arg(args.join(" "))
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        if out.status.success() {
+            Ok(text.trim().to_string())
+        } else {
+            let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+            Err(err.trim().to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (name, value);
+        Err("Windows 专有功能".into())
+    }
+}
+
+/// WIN-ENV1：环境变量删除（用户级 reg delete HKCU，免提权；保护名单拒绝）
+#[tauri::command(async)]
+pub fn env_var_delete(name: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let args = build_env_delete_args(&name)?;
+        let out = std::process::Command::new("cmd")
+            .args(["/C"])
+            .arg(args.join(" "))
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        if out.status.success() {
+            Ok(text.trim().to_string())
+        } else {
+            let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+            Err(err.trim().to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = name;
+        Err("Windows 专有功能".into())
+    }
+}
+
 #[cfg(test)]
 mod win_tests {
     use super::*;
+
+    /// WIN-ENV1：setx/delete 参数构造 + 保护名单 + 名称校验
+    #[test]
+    fn test_build_env_args() {
+        // setx 正常构造（值含空格由 args 数组处理）
+        let s = build_env_set_args("MyVar", "hello world").unwrap();
+        assert_eq!(s, vec!["setx", "MyVar", "hello world"]);
+        // reg delete 正常构造
+        let d = build_env_delete_args("MyVar").unwrap();
+        assert_eq!(
+            d,
+            vec!["reg", "delete", "HKCU\\Environment", "/v", "MyVar", "/f"]
+        );
+        // 保护名单（大小写不敏感）：PATH/TEMP/APPDATA
+        assert!(build_env_set_args("path", "C:\\x").is_err());
+        assert!(build_env_delete_args("TEMP").is_err());
+        assert!(build_env_delete_args("AppData").is_err());
+        // 名称非法：含 = / 空名 / 超长
+        assert!(build_env_set_args("A=B", "v").is_err());
+        assert!(build_env_set_args("", "v").is_err());
+        assert!(build_env_set_args(" X", "v").is_ok()); // trim 后合法
+        let long = "A".repeat(256);
+        assert!(build_env_set_args(&long, "v").is_err());
+    }
 
     #[test]
     fn test_parse_env_json() {
@@ -347,7 +486,8 @@ mod tests {
     fn test_get_env_info_real() {
         let info = get_env_info();
         assert!(!info.vars.is_empty(), "登录 shell 应有环境变量");
-        assert!(info.vars.iter().any(|v| v.key == "PATH"));
+        // WIN-ENV1：注册表合并枚举的键名为注册表原样（Machine 的 "Path"），大小写不敏感断言
+        assert!(info.vars.iter().any(|v| v.key.eq_ignore_ascii_case("PATH")));
         assert!(!info.path_dirs.is_empty());
     }
 }

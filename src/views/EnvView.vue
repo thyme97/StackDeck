@@ -4,6 +4,9 @@ import { invoke } from '../api/client'
 import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/services'
 import { t } from '../i18n'
+import { errText } from '../utils'
+import { confirmDialog } from '../composables/confirm'
+import Modal from '../components/Modal.vue'
 import FileViewer from '../components/FileViewer.vue'
 import type { EnvInfo } from '../types'
 
@@ -91,6 +94,41 @@ const filteredVars = computed(() => {
   )
 })
 
+// WIN-ENV1：Windows 持久环境变量编辑（用户级 setx / reg delete HKCU，免提权；系统关键变量后端保护名单拒绝）
+const isWin = computed(() => settings.appInfo?.os === 'windows')
+const showEnvForm = ref(false)
+const envSaving = ref(false)
+const editingKey = ref('')
+const envForm = ref({ name: '', value: '' })
+function openEnvForm(key?: string, value?: string) {
+  editingKey.value = key ?? ''
+  envForm.value = { name: key ?? '', value: value ?? '' }
+  showEnvForm.value = true
+}
+async function envSave() {
+  envSaving.value = true
+  try {
+    await invoke<string>('env_var_set', { name: envForm.value.name, value: envForm.value.value })
+    toasts.success(t('env.varSaved'))
+    showEnvForm.value = false
+    await refreshInfo()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    envSaving.value = false
+  }
+}
+async function envDelete(key: string) {
+  if (!(await confirmDialog(t('env.deleteConfirm', { key })))) return
+  try {
+    await invoke<string>('env_var_delete', { name: key })
+    toasts.success(t('env.varDeleted'))
+    await refreshInfo()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+
 onMounted(() => {
   loadOverrides()
   refreshInfo()
@@ -168,14 +206,15 @@ onMounted(() => {
     </div>
   </div>
 
-  <!-- 全量 shell 环境变量 -->
+  <!-- 全量 shell 环境变量（Windows：注册表合并持久变量，支持行内编辑/删除/新建） -->
   <div class="card" v-if="info">
     <h3>
-      {{ t('env.shellVars') }}
+      {{ isWin ? t('env.shellVarsWin') : t('env.shellVars') }}
       <span class="muted" style="font-weight: 400; font-size: 11px">
         {{ t('env.shell') }}: <span class="mono">{{ info.shell }}</span> · {{ info.vars.length }}
       </span>
       <span style="margin-left: auto"></span>
+      <button v-if="isWin" class="btn sm primary" @click="openEnvForm()">＋ {{ t('env.newVar') }}</button>
       <input class="input" :placeholder="t('env.searchPlaceholder')" v-model="envSearch" style="width: 200px" />
     </h3>
     <table class="table mono" style="font-size: 12px">
@@ -183,9 +222,35 @@ onMounted(() => {
         <tr v-for="v in filteredVars" :key="v.key">
           <td style="width: 240px; font-weight: 600; user-select: text">{{ v.key }}</td>
           <td style="user-select: text; word-break: break-all">{{ v.value }}</td>
+          <td v-if="isWin" style="width: 84px; text-align: right; white-space: nowrap">
+            <button class="btn sm" style="font-size: 10px; padding: 1px 7px" :title="t('env.editVar')" @click="openEnvForm(v.key, v.value)">✎</button>
+            <button class="btn sm danger" style="font-size: 10px; padding: 1px 7px" :title="t('env.deleteVar')" @click="envDelete(v.key)">🗑</button>
+          </td>
         </tr>
       </tbody>
     </table>
     <div v-if="!filteredVars.length" class="empty">{{ t('palette.noResults') }}</div>
   </div>
+
+  <!-- WIN-ENV1：新建/编辑环境变量表单 -->
+  <Modal v-if="showEnvForm" :title="editingKey ? t('env.editVar') : t('env.newVar')" @close="showEnvForm = false">
+    <div style="display: grid; gap: 10px">
+      <div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('env.varName') }}</div>
+        <input v-model="envForm.name" class="input mono" placeholder="MY_VAR" :disabled="editingKey !== ''" />
+      </div>
+      <div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('env.varValue') }}</div>
+        <input v-model="envForm.value" class="input mono" placeholder="hello" />
+      </div>
+      <p class="muted" style="font-size: 11px; margin: 0">{{ t('env.varHint') }}</p>
+      <div style="display: flex; justify-content: flex-end; gap: 8px">
+        <button class="btn sm" @click="showEnvForm = false">{{ t('common.cancel') }}</button>
+        <button class="btn sm primary" :disabled="envSaving || !envForm.name.trim()" @click="envSave">
+          <span v-if="envSaving" class="spin"></span>
+          {{ t('common.save') }}
+        </button>
+      </div>
+    </div>
+  </Modal>
 </template>

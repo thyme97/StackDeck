@@ -1708,6 +1708,17 @@ export async function mockInvoke<T>(
       if (p) p.running = null
       return '已停止 (mock)' as T
     }
+    case 'env_var_set':
+      // WIN-ENV1：mock 同后端语义——系统关键变量拒绝，正常变量成功
+      if (['PATH', 'TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA'].some((p) => p.toLowerCase() === String(args?.name ?? '').toLowerCase())) {
+        throw new Error(`${args?.name} 为系统关键变量，禁止编辑`)
+      }
+      return `成功: 指定的值已得到保存。` as T
+    case 'env_var_delete':
+      if (['PATH', 'TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA'].some((p) => p.toLowerCase() === String(args?.name ?? '').toLowerCase())) {
+        throw new Error(`${args?.name} 为系统关键变量，禁止删除`)
+      }
+      return `操作成功完成。` as T
     case 'get_env_info_cmd':
       return {
         shell: '/bin/zsh',

@@ -603,6 +603,8 @@ pub fn run() {
             projects::stop_project,
             projects::project_log,
             envs::get_env_info_cmd,
+            envs::env_var_set,
+            envs::env_var_delete,
             envs::registry_current_cmd,
             envs::registry_set_cmd,
             settings::get_recent_events,
