@@ -1,0 +1,42 @@
+# Windows 侧手动验证清单（r17-16 汇总）
+
+> 以下项需要 GUI 交互 / UAC 弹窗确认 / 真实服务安装，自动化无法点击或改变机器环境，按页组织供一次性手动实测。
+> 自动化已验证的部分标 ✅（数据层/纯函数/mock 层）；手动只补「真实交互」最后一公里。
+> 每完成一项在 [ ] 打 x，并在对应轮次报告补记结果。
+
+## 前置
+
+- [ ] 安装 0.39.0 安装包：`src-tauri/target/release/bundle/nsis/StackDeck_0.39.0_x64-setup.exe`（r15 产出，4.38 MiB，不含 r16 WIN-ENV1——装后从源码 `npx tauri build` 或等下轮包）
+
+## 设置页（D 组余项）
+
+- [ ] 自启开关往返：开 → 注册表 HKCU\...\Run 出现条目 → 关 → 消失（自动化已验 autostart_list 读取 ✓，开关增删待手动）
+- [ ] 检查更新卡：未配 updater 时应显示「打开 Releases 页」直达按钮（UPD-1）
+
+## crontab 页（WIN-CRNE 全链余项）
+
+- [ ] 行内操作按钮真实执行：▶ run / ⏹ end / ⏸ disable / ⏻ enable（每次操作后 schtasks /Query 对照状态；系统任务按钮应报「系统任务受保护」）
+- [ ] 🗑 删除按钮：confirm 后 schtasks /Query 确认消失
+- [ ] ＋ 新建任务：UAC 提权弹窗（非提权 token 下「拒绝访问」→ 自动 UAC 重试，r14 实现）→ 确认后 schtasks /Query 确认创建；测试后 schtasks /Delete 清理
+
+## 端口 / 项目 / 站点页（B 组余项）
+
+- [ ] 端口页：复制结束命令（win=taskkill /F /T /PID）；关注端口事件与服务归属
+- [ ] 项目页：终端打开（cmd /K 新窗口弹出并定位目录）；日志/目录打开（explorer /select 定位）
+- [ ] 站点页：浏览器打开；mkcert -install UAC 弹窗（提权 helper 首次实机）
+- [ ] 全站每个复制按钮：粘贴核对中文不乱码（WIN-COPY 数据层已验 ✓，按钮逐一确认）
+
+## 环境变量页（WIN-ENV1 余项）
+
+- [ ] 新建/编辑变量真实 setx：保存后重开应用确认持久化（mock 已验 ✓；真实链路 setx→reg query→delete 已验 ✓）
+- [ ] PATH 等保护名单变量：编辑/删除按钮应报「系统关键变量，禁止编辑/删除」
+
+## 环境依赖项（不装重型服务则跳过）
+
+- [ ] E 组：scoop install sqlite 后 SQLite 工具实测（scoop 本机未装）
+- [ ] SCM/scoop 包名映射回填：装任一 mysql/redis/memurai 后服务页核对 SCM 名映射（W2b2 初版清单待实机）
+- [ ] 检查 26 devcache：装 npm/pip 并产生 >5GB 缓存后体检扫描出真实大小
+
+## 已知预期行为（非 bug）
+
+brew 维护卡 / PHP 扩展 / Quick Look / 数据库危险区在 Windows 隐藏；工具箱 env 分类 6 项；openFiles 显示 0（tasklist 降级）；无 Docker Desktop 时检查 27 静默跳过。

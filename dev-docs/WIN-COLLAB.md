@@ -125,10 +125,10 @@ prompt:      ↓ 下方提示词原文照抄
 | Node v24.14.0 / npm 11.9.0 | ✅ |
 | Git 2.55.0 | ✅ |
 | Rust stable 1.99.1（MSVC 目标） | ✅ 自定义布局：RUSTUP_HOME/CARGO_HOME 均在 `D:\development\` |
-| MSVC Build Tools | ✅ `D:\development\VS2022BuildTools`（链接验证待首个构建轮） |
+| MSVC Build Tools | ✅ `D:\development\VS2022BuildTools`（0.39.0 出包验证 ✓） |
 | WebView2 | ✅ Win11 内置 |
-| npm 依赖 | ✅ 已装（202 包），前端基线全绿（build + vitest 30/30） |
-| 基线轮 | ✅ 2026-11-06-r1：工具链验证通过；cargo check 抓到 projects.rs 2 个 unix 专有 API 未门控（详见报告） |
+| npm 依赖 | ✅ 已装，前端基线全绿（build + vitest 52/52） |
+| **Windows 机开发波次（2026-11-07 策略修订后）** | ✅ r17-1~r17 共 16 轮报告全绿（`win-reports/2026-11-07-r1~r16`）——r17 八组追测 + WIN-PING/PING2 + W2b per-OS + WIN-CRNE 全链 + WIN-HOSTS1/2 + REG-14 巡检 + WIN-ENV1 + 0.39.0 出包；手动余项汇总 `win-reports/MANUAL-CHECKLIST.md` |
 
 ## 11. r17 批量追测清单（2026-11-07 Mac 侧整理；r16=6b40962 之后 34 提交）
 
