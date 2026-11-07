@@ -268,10 +268,33 @@ pub fn read_disk_io() -> Option<f64> {
             .ok()?;
         parse_iostat(&String::from_utf8_lossy(&out.stdout))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        // WIN-IO：性能计数器即时速率（Bytes/s → MB/s）
+        let out = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "(Get-Counter '\\PhysicalDisk(_Total)\\Disk Bytes/sec').CounterSamples[0].CookedValue",
+            ])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        parse_counter_value(&String::from_utf8_lossy(&out.stdout)).map(|bps| bps / 1024.0 / 1024.0)
+    }
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
     {
         None
     }
+}
+
+/// WIN-IO：解析计数器数值输出（去千分位逗号/空白 → f64）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_counter_value(text: &str) -> Option<f64> {
+    let cleaned: String = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    cleaned.parse::<f64>().ok()
 }
 
 /// IO-1：解析 `iostat -d -I -c 1 disk0` 输出 → 末行累计 MB（供前端差分，同 net_sample 模式）
@@ -300,7 +323,23 @@ pub fn disk_io_sample() -> Option<f64> {
             .ok()?;
         parse_iostat_total(&String::from_utf8_lossy(&out.stdout))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        // WIN-IO：RawData 累计字节（读+写）→ MB，供前端差分
+        let out = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "$d = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object { $_.Name -eq '_Total' }; [math]::Round(($d.DiskReadBytesPerSec + $d.DiskWriteBytesPerSec) / 1048576, 3)",
+            ])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        parse_counter_value(&String::from_utf8_lossy(&out.stdout))
+    }
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
     {
         None
     }
@@ -560,6 +599,14 @@ mod tests {
         let sample = "              disk0 \n    KB/t xfrs   MB \n   28.65 104388425 2921079.86 \n";
         assert_eq!(parse_iostat_total(sample), Some(2921079.86));
         assert_eq!(parse_iostat_total("disk0\nKB/t xfrs MB\n"), None);
+    }
+
+    #[test]
+    fn test_parse_counter_value() {
+        assert_eq!(parse_counter_value("12345.67"), Some(12345.67));
+        assert_eq!(parse_counter_value("1,234,567.89\n"), Some(1234567.89));
+        assert_eq!(parse_counter_value(""), None);
+        assert_eq!(parse_counter_value("abc"), None);
     }
 
     #[test]

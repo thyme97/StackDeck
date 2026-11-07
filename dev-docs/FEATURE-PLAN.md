@@ -419,4 +419,4 @@
 | **0.37.0 批量明细归档**：OPEN 5 处打开类/TRASH 回收站/MKCERT UAC/CURL 探活/DNS 解析/RES 资源采样/M17 cleanup 工具(46)/CLN-1 报告清理/UPD-1 Releases 直达/FIX-1 修复体系/MOCK-1 mock 审计补八缺口/CRN-1 检查 24 crontab 备份/IO-1 磁盘 IO 第 5 指标/⌘K 动作补齐/12 页回归——见 git log 7918d9f..45c264c | 文档 | - | 归档压缩 | ✅ 0.37.0 |
 | 0.37.0 后续：DIAG-1 服务详情「⧉ 诊断」一键复制（版本/状态/端口/资源/日志尾聚合剪贴板——报障与 AI 排障单服务粒度输入）+ 检查器 25 关注端口无监听（watchedPorts 状态快照预警，与 port_watch 变化外送互补；get_ports 平台分发天然跨平台） | 功能丰富性 | P3 | 自主规划 | ✅ 0.37.0 |
 | 0.37.0 后续：CRN-1b 计划任务页立即备份直达 + 全站 11 页回归巡检零错误（覆盖 CRN-1b/UPD-2/DIAG-1/检查器 25/AUTOSTART/OPEN-2 六轮 UI 改动宿主页面） | 稳定性 | P3 | 自主规划 | ✅ 0.37.0 |
-| 0.37.0 后续：AUDIT-3 硬编码二进制终扫（open 系后全库残留 22 处逐一判定：修 notify.rs webhook curl_bin 漏网 1 处；df/openssl 容错安全；其余均在平台分支内）+ DIAG-1b 诊断聚合文本抽纯函数（buildDiagLines 3 断言） | 稳定性 | P3 | 自主规划 | ✅ 0.37.0 |
+| WIN-IO 磁盘 IO Windows 分支（read_disk_io=Get-Counter 即时 Bytes/s、disk_io_sample=RawData 累计 MB 供前端差分；parse_counter_value 纯函数去千分位——观测层 Windows 真正全维度）+ 0.37.0 后续：AUDIT-3 硬编码二进制终扫（open 系后全库残留 22 处逐一判定：修 notify.rs webhook curl_bin 漏网 1 处；df/openssl 容错安全；其余均在平台分支内）+ DIAG-1b 诊断聚合文本抽纯函数（buildDiagLines 3 断言） | 稳定性 | P3 | 自主规划 | ✅ 0.37.0 |
