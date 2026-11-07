@@ -67,7 +67,7 @@ pub fn post_webhook(url: &str, kind: &str, title: &str, text: &str) -> Result<()
         return Ok(());
     }
     let body = build_payload(kind, title, text);
-    let out = std::process::Command::new("/usr/bin/curl")
+    let out = std::process::Command::new(crate::util::curl_bin())
         .args([
             "-sS",
             "-m",
