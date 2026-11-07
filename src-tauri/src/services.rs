@@ -117,6 +117,7 @@ fn parse_brew_versions(text: &str) -> HashMap<String, String> {
 }
 
 /// 找到该服务实际命中的 formula 名（按候选顺序匹配已安装列表）
+#[cfg_attr(windows, allow(dead_code))]
 fn resolve_brew_name<'a>(
     def: &'static ServiceDef,
     installed: &'a HashMap<String, String>,
@@ -315,9 +316,16 @@ pub fn parse_minio_cmd(cmd: &str) -> (Option<String>, Option<String>) {
 /// 核心目录构建（不依赖 Tauri，GUI 与 MCP Server 共用）
 pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
     let state = app_state;
+    // WIN-W2b 状态层：brew 探测为 mac 专属（Windows 走 SCM 全表 + tasklist，见循环内 cfg 分支）
+    #[cfg(not(windows))]
     let brew = brew_path();
+    #[cfg(not(windows))]
     let mut brew_services: HashMap<String, String> = HashMap::new();
+    #[cfg(not(windows))]
     let mut brew_installed: HashMap<String, String> = HashMap::new();
+    #[cfg(windows)]
+    let brew_installed: HashMap<String, String> = HashMap::new();
+    #[cfg(not(windows))]
     if let Some(bp) = &brew {
         if let Ok(out) = run_capture(bp.to_string_lossy().as_ref(), &["services", "list"]) {
             brew_services = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
@@ -332,29 +340,61 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
     let listen = scan_listening();
     let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
 
+    // WIN-W2b 状态层：SCM 全表一次查询（sc query state= all，~数百毫秒）+ tasklist 映像表，
+    // 供循环内 installed/brew_state/running 的 Windows 判定——替代 brew 语义的恒 no_brew/false
+    #[cfg(windows)]
+    let scm_map = scm_state_all();
+    #[cfg(windows)]
+    let task_images = tasklist_image_set();
+
     let mut versions = state.versions.lock().unwrap().clone();
 
     let mut groups: Vec<CatalogGroup> = vec![];
     for def in SERVICES {
         // 以 brew 安装记录为准：binaries 可能是其它服务安装的（如 mariadb 目录里的 mysql 客户端），
         // 用它做"已安装"判定会把 mariadb 误判为已装
+        #[cfg(not(windows))]
         let installed =
             resolve_brew_name(def, &brew_installed).is_some_and(|n| brew_installed.contains_key(n));
+        #[cfg(not(windows))]
         let brew_name = resolve_brew_name(def, &brew_installed);
-        let brew_state = if brew.is_none() {
-            "no_brew"
-        } else if !installed {
-            "not_installed"
-        } else {
-            match brew_services
-                .get(brew_name.unwrap_or(def.id))
-                .map(|s| s.as_str())
-            {
-                Some("started") => "started",
-                Some("error") => "error",
-                Some("stopped") => "stopped",
-                Some("unknown") | None => "unknown",
-                Some(_) => "unknown",
+        // WIN-W2b 状态层：Windows 的 installed/brewState 走 SCM 注册表 + 进程回退（brew 语义恒空）
+        #[cfg(windows)]
+        let (installed, brew_state) = {
+            let scm_name = crate::catalog::win_scm_name(def.id)
+                .or_else(|| def.brew.first().copied())
+                .unwrap_or(def.id);
+            let in_scm = scm_map.contains_key(&scm_name.to_ascii_lowercase());
+            let proc_running = def
+                .processes
+                .iter()
+                .any(|p| task_images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase()));
+            let installed = in_scm || proc_running;
+            let brew_state = scm_map
+                .get(&scm_name.to_ascii_lowercase())
+                .map(|s| if s == "RUNNING" { "started" } else { "stopped" })
+                .unwrap_or(if proc_running { "started" } else { "not_installed" });
+            (installed, brew_state)
+        };
+        #[cfg(windows)]
+        let brew_name: Option<&str> = None;
+        #[cfg(not(windows))]
+        let brew_state = {
+            if brew.is_none() {
+                "no_brew"
+            } else if !installed {
+                "not_installed"
+            } else {
+                match brew_services
+                    .get(brew_name.unwrap_or(def.id))
+                    .map(|s| s.as_str())
+                {
+                    Some("started") => "started",
+                    Some("error") => "error",
+                    Some("stopped") => "stopped",
+                    Some("unknown") | None => "unknown",
+                    Some(_) => "unknown",
+                }
             }
         };
 
@@ -417,6 +457,16 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             }
         }
         if brew_state == "started" {
+            running = true;
+        }
+        // WIN-W2b 状态层：Windows 无 pgrep（unix 命令必失败）——tasklist 映像命中补 running
+        #[cfg(windows)]
+        if !running
+            && def
+                .processes
+                .iter()
+                .any(|p| task_images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase()))
+        {
             running = true;
         }
 
@@ -1139,6 +1189,61 @@ pub fn parse_sc_query(text: &str) -> Option<u32> {
     None
 }
 
+/// WIN-W2b 状态层：解析 `sc query state= all` 全表 → 服务名(小写) → RUNNING/STOPPED（纯函数，可断言）
+/// 块结构：`SERVICE_NAME: X` … `STATE : 4 RUNNING`；取每块 STATE 行的首个状态关键词
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_sc_all(text: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    let mut cur: Option<String> = None;
+    for line in text.lines() {
+        let l = line.trim();
+        if let Some(n) = l.strip_prefix("SERVICE_NAME") {
+            cur = Some(n.trim_start_matches(':').trim().to_ascii_lowercase());
+            continue;
+        }
+        if let Some(name) = &cur {
+            if l.starts_with("STATE") {
+                for st in ["RUNNING", "STOPPED", "PAUSED"] {
+                    if l.contains(st) {
+                        map.insert(name.clone(), st.to_string());
+                        break;
+                    }
+                }
+                cur = None;
+            }
+        }
+    }
+    map
+}
+
+/// WIN-W2b 状态层：`sc query state= all` 一次全表 → 服务名(小写) → 状态（catalog 状态层用）
+#[cfg(windows)]
+fn scm_state_all() -> HashMap<String, String> {
+    let out = Command::new("sc")
+        .args(["query", "state=", "all"])
+        .output()
+        .map(|o| {
+            let (decoded, _, _) = encoding_rs::GBK.decode(&o.stdout);
+            decoded.into_owned()
+        })
+        .unwrap_or_default();
+    parse_sc_all(&out)
+}
+
+/// WIN-W2b 状态层：tasklist 全表映像名（小写、.exe 归一）集合——进程级 running 回退
+#[cfg(windows)]
+fn tasklist_image_set() -> std::collections::HashSet<String> {
+    let table = Command::new("tasklist")
+        .args(["/FO", "CSV", "/NH"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    crate::ports::parse_tasklist_rows(&table)
+        .into_iter()
+        .map(|(_, image, _)| image.trim_end_matches(".exe").to_ascii_lowercase())
+        .collect()
+}
+
 /// WIN-W2b：Windows SCM 后端（首批假设：SCM 服务名取 def.brew 首个候选）
 #[cfg(windows)]
 pub struct ScmBackend;
@@ -1688,6 +1793,18 @@ mod scm_tests {
         let stopped = "        STATE              : 1  STOPPED\n";
         assert_eq!(parse_sc_query(stopped), Some(1));
         assert_eq!(parse_sc_query("no state here"), None);
+    }
+
+    /// WIN-W2b 状态层：sc query state= all 全表解析——多服务块 / 状态关键词 / 服务名小写归一
+    #[test]
+    fn test_parse_sc_all() {
+        let all = "SERVICE_NAME: MySQL80\nDISPLAY_NAME: MySQL80\n        TYPE               : 10  WIN32_OWN_PROCESS\n        STATE              : 4  RUNNING\n        EXIT_CODE          : 0\n\nSERVICE_NAME: Memurai\nDISPLAY_NAME: Memurai Developer\n        STATE              : 1  STOPPED\n\nSERVICE_NAME: ScmPause\n        STATE              : 6  PAUSED\n";
+        let m = parse_sc_all(all);
+        assert_eq!(m.get("mysql80").map(String::as_str), Some("RUNNING"));
+        assert_eq!(m.get("memurai").map(String::as_str), Some("STOPPED"));
+        assert_eq!(m.get("scmpause").map(String::as_str), Some("PAUSED"));
+        assert!(!m.contains_key("display_name"));
+        assert!(parse_sc_all("no blocks").is_empty());
     }
 }
 
