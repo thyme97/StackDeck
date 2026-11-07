@@ -5,6 +5,27 @@ export const errText = (e: unknown): string =>
   String(e).replace(/^Error:\s*/, '')
 
 /// 行数据转 CSV：含逗号/引号/换行的字段加引号（引号翻倍），其余原样
+// DIAG-1：单服务诊断聚合文本（报障/AI 排障输入；格式固定便于下游解析）
+export function buildDiagLines(
+  svc: { id: string; version: string | null; running: boolean; installed: boolean; ports: number[] },
+  res: { cpu: number; memMb: number } | null,
+  logTail: string | null,
+  logPath: string | null
+): string[] {
+  const lines: string[] = []
+  lines.push(`StackDeck 服务诊断 — ${svc.id}`)
+  lines.push(`版本: ${svc.version ?? '—'} | 状态: ${svc.running ? '运行中' : '停止'} | 已安装: ${svc.installed ? '是' : '否'}`)
+  lines.push(`端口: ${svc.ports.join(', ') || '—'}`)
+  if (res) {
+    lines.push(`CPU: ${res.cpu.toFixed(1)}% | 内存: ${res.memMb.toFixed(0)} MB`)
+  }
+  if (logTail && logTail.trim() && logPath) {
+    lines.push(`日志尾 (${logPath}):
+${logTail.trim()}`)
+  }
+  return lines
+}
+
 export function toCsv(columns: string[], rows: string[][]): string {
   const esc = (cell: string) =>
     /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell

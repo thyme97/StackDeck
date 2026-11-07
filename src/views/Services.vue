@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { errText } from '../utils'
+import { buildDiagLines, errText } from '../utils'
 import { useCopy } from '../composables/useCopy'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -282,24 +282,18 @@ const resources = ref<ResourceUsage | null>(null)
 async function copyDiag() {
   const svc = selected.value
   if (!svc) return
-  const lines: string[] = []
-  lines.push(`StackDeck 服务诊断 — ${svc.id}`)
-  lines.push(`版本: ${svc.version ?? '—'} | 状态: ${svc.running ? '运行中' : '停止'} | 已安装: ${svc.installed ? '是' : '否'}`)
-  lines.push(`端口: ${svc.ports.join(', ') || '—'}`)
-  if (resources.value) {
-    lines.push(`CPU: ${resources.value.cpu.toFixed(1)}% | 内存: ${resources.value.memMb.toFixed(0)} MB`)
-  }
+  let logTail: string | null = null
+  let logPath: string | null = null
   try {
     const log = svc.logs.find((l) => l.exists !== false) ?? svc.logs[0]
     if (log) {
-      const tail = await invoke<string>('tail_file', { path: log.path, lines: 5 })
-      if (tail.trim()) lines.push(`日志尾 (${log.path}):
-${tail.trim()}`)
+      logTail = await invoke<string>('tail_file', { path: log.path, lines: 5 })
+      logPath = log.path
     }
   } catch {
     /* 日志不可读则跳过 */
   }
-  const text = lines.join('\n')
+  const text = buildDiagLines(svc, resources.value, logTail, logPath).join('\n')
   try {
     await navigator.clipboard.writeText(text)
   } catch {
