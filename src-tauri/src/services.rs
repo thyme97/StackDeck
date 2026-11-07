@@ -346,6 +346,8 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
     let scm_map = scm_state_all();
     #[cfg(windows)]
     let task_images = tasklist_image_set();
+    #[cfg(windows)]
+    let managed_paths = load_managed_paths();
 
     let mut versions = state.versions.lock().unwrap().clone();
 
@@ -358,7 +360,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             resolve_brew_name(def, &brew_installed).is_some_and(|n| brew_installed.contains_key(n));
         #[cfg(not(windows))]
         let brew_name = resolve_brew_name(def, &brew_installed);
-        // WIN-W2b 状态层：Windows 的 installed/brewState 走 SCM 注册表 + 进程回退（brew 语义恒空）
+        // WIN-W2b 状态层：Windows 的 installed/brewState 走 SCM 注册表 + scoop apps + 托管登记 + 进程回退
         #[cfg(windows)]
         let (installed, brew_state) = {
             let scm_name = crate::catalog::win_scm_name(def.id)
@@ -369,11 +371,22 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                 .processes
                 .iter()
                 .any(|p| task_images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase()));
-            let installed = in_scm || proc_running;
+            let managed = managed_paths
+                .get(def.id)
+                .map(|r| std::path::Path::new(&r.path).is_file())
+                .unwrap_or(false);
+            let in_scoop_apps = scoop_installed_set().contains(&def.id.to_ascii_lowercase());
+            let installed = in_scm || proc_running || managed || in_scoop_apps;
             let brew_state = scm_map
                 .get(&scm_name.to_ascii_lowercase())
                 .map(|s| if s == "RUNNING" { "started" } else { "stopped" })
-                .unwrap_or(if proc_running { "started" } else { "not_installed" });
+                .unwrap_or(if proc_running {
+                    "started"
+                } else if in_scm || managed || in_scoop_apps {
+                    "stopped"
+                } else {
+                    "not_installed"
+                });
             (installed, brew_state)
         };
         #[cfg(windows)]
@@ -1248,6 +1261,239 @@ fn tasklist_image_set() -> std::collections::HashSet<String> {
 #[cfg(windows)]
 pub struct ScmBackend;
 
+// ---------------------------------------------------------------------------
+// WIN-MANAGED：绿色版/便携服务托管层（r17-20 三段式期 2）
+// 用户在服务详情登记 exe 路径（managed_paths.json）→ start = 应用 spawn（日志重定向，
+// 不注册 SCM 免提权，独立进程不随应用退出）→ stop = pid + 映像校验后 taskkill 树
+// ---------------------------------------------------------------------------
+
+#[cfg(windows)]
+fn managed_paths_file() -> std::path::PathBuf {
+    crate::mcp_data_dir().join("managed_paths.json")
+}
+
+#[cfg(windows)]
+fn managed_pids_file() -> std::path::PathBuf {
+    crate::mcp_data_dir().join("managed_pids.json")
+}
+
+#[cfg(windows)]
+fn load_managed_paths() -> HashMap<String, ManagedReg> {
+    std::fs::read_to_string(managed_paths_file())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn save_managed_paths(m: &HashMap<String, ManagedReg>) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
+    std::fs::write(managed_paths_file(), json).map_err(|e| e.to_string())
+}
+
+#[cfg(windows)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ManagedPid {
+    pid: u32,
+    started_at: u64,
+    image: String,
+}
+
+/// WIN-MANAGED：登记记录（exe 路径 + 启动参数；参数按空白切分，路径含空格请登记引号内的 exe 由 Windows 解析）
+#[cfg(windows)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
+#[serde(default)]
+pub struct ManagedReg {
+    pub path: String,
+    pub args: String,
+}
+
+#[cfg(windows)]
+fn load_managed_pids() -> HashMap<String, ManagedPid> {
+    std::fs::read_to_string(managed_pids_file())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn save_managed_pids(m: &HashMap<String, ManagedPid>) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
+    std::fs::write(managed_pids_file(), json).map_err(|e| e.to_string())
+}
+
+/// WIN-MANAGED：托管启动（detached 独立进程；输出重定向 logs\<id>.log；pid 落盘；登记 args 按空白切分传入）
+#[cfg(windows)]
+fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
+    let _ = def; // 预留：按 def.id 关联 catalog 默认参数
+    let paths = load_managed_paths();
+    let reg = paths
+        .get(id)
+        .ok_or_else(|| format!("{id} 未登记程序路径（服务详情页可登记）"))?;
+    let exe = reg.path.clone();
+    if !std::path::Path::new(&exe).is_file() {
+        return Err(format!("登记的程序不存在: {exe}"));
+    }
+    let data = crate::mcp_data_dir();
+    let logs = data.join("logs");
+    std::fs::create_dir_all(&logs).map_err(|e| format!("创建日志目录失败: {e}"))?;
+    let log_file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join(format!("{id}.log")))
+        .map_err(|e| format!("打开日志文件失败: {e}"))?;
+    let log_file_err = log_file
+        .try_clone()
+        .map_err(|e| format!("复制日志句柄失败: {e}"))?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    std::fs::write(
+        logs.join(format!("{id}.log")),
+        format!("---- 托管启动 {ts} ----\n"),
+    )
+    .ok();
+    // 直接 spawn exe（无 shell）；继承隐藏控制台（AllocConsole），输出走日志文件
+    let mut cmd = Command::new(&exe);
+    for a in reg.args.split_whitespace() {
+        cmd.arg(a);
+    }
+    cmd.stdout(std::process::Stdio::from(log_file.try_clone().map_err(|e| e.to_string())?))
+        .stderr(std::process::Stdio::from(log_file_err));
+    let child = cmd.spawn().map_err(|e| format!("启动失败: {e}"))?;
+    let image = std::path::Path::new(&exe)
+        .file_name()
+        .map(|f| f.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let mut pids = load_managed_pids();
+    pids.insert(
+        id.to_string(),
+        ManagedPid {
+            pid: child.id(),
+            started_at: ts,
+            image,
+        },
+    );
+    save_managed_pids(&pids).map_err(|e| format!("保存 pid 失败: {e}"))?;
+    Ok((true, format!("已启动（托管 pid={}）", child.id())))
+}
+
+/// WIN-MANAGED：托管停止（pid + 映像校验防 PID 复用误杀 → taskkill /T /F 树杀）
+#[cfg(windows)]
+fn managed_stop(id: &str) -> Result<(bool, String), String> {
+    let mut pids = load_managed_pids();
+    let Some(rec) = pids.get(id).cloned() else {
+        return Err(format!("{id} 无托管运行记录（可能由应用外启动）"));
+    };
+    let out = Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {}", rec.pid), "/FO", "CSV", "/NH"])
+        .output()
+        .map_err(|e| format!("执行失败: {e}"))?;
+    let table = String::from_utf8_lossy(&out.stdout);
+    let image_now = crate::ports::parse_tasklist_rows(&table)
+        .into_iter()
+        .find(|(pid, _, _)| *pid == rec.pid)
+        .map(|(_, image, _)| image.trim_end_matches(".exe").to_ascii_lowercase());
+    match image_now {
+        Some(img) if img == rec.image => {}
+        Some(img) => {
+            pids.remove(id);
+            save_managed_pids(&pids).ok();
+            return Err(format!(
+                "pid {} 现运行 {} 而非登记的 {}——疑似 PID 复用，已清除记录未杀进程",
+                rec.pid, img, rec.image
+            ));
+        }
+        None => {
+            pids.remove(id);
+            save_managed_pids(&pids).ok();
+            return Ok((true, "进程已不存在（清理托管记录）".to_string()));
+        }
+    }
+    let kill = Command::new("taskkill")
+        .args(["/PID", &rec.pid.to_string(), "/T", "/F"])
+        .output()
+        .map_err(|e| format!("执行失败: {e}"))?;
+    let killed = kill.status.success();
+    pids.remove(id);
+    save_managed_pids(&pids).ok();
+    if killed {
+        Ok((true, format!("已停止（托管 pid={}）", rec.pid)))
+    } else {
+        Err(format!(
+            "停止失败: {}",
+            String::from_utf8_lossy(&kill.stderr).trim()
+        ))
+    }
+}
+
+/// WIN-MANAGED：托管动作分发（start/stop/restart；restart = stop + start）
+#[cfg(windows)]
+fn managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, String), String> {
+    match verb {
+        "start" => managed_start(def, id),
+        "stop" => managed_stop(id),
+        "restart" => {
+            let _ = managed_stop(id);
+            managed_start(def, id)
+        }
+        _ => Err(format!("托管层不支持: {verb}")),
+    }
+}
+
+/// WIN-MANAGED：登记/更新服务程序路径与启动参数（绿色版 exe 绝对路径；args 空串=无参）
+#[tauri::command(async)]
+pub fn custom_path_set(id: String, path: String, args: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        if catalog::find(&id).is_none() {
+            return Err(format!("未知服务: {id}"));
+        }
+        let p = path.trim().to_string();
+        if !p.is_empty() && !std::path::Path::new(&p).is_file() {
+            return Err(format!("程序文件不存在: {p}"));
+        }
+        let mut m = load_managed_paths();
+        let was_empty = p.is_empty();
+        if was_empty {
+            m.remove(&id);
+        } else {
+            m.insert(
+                id.clone(),
+                ManagedReg {
+                    path: p,
+                    args: args.trim().to_string(),
+                },
+            );
+        }
+        save_managed_paths(&m).map_err(|e| format!("保存失败: {e}"))?;
+        Ok(if was_empty {
+            "已清除登记路径".into()
+        } else {
+            "程序路径已登记".into()
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (id, path);
+        Err("Windows 专有功能".into())
+    }
+}
+
+/// WIN-MANAGED：全部登记（前端服务详情展示；HashMap<id, {path, args}>）
+#[tauri::command(async)]
+pub fn custom_paths_list() -> HashMap<String, ManagedReg> {
+    #[cfg(windows)]
+    {
+        load_managed_paths()
+    }
+    #[cfg(not(windows))]
+    {
+        Default::default()
+    }
+}
+
 #[cfg(windows)]
 fn run_sc(args: &[&str]) -> Result<String, String> {
     let out = Command::new("sc")
@@ -1358,6 +1604,14 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
         "restart" => "restart",
         _ => return Err(format!("不支持的操作: {action}")),
     };
+    // WIN-MANAGED：登记了托管路径的服务走进程托管（绿色版），其余走 SCM/brew 后端
+    #[cfg(windows)]
+    let (ok, output) = if load_managed_paths().contains_key(id) {
+        managed_action(def, id, verb)?
+    } else {
+        service_backend().action(def, verb)?
+    };
+    #[cfg(not(windows))]
     let (ok, output) = service_backend().action(def, verb)?;
     Ok(serde_json::json!({ "ok": ok, "output": output }))
 }
@@ -1367,9 +1621,103 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
 // ---------------------------------------------------------------------------
 
 /// WIN-INST：Windows 安装脚本（scoop 单命令；包名经 brew 家族校验，无注入面）
+/// scoop_ps1：shim 绝对路径（ scoop 刚代装完、进程 PATH 未刷新时用 `& path install` 直调；None 走 PATH 裸命令）
 #[cfg_attr(not(windows), allow(dead_code))]
-pub fn build_win_install_script(pkg: &str) -> String {
-    format!("scoop install '{}' 2>&1", pkg)
+pub fn build_win_install_script(pkg: &str, scoop_ps1: Option<&str>) -> String {
+    match scoop_ps1 {
+        Some(p) => format!("& '{}' install '{}' 2>&1", p, pkg),
+        None => format!("scoop install '{}' 2>&1", pkg),
+    }
+}
+
+/// WIN-ScoopSetup：scoop 根目录定位（SCOOP 环境变量 → HOME\scoop → USERPROFILE\scoop；目录可不存在）
+#[cfg(windows)]
+fn scoop_root_dir() -> Option<std::path::PathBuf> {
+    std::env::var("SCOOP")
+        .ok()
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var("HOME")
+                .or_else(|_| std::env::var("USERPROFILE"))
+                .ok()
+                .map(|h| std::path::PathBuf::from(h).join("scoop"))
+        })
+}
+
+/// WIN-ScoopSetup：scoop apps 目录已装包名（小写集合）——绿色/便携形态的 installed 第三判定源
+#[cfg(windows)]
+fn scoop_installed_set() -> std::collections::HashSet<String> {
+    let Some(root) = scoop_root_dir() else {
+        return Default::default();
+    };
+    let Ok(rd) = std::fs::read_dir(root.join("apps")) else {
+        return Default::default();
+    };
+    rd.flatten()
+        .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+        .collect()
+}
+
+/// WIN-ScoopSetup：scoop 代装脚本构造（纯函数，可断言；双源：官方失败自动 gitee 镜像）
+/// dir 指定时持久化 SCOOP 用户变量（免提权，用户级安装语义）
+pub fn build_scoop_setup_script(dir: Option<&str>, gitee: bool) -> String {
+    let ps_quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let lines: Vec<String> = vec![
+        "$ErrorActionPreference = 'Stop'".into(),
+        match dir {
+            Some(d) if !d.trim().is_empty() => {
+                let q = ps_quote(d.trim());
+                format!(
+                    "[Environment]::SetEnvironmentVariable('SCOOP',{q},'User'); $env:SCOOP={q}"
+                )
+            }
+            _ => String::new(),
+        },
+        if gitee {
+            "iex (irm 'https://gitee.com/scoop-installer/install/raw/main/install.ps1')".into()
+        } else {
+            "try { iex (irm 'https://get.scoop.sh') } catch { iex (irm 'https://gitee.com/scoop-installer/install/raw/main/install.ps1') }".into()
+        },
+    ];
+    lines.into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("; ")
+}
+
+/// WIN-ScoopSetup：代装 scoop（用户级免提权；dir 由前端选择，空 = 官方默认 %USERPROFILE%\scoop）
+/// 装完验证 shims\scoop.ps1 存在；返回执行输出供前端展示
+#[tauri::command(async)]
+pub fn scoop_setup(dir: Option<String>, gitee: Option<bool>) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let script = build_scoop_setup_script(dir.as_deref(), gitee.unwrap_or(false));
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        let (errt, _, _) = encoding_rs::GBK.decode(&out.stderr);
+        let shim_ok = scoop_root_dir()
+            .map(|r| r.join("shims").join("scoop.ps1").is_file())
+            .unwrap_or(false);
+        if shim_ok && out.status.success() {
+            Ok(format!(
+                "scoop 安装成功{}\n{}",
+                dir.as_deref()
+                    .filter(|d| !d.trim().is_empty())
+                    .map(|d| format!("（SCOOP={d}）"))
+                    .unwrap_or_default(),
+                text.trim()
+            ))
+        } else if !out.status.success() {
+            Err(format!("scoop 安装失败: {}{}", text.trim(), errt.trim()))
+        } else {
+            Err("scoop 安装流程结束但未检测到 shims\\scoop.ps1——请检查安装输出".into())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (dir, gitee);
+        Err("Windows 专有功能".into())
+    }
 }
 
 /// 构造安装脚本：stderr 并入 stdout（单管道读取，避免双管道死锁）
@@ -1399,16 +1747,22 @@ pub async fn install_service(
     formula: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
-    // WIN-INSTb：scoop 预检（where.exe 全 PATH 探测），缺失给安装引导而非失败日志
+    // WIN-INSTb：scoop 预检改 shim 直探（shims\scoop.ps1 存在或 where 命中）；缺失返回 SCOOP_SETUP_REQUIRED
+    // 标记——前端识别后弹「一键安装 scoop」代装窗（r17-20，用户级免提权目录可选），不再只给文案
+    #[cfg(windows)]
+    let scoop_ps1: Option<String> = scoop_root_dir()
+        .map(|r| r.join("shims").join("scoop.ps1"))
+        .filter(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned());
     #[cfg(windows)]
     {
-        let ok = std::process::Command::new("where")
+        let where_ok = std::process::Command::new("where")
             .arg("scoop")
             .output()
             .map(|o| o.status.success())
             .unwrap_or(false);
-        if !ok {
-            return Err("未找到 scoop。请先安装 scoop（https://scoop.sh）再一键安装，或在 PowerShell 中手动安装该服务。".into());
+        if scoop_ps1.is_none() && !where_ok {
+            return Err("SCOOP_SETUP_REQUIRED: 未找到 scoop。可在弹窗中一键安装（用户级免提权，目录可自定义），或自行从 https://scoop.sh 安装。".into());
         }
     }
     #[cfg(not(windows))]
@@ -1440,8 +1794,9 @@ pub async fn install_service(
 
     let result = tauri::async_runtime::spawn_blocking(move || {
         // WIN-INST：Windows 走 scoop（powershell 单命令），mac 走 brew 脚本；输出单管道一致
+        // WIN-ScoopSetup：shim 绝对路径优先（代装完 scoop 进程 PATH 未刷新场景）
         #[cfg(windows)]
-        let script = build_win_install_script(&formula);
+        let script = build_win_install_script(&formula, scoop_ps1.as_deref());
         #[cfg(not(windows))]
         let script = build_install_script(&brew_s, &formula);
         let (prog, shell_arg): (&str, &str) = if cfg!(windows) {
@@ -1812,6 +2167,40 @@ mod scm_tests {
 mod tests {
     use super::*;
 
+    /// WIN-MANAGED：真实托管往返——登记 ping.exe（带 -n 30 自持参数）→ 托管启动（pid 落盘+进程存活）→ 托管停止（树杀）→ 清理
+    /// ping 自持 30 秒且不读 stdin，稳定验证「spawn + args + 进程存活 + 停止」全链；无窗口（继承隐藏控制台）
+    #[test]
+    #[cfg(windows)]
+    fn test_managed_roundtrip() {
+        // 登记到临时 id（避开真实 catalog id；直接操作存储函数）
+        let mut paths = load_managed_paths();
+        paths.insert(
+            "__smoke_managed".into(),
+            ManagedReg {
+                path: "C:\\Windows\\System32\\ping.exe".into(),
+                args: "-n 30 127.0.0.1".into(),
+            },
+        );
+        save_managed_paths(&paths).unwrap();
+        let def = catalog::find("redis").unwrap();
+        let (ok, out) = managed_start(&def, "__smoke_managed").unwrap();
+        assert!(ok, "{out}");
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        let pids = load_managed_pids();
+        let rec = pids.get("__smoke_managed").expect("pid 应落盘");
+        // 进程真实存活（tasklist 按映像匹配）——args 生效（无参 ping 会 usage 退出）
+        let alive = tasklist_image_set().contains(&rec.image);
+        assert!(alive, "托管进程应存活（args 生效）: {} pid={}", rec.image, rec.pid);
+        // 托管停止：映像校验通过 → 树杀 → 记录清除
+        let (ok2, out2) = managed_stop("__smoke_managed").unwrap();
+        assert!(ok2, "{out2}");
+        assert!(!load_managed_pids().contains_key("__smoke_managed"));
+        // 登记清理
+        let mut paths2 = load_managed_paths();
+        paths2.remove("__smoke_managed");
+        save_managed_paths(&paths2).unwrap();
+    }
+
     #[test]
     fn test_proc_detail_parsers() {
         assert_eq!(
@@ -1869,13 +2258,34 @@ mod tests {
     #[test]
     fn test_build_win_install_script() {
         assert_eq!(
-            build_win_install_script("mysql"),
+            build_win_install_script("mysql", None),
             "scoop install 'mysql' 2>&1"
         );
         assert_eq!(
-            build_win_install_script("php@8.3"),
+            build_win_install_script("php@8.3", None),
             "scoop install 'php@8.3' 2>&1"
         );
+        // WIN-ScoopSetup：shim 绝对路径直调（PATH 未刷新场景）
+        assert_eq!(
+            build_win_install_script("mysql", Some("D:\\scoop\\shims\\scoop.ps1")),
+            "& 'D:\\scoop\\shims\\scoop.ps1' install 'mysql' 2>&1"
+        );
+    }
+
+    /// WIN-ScoopSetup：代装脚本构造——SCOOP 持久化 / 双源 fallback / 空目录=官方默认
+    #[test]
+    fn test_build_scoop_setup_script() {
+        // 自定义目录：SCOOP 用户变量持久化 + 官方源（失败自动 gitee）
+        let s = build_scoop_setup_script(Some("D:\\scoop"), false);
+        assert!(s.contains("SetEnvironmentVariable('SCOOP','D:\\scoop','User')"), "{s}");
+        assert!(s.contains("get.scoop.sh") && s.contains("gitee.com"), "{s}");
+        // gitee 直连源
+        let g = build_scoop_setup_script(None, true);
+        assert!(g.contains("gitee.com/scoop-installer/install"), "{g}");
+        assert!(!g.contains("get.scoop.sh"), "{g}");
+        // PS 单引号转义
+        let q = build_scoop_setup_script(Some("C:\\O'Brien"), false);
+        assert!(q.contains("'C:\\O''Brien'"), "{q}");
     }
 
     #[test]

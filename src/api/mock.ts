@@ -1719,6 +1719,23 @@ export async function mockInvoke<T>(
         throw new Error(`${args?.name} 为系统关键变量，禁止删除`)
       }
       return `操作成功完成。` as T
+    case 'install_service': {
+      // WIN-ScoopSetup：mock 同后端语义——windows 模拟 scoop 缺失（触发代装窗链路）；mac 保持未实现原行为
+      if (localStorage.getItem('mockOs') === 'windows') {
+        throw new Error(
+          'SCOOP_SETUP_REQUIRED: 未找到 scoop。可在弹窗中一键安装（用户级免提权，目录可自定义），或自行从 https://scoop.sh 安装。'
+        )
+      }
+      throw new Error(`mock 未实现的命令: ${cmd}`)
+    }
+    case 'scoop_setup':
+      // WIN-ScoopSetup：mock 直接成功（真实网络安装不进 mock）
+      return 'scoop 安装成功（mock）' as T
+    case 'custom_path_set':
+      return '程序路径已登记（mock）' as T
+    case 'custom_paths_list':
+      return {} as T
+      return {} as T
     case 'get_env_info_cmd':
       return {
         shell: '/bin/zsh',

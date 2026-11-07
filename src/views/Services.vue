@@ -972,11 +972,70 @@ async function startInstall(s: ServiceInfo, formula?: string) {
     }
   } catch (e) {
     installDone.value = false
-    toasts.error(errText(e))
+    // WIN-ScoopSetup：scoop 缺失（后端 SCOOP_SETUP_REQUIRED 标记）→ 弹「一键安装 scoop」代装窗，装完自动重试
+    const msg = errText(e)
+    if (isWin.value && msg.includes('SCOOP_SETUP_REQUIRED')) {
+      pendingInstall.value = { id: s.id, formula: formula ?? null }
+      showScoopSetup.value = true
+      installLogs.value = []
+      return
+    }
+    toasts.error(msg)
   }
 }
 
-// 支持从总览页 ?svc=xxx 直达详情；等目录首次加载完成后再应用（store 是异步的）
+// WIN-ScoopSetup：scoop 代装（用户级免提权；目录可自定义，默认官方 %USERPROFILE%\scoop）
+const showScoopSetup = ref(false)
+const scoopDir = ref('')
+const scoopGitee = ref(false)
+const scoopInstalling = ref(false)
+const pendingInstall = ref<{ id: string; formula: string | null } | null>(null)
+async function runScoopSetup() {
+  scoopInstalling.value = true
+  try {
+    await invoke<string>('scoop_setup', { dir: scoopDir.value.trim() || null, gitee: scoopGitee.value })
+    toasts.success(t('svc.scoopSetupDone'))
+    showScoopSetup.value = false
+    const p = pendingInstall.value
+    pendingInstall.value = null
+    await services.load()
+    if (p) {
+      const svc = services.byId(p.id)
+      if (svc) await startInstall(svc, p.formula ?? undefined)
+    }
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    scoopInstalling.value = false
+  }
+}
+
+// WIN-MANAGED：绿色版程序路径登记（登记后 installed=true，启停走托管 spawn/taskkill）
+const managedPaths = ref<Record<string, { path: string; args: string }>>({})
+const managedDraft = ref({ path: '', args: '' })
+const managedSaving = ref(false)
+async function loadManagedPaths() {
+  if (!isWin.value) return
+  try {
+    managedPaths.value = await invoke<Record<string, { path: string; args: string }>>('custom_paths_list')
+  } catch {
+    managedPaths.value = {}
+  }
+}
+async function saveManagedPath(s: ServiceInfo) {
+  managedSaving.value = true
+  try {
+    await invoke<string>('custom_path_set', { id: s.id, path: managedDraft.value.path, args: managedDraft.value.args })
+    toasts.success(t('svc.managedSaved'))
+    managedDraft.value = { path: '', args: '' }
+    await loadManagedPaths()
+    await services.load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    managedSaving.value = false
+  }
+}
 let initialApplied = false
 watch(
   () => services.groups,
@@ -994,6 +1053,7 @@ watch(
 )
 
 onMounted(() => {
+  loadManagedPaths()
   // 安装进度事件
   listen('install://progress', (payload) => {
     const p = payload as InstallProgress
@@ -1155,7 +1215,7 @@ onMounted(() => {
         <button v-if="selected.webUrl && selected.running" class="btn sm" @click="openWeb(selected)">
           🌐 {{ t('svc.openWeb') }}
         </button>
-        <div class="btn-group" v-if="selected.kind === 'service' && services.brewAvailable">
+        <div class="btn-group" v-if="selected.kind === 'service' && (services.brewAvailable || isWin)">
           <template v-if="selected.installed">
             <button class="btn primary sm" :disabled="services.busy[selected.id] || selected.running" @click="act(selected, 'start')">
               {{ t('svc.start') }}
@@ -1177,6 +1237,40 @@ onMounted(() => {
 
       <div v-if="!selected.installed && selected.kind === 'service'" class="muted" style="margin-bottom: 12px">
         {{ isWin ? t('svc.notInstalledHintWin') : t('svc.notInstalledHint') }}
+      </div>
+      <!-- WIN-MANAGED：绿色版程序路径登记（登记后 installed=true，启停走托管） -->
+      <div v-if="isWin && selected.kind === 'service'" class="card" style="margin-bottom: 12px; padding: 10px 14px">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+          <span class="muted" style="font-size: 12px">{{ t('svc.managedPath') }}</span>
+          <span v-if="managedPaths[selected.id]" class="tag ok mono" style="font-size: 10.5px">{{ managedPaths[selected.id].path }}</span>
+          <span style="flex: 1"></span>
+          <button v-if="managedPaths[selected.id]" class="btn sm danger" style="font-size: 10.5px" :disabled="managedSaving" @click="managedDraft.path = ''; managedDraft.args = ''; saveManagedPath(selected)">
+            {{ t('svc.managedClear') }}
+          </button>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 8px">
+          <input
+            v-model="managedDraft.path"
+            class="input mono"
+            style="flex: 1"
+            :placeholder="managedPaths[selected.id]?.path || t('svc.managedPathPh')"
+          />
+          <button class="btn sm primary" :disabled="managedSaving || !managedDraft.path.trim()" @click="saveManagedPath(selected)">
+            <span v-if="managedSaving" class="spin"></span>
+            {{ t('common.save') }}
+          </button>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 8px">
+          <span class="muted" style="font-size: 12px; width: 90px; flex: none">{{ t('svc.managedArgs') }}</span>
+          <input
+            v-model="managedDraft.args"
+            class="input mono"
+            style="flex: 1"
+            :placeholder="managedPaths[selected.id]?.args || '--port 6379'"
+            @focus="managedDraft.path = managedDraft.path || managedPaths[selected.id]?.path || ''"
+          />
+        </div>
+        <p class="muted" style="font-size: 11px; margin: 6px 0 0">{{ t('svc.managedHint') }}</p>
       </div>
       <div v-else-if="selected.kind === 'runtime'" class="muted" style="margin-bottom: 12px">
         {{ t('svc.runtimeHint') }}
@@ -1655,5 +1749,28 @@ onMounted(() => {
       <button class="btn" @click="portEditOpen = false">{{ t('common.cancel') }}</button>
       <button class="btn primary" :disabled="portSaving" @click="savePortEdit">{{ t('common.save') }}</button>
     </template>
+  </Modal>
+
+  <!-- WIN-ScoopSetup：scoop 一键代装（用户级免提权，目录可自定义） -->
+  <Modal v-if="showScoopSetup" :title="t('svc.scoopSetupTitle')" @close="showScoopSetup = false">
+    <div style="display: grid; gap: 10px">
+      <p class="muted" style="font-size: 12px; margin: 0">{{ t('svc.scoopSetupHint') }}</p>
+      <div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('svc.scoopSetupDir') }}</div>
+        <input v-model="scoopDir" class="input mono" :placeholder="t('svc.scoopSetupDirPh')" />
+      </div>
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 12px">
+        <input type="checkbox" v-model="scoopGitee" />
+        {{ t('svc.scoopSetupGitee') }}
+      </label>
+      <p class="muted" style="font-size: 11px; margin: 0">{{ t('svc.scoopSetupNote') }}</p>
+      <div style="display: flex; justify-content: flex-end; gap: 8px">
+        <button class="btn sm" @click="showScoopSetup = false">{{ t('common.cancel') }}</button>
+        <button class="btn sm primary" :disabled="scoopInstalling" @click="runScoopSetup">
+          <span v-if="scoopInstalling" class="spin"></span>
+          {{ t('svc.scoopSetupRun') }}
+        </button>
+      </div>
+    </div>
   </Modal>
 </template>
