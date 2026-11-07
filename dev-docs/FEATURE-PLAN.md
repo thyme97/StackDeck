@@ -418,3 +418,4 @@
 | **0.35.0/0.36.0 批量明细归档**：WIN 批第一波（C1 剪贴板/C2 CI/W2b SCM+W2b4 scoop/W2c 观测层/W2c2 hosts UAC/W2c2b-d 警告清零/W4 降级矩阵/PKG nsis/ENVa+ENVb/PRJ 运行时）、W4d/W4b 自启/W5 计划任务/INST+INSTb 安装/FB4 prompt 修复/W5b GBK 编码/M16 autostart_list/检查 23 自启审计/README 补账——15+ 行折叠，逐项见 git log 25045a3..7b2fb6d | 文档 | - | 归档压缩 | ✅ 0.36.0 |
 | **0.37.0 批量明细归档**：OPEN 5 处打开类/TRASH 回收站/MKCERT UAC/CURL 探活/DNS 解析/RES 资源采样/M17 cleanup 工具(46)/CLN-1 报告清理/UPD-1 Releases 直达/FIX-1 修复体系/MOCK-1 mock 审计补八缺口/CRN-1 检查 24 crontab 备份/IO-1 磁盘 IO 第 5 指标/⌘K 动作补齐/12 页回归——见 git log 7918d9f..45c264c | 文档 | - | 归档压缩 | ✅ 0.37.0 |
 | 0.37.0 后续：DIAG-1 服务详情「⧉ 诊断」一键复制（版本/状态/端口/资源/日志尾聚合剪贴板——报障与 AI 排障单服务粒度输入）+ 检查器 25 关注端口无监听（watchedPorts 状态快照预警，与 port_watch 变化外送互补；get_ports 平台分发天然跨平台） | 功能丰富性 | P3 | 自主规划 | ✅ 0.37.0 |
+| 0.37.0 后续：CRN-1b 计划任务页立即备份直达 + 全站 11 页回归巡检零错误（覆盖 CRN-1b/UPD-2/DIAG-1/检查器 25/AUTOSTART/OPEN-2 六轮 UI 改动宿主页面） | 稳定性 | P3 | 自主规划 | ✅ 0.37.0 |
