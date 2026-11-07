@@ -242,7 +242,16 @@ pub fn build_schtasks_create_args(
     Ok(v)
 }
 
+/// WIN-CRNE2-UAC：args 拼 PowerShell 脚本行（schtasks + 单引号包裹参数；内嵌 ' 转义 ''；纯函数）
+/// 供非提权会话「拒绝访问」时的 UAC 提权重试（win_run_elevated_ps1 同 WIN-MKCERT 模式）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn schtasks_elevated_script(args: &[String]) -> String {
+    let quoted: Vec<String> = args.iter().map(|a| format!("'{}'", a.replace('\'', "''"))).collect();
+    format!("schtasks {}", quoted.join(" "))
+}
+
 /// WIN-CRNE2：计划任务新建——UI 表单接线（Crontab.vue「＋ 新建任务」）
+/// 非提权会话「拒绝访问」时自动走 UAC 提权重试（实机发现：内置 Administrator 非提权 token 下 schtasks /Create 被拒）
 #[tauri::command(async)]
 pub fn schtasks_task_create(
     name: String,
@@ -261,11 +270,27 @@ pub fn schtasks_task_create(
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
         if out.status.success() {
-            Ok(text.trim().to_string())
-        } else {
-            let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
-            Err(err.trim().to_string())
+            return Ok(text.trim().to_string());
         }
+        let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+        let err = err.trim().to_string();
+        if err.contains("拒绝访问") {
+            // UAC 提权重试（用户在弹窗确认；exit 1 = 用户取消）
+            let script = schtasks_elevated_script(&args);
+            let elev = crate::util::win_run_elevated_ps1(&script).map_err(|e| format!("执行失败: {e}"))?;
+            if elev.status.success() {
+                return Ok("计划任务已创建（管理员授权）".into());
+            }
+            if elev.status.code() == Some(1) {
+                return Err("已取消：未获得管理员授权（UAC）".into());
+            }
+            let (eout, _, _) = encoding_rs::GBK.decode(&elev.stderr);
+            return Err(format!(
+                "创建失败（提权）: {}",
+                eout.trim()
+            ));
+        }
+        Err(err)
     }
     #[cfg(not(windows))]
     {
@@ -522,6 +547,24 @@ pub fn describe_cron_expr(expr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WIN-CRNE2-UAC：提权脚本拼接——单引号包裹 + 内嵌 ' 转义 ''
+    #[test]
+    fn test_schtasks_elevated_script() {
+        let args = vec![
+            "/Create".to_string(),
+            "/TN".to_string(),
+            "\\MyTask".to_string(),
+            "/TR".to_string(),
+            "\"cmd /c echo hi\"".to_string(),
+        ];
+        let s = schtasks_elevated_script(&args);
+        assert!(s.starts_with("schtasks '/Create' '/TN' '\\MyTask' '/TR'"), "{s}");
+        assert!(s.contains("'\"cmd /c echo hi\"'"), "{s}");
+        // 内嵌单引号转义
+        let s2 = schtasks_elevated_script(&["/TN".to_string(), "It's".to_string()]);
+        assert!(s2.contains("'It''s'"), "{s2}");
+    }
 
     /// WIN-CRNE2：新建任务参数构造——4 调度类型 / 校验拒绝（系统名/空命令/非法区间/非法时间星期）/ TR 引号 / F 开关
     #[test]
