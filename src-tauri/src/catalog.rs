@@ -320,7 +320,11 @@ pub const SERVICES: &[ServiceDef] = &[
         &["rabbitmqctl"],
         &["beam.smp"],
         &[5672, 15672],
-        &["/opt/homebrew/etc/rabbitmq/"],
+        &[
+            "/opt/homebrew/etc/rabbitmq/",
+            // W2b per-OS：Windows 候选（RabbitMQ Windows 发行版默认 conf 落 %APPDATA%\RabbitMQ）
+            "~/AppData/Roaming/RabbitMQ/",
+        ],
         &["/opt/homebrew/var/log/rabbitmq/"],
         &[],
     ),

@@ -106,6 +106,61 @@ pub fn schtasks_list() -> Vec<SchTaskInfo> {
     }
 }
 
+/// WIN-CRNE：schtasks 操作参数构造（纯函数，可断言）——Windows 计划任务编辑器命令层第一小步
+/// action: run / end / enable / disable / delete；系统任务（\Microsoft\ 前缀）一律拒绝；
+/// delete 带 /F 防 zh-CN 交互确认（y/n）在无窗口环境挂死
+#[cfg_attr(not(windows), allow(dead_code))] // TODO(CRNE UI 接线后移除)：命令层先于前端按钮启用
+pub fn build_schtasks_args(action: &str, name: &str) -> Result<Vec<String>, String> {
+    if !is_user_task(name) {
+        return Err("系统任务受保护，不可操作（\\Microsoft\\ 前缀）".into());
+    }
+    let (cmd, extra): (&'static str, Option<&'static str>) = match action {
+        "run" => ("/run", None),
+        "end" => ("/end", None),
+        "enable" => ("/change", Some("/enable")),
+        "disable" => ("/change", Some("/disable")),
+        "delete" => ("/delete", None),
+        _ => {
+            return Err(format!(
+                "未知操作: {action}（允许 run/end/enable/disable/delete）"
+            ))
+        }
+    };
+    let mut v = vec![cmd.to_string(), "/TN".to_string(), name.to_string()];
+    if let Some(e) = extra {
+        v.push(e.to_string());
+    }
+    if action == "delete" {
+        v.push("/F".to_string());
+    }
+    Ok(v)
+}
+
+/// WIN-CRNE：计划任务操作（run/end/enable/disable/delete）——UI 按钮接线在后续轮（需 mock 验证）
+#[tauri::command(async)]
+pub fn schtasks_task_action(action: String, name: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let args = build_schtasks_args(&action, &name)?;
+        let out = std::process::Command::new("schtasks")
+            .args(&args)
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        if out.status.success() {
+            Ok(text.trim().to_string())
+        } else {
+            let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+            Err(err.trim().to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (action, name);
+        Err("Windows 专有功能".into())
+    }
+}
+
 /// 非法 cron 行号（J3：1-based；跳过注释/@简写/环境变量行，校验前 5 段）
 pub fn invalid_cron_lines(content: &str) -> Vec<usize> {
     let mut out = vec![];
@@ -354,6 +409,24 @@ pub fn describe_cron_expr(expr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WIN-CRNE：操作参数构造——5 动作 / 系统任务拒绝 / 未知动作 / delete 强制开关
+    #[test]
+    fn test_build_schtasks_args() {
+        let run = build_schtasks_args("run", "\\MyBackup").unwrap();
+        assert_eq!(run, vec!["/run", "/TN", "\\MyBackup"]);
+        let disable = build_schtasks_args("disable", "\\MyBackup").unwrap();
+        assert_eq!(disable, vec!["/change", "/TN", "\\MyBackup", "/disable"]);
+        let del = build_schtasks_args("delete", "\\MyBackup").unwrap();
+        assert_eq!(del, vec!["/delete", "/TN", "\\MyBackup", "/F"]);
+        for a in ["end", "enable"] {
+            assert!(build_schtasks_args(a, "\\X").is_ok());
+        }
+        // 系统任务拒绝（\Microsoft\ 前缀保护）
+        assert!(build_schtasks_args("delete", "\\Microsoft\\Windows\\Scan").is_err());
+        // 未知动作
+        assert!(build_schtasks_args("format-c", "\\X").is_err());
+    }
 
     #[test]
     fn test_parse_schtasks_csv() {

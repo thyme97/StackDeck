@@ -584,6 +584,7 @@ pub fn run() {
             sites::analyze_access_log,
             crontab::get_crontab,
             crontab::schtasks_list,
+            crontab::schtasks_task_action,
             crontab::cron_snapshot_manual,
             crontab::cron_snapshots_list,
             crontab::crontab_validate,
