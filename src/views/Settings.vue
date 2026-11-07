@@ -853,7 +853,7 @@ const tabs: { id: Tab; label: () => string }[] = [
           :model-value="settings.settings.watchConfigChanges !== false"
           @update:model-value="(v: boolean) => save({ watchConfigChanges: v })"
         />
-        <span class="muted" style="font-size: 12px">{{ t('settings.watchConfigsHint') }}</span>
+        <span class="muted" style="font-size: 12px">{{ settings.appInfo?.os === 'windows' ? t('settings.watchConfigsHintWin') : t('settings.watchConfigsHint') }}</span>
       </div>
       <div v-if="watchList.length" class="muted" style="font-size: 11.5px; margin: 6px 0 0 44px; line-height: 1.7">
         {{ t('settings.watching').replace('{n}', String(watchList.length)) }}：

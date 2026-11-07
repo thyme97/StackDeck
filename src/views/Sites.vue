@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { invoke } from '../api/client'
 import { pickDirectory } from '../api/dialog'
 import { useSitesStore } from '../stores/sites'
+import { useSettingsStore } from '../stores/settings'
 import { useServicesStore, useToastStore } from '../stores/services'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { t } from '../i18n'
@@ -17,6 +18,12 @@ import EmptyState from '../components/EmptyState.vue'
 const sites = useSitesStore()
 const services = useServicesStore()
 const toasts = useToastStore()
+const settingsStore = useSettingsStore()
+// WIN-HOSTS2：hosts 相关文案平台化（/etc/hosts mac 专属路径，Windows 显示中性 hosts 文件）
+const isWin = computed(() => settingsStore.appInfo?.os === 'windows')
+const syncHostsLabel = computed(() => t(isWin.value ? 'sites.syncHostsWin' : 'sites.syncHosts'))
+const syncHostsHint = computed(() => `${syncHostsLabel.value} — ${saveHintText.value}`)
+const saveHintText = computed(() => (isWin.value ? t('hosts.saveHintWin') : t('hosts.saveHint')))
 
 // PHP 站点依赖 php-fpm：未运行时站点行显示警告（否则访问会 502）
 const phpRunning = () => services.byId('php')?.running === true
@@ -582,7 +589,7 @@ onMounted(() => {
     <div class="card">
       <h3>ℹ️ {{ t('sites.enabledHint', { path: '/opt/homebrew/etc/nginx/servers/' }) }}</h3>
       <p class="muted" style="font-size: 12.5px">
-        {{ t('sites.syncHosts') }} — {{ t('hosts.saveHint') }}
+        {{ syncHostsHint }}
       </p>
     </div>
   </div>
@@ -652,7 +659,7 @@ onMounted(() => {
         </span>
       </label>
       <label style="display: flex; align-items: center; gap: 6px; font-size: 12.5px">
-        <input type="checkbox" v-model="syncHosts" /> {{ t('sites.syncHosts') }}
+        <input type="checkbox" v-model="syncHosts" /> {{ syncHostsLabel }}
       </label>
     </div>
     <template #footer>

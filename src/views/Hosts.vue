@@ -147,7 +147,7 @@ async function save() {
 }
 
 async function restoreBackup() {
-  if (!await confirmDialog(t('hosts.restoreConfirm'))) return
+  if (!await confirmDialog(t(isWin.value ? 'hosts.restoreConfirmWin' : 'hosts.restoreConfirm'))) return
   try {
     const r = await invoke<{ ok: boolean; output: string }>('restore_hosts_backup')
     toasts.success(r.output)
@@ -250,7 +250,7 @@ async function previewProfile(name: string) {
 }
 
 async function applyProfile(name: string) {
-  if (!(await confirmDialog(t('hosts.profileApplyConfirm', { name })))) return
+  if (!(await confirmDialog(t(isWin.value ? 'hosts.profileApplyConfirmWin' : 'hosts.profileApplyConfirm', { name })))) return
   profileBusy.value = true
   try {
     const raw = await invoke<string>('hosts_profile_read', { name })
