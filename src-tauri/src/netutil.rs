@@ -22,7 +22,19 @@ pub struct PingResult {
     pub output: String,
 }
 
+/// ping 统计缺失时的兜底文案（两平台共用，避免 cfg 双份闭包）
+fn ping_fallback(success: bool) -> impl FnOnce() -> String {
+    move || {
+        if success {
+            "完成（无统计信息）".into()
+        } else {
+            "无响应（主机不可达）".into()
+        }
+    }
+}
+
 /// 解析 macOS ping 输出的统计行
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_ping_summary(out: &str) -> Option<String> {
     let packets = out
         .lines()
@@ -37,6 +49,48 @@ pub fn parse_ping_summary(out: &str) -> Option<String> {
     Some(match rtt {
         Some(r) if !r.is_empty() => format!("{packets} · {r}"),
         _ => packets,
+    })
+}
+
+/// WIN-PING2：解析 Windows ping.exe 统计行（zh-CN GBK 与 en-US 双语兼容；纯函数）
+/// zh-CN 实机样本（0.38.0 Windows 机采集）：`数据包: 已发送 = 4，已接收 = 4，丢失 = 0 (0% 丢失)，` + `平均 = 0ms`
+/// en-US 样本：`Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),` + `Average = 0ms`
+pub fn parse_windows_ping_summary(out: &str) -> Option<String> {
+    let stat_line = out.lines().find(|l| {
+        (l.contains("已发送") && l.contains("已接收")) || (l.contains("Sent =") && l.contains("Received ="))
+    })?;
+    // 「已发送 = 4，…」→ 键后截段、剥「= 」前导、按全角/半角逗号截尾取数
+    let num_after = |line: &str, key: &str| -> Option<u32> {
+        let seg = line.split(key).nth(1)?;
+        seg.trim_start_matches([' ', '='])
+            .split(['，', ','])
+            .next()?
+            .trim()
+            .parse()
+            .ok()
+    };
+    let sent = num_after(stat_line, "已发送")
+        .or_else(|| num_after(stat_line, "Sent ="))?;
+    let recv = num_after(stat_line, "已接收")
+        .or_else(|| num_after(stat_line, "Received ="))?;
+    let pct: Option<u32> = stat_line
+        .split('(')
+        .nth(1)
+        .and_then(|seg| seg.split('%').next())
+        .and_then(|s| s.trim().parse().ok());
+    let avg_ms = out
+        .lines()
+        .find(|l| l.contains("平均") || l.contains("Average"))
+        .and_then(|l| {
+            // 行尾形如「…平均 = 0ms」/「…Average = 0ms」——最后一个 '=' 后取数
+            l.rsplit('=')
+                .next()
+                .and_then(|seg| seg.trim().trim_end_matches("ms").trim().parse::<u32>().ok())
+        });
+    Some(match (pct, avg_ms) {
+        (Some(p), Some(a)) => format!("{sent}/{recv} 丢 {p}% · 平均 {a}ms"),
+        (Some(p), None) => format!("{sent}/{recv} 丢 {p}%"),
+        _ => format!("{sent}/{recv}"),
     })
 }
 
@@ -62,16 +116,24 @@ pub fn ping_host(host: String) -> PingResult {
     match ping
     {
         Ok(o) => {
-            let text = String::from_utf8_lossy(&o.stdout).into_owned();
+            // WIN-PING2：zh-CN Windows 的 ping 输出走 OEM 代码页（GBK）——GBK 解码 + 中文统计解析；
+            // mac 输出 UTF-8，英文统计解析不变
+            #[cfg(target_os = "windows")]
+            let (text, summary) = {
+                let (decoded, _, _) = encoding_rs::GBK.decode(&o.stdout);
+                let decoded = decoded.into_owned();
+                let s = parse_windows_ping_summary(&decoded).unwrap_or_else(ping_fallback(o.status.success()));
+                (decoded, s)
+            };
+            #[cfg(not(target_os = "windows"))]
+            let (text, summary) = {
+                let decoded = String::from_utf8_lossy(&o.stdout).into_owned();
+                let s = parse_ping_summary(&decoded).unwrap_or_else(ping_fallback(o.status.success()));
+                (decoded, s)
+            };
             PingResult {
                 ok: o.status.success(),
-                summary: parse_ping_summary(&text).unwrap_or_else(|| {
-                    if o.status.success() {
-                        "完成（无统计信息）".into()
-                    } else {
-                        "无响应（主机不可达）".into()
-                    }
-                }),
+                summary,
                 output: text
                     .lines()
                     .rev()
@@ -235,12 +297,35 @@ mod tests {
         assert!(parse_ping_summary("no stats here").is_none());
     }
 
+    /// WIN-PING2：Windows ping.exe 统计解析（zh-CN 实机采集样本 + en-US 样本双覆盖）
+    #[test]
+    fn test_parse_windows_ping_summary() {
+        let zh = "正在 Ping 127.0.0.1 具有 32 字节的数据:\r\n来自 127.0.0.1 的回复: 字节=32 时间<1ms TTL=128\r\n\r\n127.0.0.1 的 Ping 统计信息:\r\n    数据包: 已发送 = 4，已接收 = 4，丢失 = 0 (0% 丢失)，\r\n往返行程的估计时间(以毫秒为单位):\r\n    最短 = 0ms，最长 = 0ms，平均 = 0ms\r\n";
+        let s = parse_windows_ping_summary(zh).unwrap();
+        assert!(s.contains("4/4"), "{s}");
+        assert!(s.contains("丢 0%"), "{s}");
+        assert!(s.contains("平均 0ms"), "{s}");
+        let en = "Ping statistics for 127.0.0.1:\r\n    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),\r\nApproximate round trip times in milli-seconds:\r\n    Minimum = 0ms, Maximum = 0ms, Average = 0ms\r\n";
+        let s2 = parse_windows_ping_summary(en).unwrap();
+        assert!(s2.contains("4/4") && s2.contains("平均 0ms"), "{s2}");
+        // 丢包场景（en）
+        let loss = "    Packets: Sent = 4, Received = 2, Lost = 2 (50% loss),\r\n    Minimum = 1ms, Maximum = 3ms, Average = 2ms\r\n";
+        let s3 = parse_windows_ping_summary(loss).unwrap();
+        assert!(s3.contains("4/2") && s3.contains("丢 50%") && s3.contains("平均 2ms"), "{s3}");
+        assert!(parse_windows_ping_summary("no stats here").is_none());
+    }
+
     #[test]
     fn test_ping_localhost_real() {
         let r = ping_host("127.0.0.1".into());
         assert!(r.ok, "本机 ping 应成功: {}", r.summary);
         if cfg!(windows) {
-            // Windows ping 中文 OEM 输出无英文统计行，parse 降级 fallback（WIN-PING 深化解析后续立项）
+            // WIN-PING2：GBK 解码 + 中文统计解析——断言摘要含真实统计而非 fallback
+            assert!(
+                r.summary.contains("4/4") && r.summary.contains("平均"),
+                "{}",
+                r.summary
+            );
             return;
         }
         assert!(r.summary.contains("4 packets"), "{}", r.summary);
