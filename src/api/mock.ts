@@ -1569,6 +1569,15 @@ export async function mockInvoke<T>(
         throw new Error('系统任务受保护，不可操作（\\Microsoft\\ 前缀）')
       }
       return `操作成功: ${String(args?.action ?? '')} ${String(args?.name ?? '')}` as T
+    case 'schtasks_task_create':
+      // WIN-CRNE2：mock 同后端语义——系统名拒绝/空命令拒绝，成功返回提示（mock 清单不真实变化）
+      if (String(args?.name ?? '').startsWith('\\Microsoft\\')) {
+        throw new Error('系统任务受保护，不可操作（\\Microsoft\\ 前缀）')
+      }
+      if (!String(args?.command ?? '').trim()) {
+        throw new Error('命令不能为空')
+      }
+      return `操作成功: 已创建 ${String(args?.name ?? '')}` as T
     case 'docker_containers':
       return [
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },

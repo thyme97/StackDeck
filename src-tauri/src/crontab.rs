@@ -161,6 +161,119 @@ pub fn schtasks_task_action(action: String, name: String) -> Result<String, Stri
     }
 }
 
+/// WIN-CRNE2：schtasks 新建任务参数构造（纯函数，可断言）
+/// schedule: minutes（每 N 分钟）/ hourly（每 N 小时）/ daily（每天 HH:MM）/ weekly（每周 DDD HH:MM）
+/// /TR 值整体套引号（schtasks 含空格命令的经典截断坑）；/F 覆盖同名防交互挂死
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_schtasks_create_args(
+    name: &str,
+    command: &str,
+    schedule: &str,
+    modifier: u32,
+    time: &str,
+    day: &str,
+) -> Result<Vec<String>, String> {
+    if !is_user_task(name) {
+        return Err("系统任务受保护，不可操作（\\Microsoft\\ 前缀）".into());
+    }
+    let command = command.trim();
+    if command.is_empty() {
+        return Err("命令不能为空".into());
+    }
+    if name.trim().is_empty() {
+        return Err("任务名不能为空".into());
+    }
+    let valid_time = |t: &str| {
+        let parts: Vec<&str> = t.split(':').collect();
+        if parts.len() != 2 {
+            return false;
+        }
+        let (Ok(h), Ok(m)) = (parts[0].parse::<u32>(), parts[1].parse::<u32>()) else {
+            return false;
+        };
+        h < 24 && m < 60
+    };
+    let sched: Vec<String> = match schedule {
+        "minutes" => {
+            if modifier == 0 || modifier > 1439 {
+                return Err("分钟间隔须在 1~1439 之间".into());
+            }
+            vec!["/SC".into(), "MINUTE".into(), "/MO".into(), modifier.to_string()]
+        }
+        "hourly" => {
+            if modifier == 0 || modifier > 23 {
+                return Err("小时间隔须在 1~23 之间".into());
+            }
+            vec!["/SC".into(), "HOURLY".into(), "/MO".into(), modifier.to_string()]
+        }
+        "daily" => {
+            if !valid_time(time) {
+                return Err(format!("时间格式非法: {time}（应为 HH:MM）"));
+            }
+            vec!["/SC".into(), "DAILY".into(), "/ST".into(), time.into()]
+        }
+        "weekly" => {
+            const DAYS: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+            if !DAYS.contains(&day.to_ascii_uppercase().as_str()) {
+                return Err(format!("星期非法: {day}（允许 MON/TUE/WED/THU/FRI/SAT/SUN）"));
+            }
+            if !valid_time(time) {
+                return Err(format!("时间格式非法: {time}（应为 HH:MM）"));
+            }
+            vec![
+                "/SC".into(),
+                "WEEKLY".into(),
+                "/D".into(),
+                day.to_ascii_uppercase(),
+                "/ST".into(),
+                time.into(),
+            ]
+        }
+        _ => return Err(format!("未知调度类型: {schedule}")),
+    };
+    let mut v = Vec::with_capacity(sched.len() + 6);
+    v.push("/Create".into());
+    v.push("/TN".into());
+    v.push(name.trim().into());
+    v.push("/TR".into());
+    v.push(format!("\"{}\"", command));
+    v.extend(sched);
+    v.push("/F".into());
+    Ok(v)
+}
+
+/// WIN-CRNE2：计划任务新建——UI 表单接线（Crontab.vue「＋ 新建任务」）
+#[tauri::command(async)]
+pub fn schtasks_task_create(
+    name: String,
+    command: String,
+    schedule: String,
+    modifier: u32,
+    time: String,
+    day: String,
+) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let args = build_schtasks_create_args(&name, &command, &schedule, modifier, &time, &day)?;
+        let out = std::process::Command::new("schtasks")
+            .args(&args)
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        if out.status.success() {
+            Ok(text.trim().to_string())
+        } else {
+            let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+            Err(err.trim().to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (name, command, schedule, modifier, time, day);
+        Err("Windows 专有功能".into())
+    }
+}
+
 /// 非法 cron 行号（J3：1-based；跳过注释/@简写/环境变量行，校验前 5 段）
 pub fn invalid_cron_lines(content: &str) -> Vec<usize> {
     let mut out = vec![];
@@ -409,6 +522,26 @@ pub fn describe_cron_expr(expr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WIN-CRNE2：新建任务参数构造——4 调度类型 / 校验拒绝（系统名/空命令/非法区间/非法时间星期）/ TR 引号 / F 开关
+    #[test]
+    fn test_build_schtasks_create_args() {
+        let mins = build_schtasks_create_args("\\Laravel", "php artisan schedule:run", "minutes", 15, "", "").unwrap();
+        assert_eq!(mins, vec!["/Create", "/TN", "\\Laravel", "/TR", "\"php artisan schedule:run\"", "/SC", "MINUTE", "/MO", "15", "/F"]);
+        let hourly = build_schtasks_create_args("\\X", "cmd", "hourly", 2, "", "").unwrap();
+        assert!(hourly.contains(&"/SC".to_string()) && hourly.contains(&"HOURLY".to_string()));
+        let daily = build_schtasks_create_args("\\X", "cmd", "daily", 0, "09:30", "").unwrap();
+        assert!(daily.contains(&"DAILY".to_string()) && daily.contains(&"09:30".to_string()));
+        let weekly = build_schtasks_create_args("\\X", "cmd", "weekly", 0, "08:00", "mon").unwrap();
+        assert!(weekly.contains(&"WEEKLY".to_string()) && weekly.contains(&"MON".to_string()));
+        // 拒绝类
+        assert!(build_schtasks_create_args("\\Microsoft\\X", "cmd", "minutes", 5, "", "").is_err());
+        assert!(build_schtasks_create_args("\\X", "  ", "minutes", 5, "", "").is_err());
+        assert!(build_schtasks_create_args("\\X", "cmd", "minutes", 0, "", "").is_err());
+        assert!(build_schtasks_create_args("\\X", "cmd", "daily", 0, "25:00", "").is_err());
+        assert!(build_schtasks_create_args("\\X", "cmd", "weekly", 0, "08:00", "FUNDAY").is_err());
+        assert!(build_schtasks_create_args("\\X", "cmd", "cron-like", 0, "", "").is_err());
+    }
 
     /// WIN-CRNE：操作参数构造——5 动作 / 系统任务拒绝 / 未知动作 / delete 强制开关
     #[test]

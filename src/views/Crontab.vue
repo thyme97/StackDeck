@@ -205,6 +205,32 @@ async function taskAction(action: CrneAction, task: SchTask) {
   }
 }
 
+// WIN-CRNE2：新建计划任务（schtasks /Create）——调度类型驱动的动态表单
+const showCreate = ref(false)
+const creating = ref(false)
+const crForm = ref({ name: '', command: '', schedule: 'minutes', modifier: 15, time: '09:00', day: 'MON' })
+const SCH_DAY_OPTIONS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+async function taskCreate() {
+  creating.value = true
+  try {
+    await invoke<string>('schtasks_task_create', {
+      name: crForm.value.name,
+      command: crForm.value.command,
+      schedule: crForm.value.schedule,
+      modifier: crForm.value.modifier,
+      time: crForm.value.time,
+      day: crForm.value.day
+    })
+    toasts.success(t('crontab.taskCreated'))
+    showCreate.value = false
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    creating.value = false
+  }
+}
+
 async function save() {
   saving.value = true
   try {
@@ -329,6 +355,7 @@ watch(isWin, (win) => {
       <span v-if="loading" class="spin"></span>
       {{ t('common.refresh') }}
     </button>
+    <button v-if="isWin" class="btn sm primary" @click="showCreate = true">＋ {{ t('crontab.taskCreate') }}</button>
     <button class="btn sm" :disabled="snapping" :title="t('crontab.snapNowHint')" @click="snapshotNow">
       <span v-if="snapping" class="spin"></span>⧉ {{ t('crontab.snapNow') }}
     </button>
@@ -386,6 +413,50 @@ watch(isWin, (win) => {
     </div>
     <div v-else class="muted" style="font-size: 11px; padding: 10px 0">{{ loading ? t('common.loading') : t('crontab.winEmpty') }}</div>
   </div>
+
+  <!-- WIN-CRNE2：新建计划任务表单（调度类型驱动动态显隐） -->
+  <Modal v-if="showCreate" :title="t('crontab.taskCreateTitle')" @close="showCreate = false">
+    <div style="display: grid; gap: 10px">
+      <div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('crontab.taskName') }}</div>
+        <input v-model="crForm.name" class="input mono" :placeholder="t('crontab.taskNamePh')" />
+      </div>
+      <div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('crontab.taskCommand') }}</div>
+        <input v-model="crForm.command" class="input mono" :placeholder="t('crontab.taskCommandPh')" />
+      </div>
+      <div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('crontab.taskSchedule') }}</div>
+        <select v-model="crForm.schedule" class="input">
+          <option value="minutes">{{ t('crontab.schedMinutes') }}</option>
+          <option value="hourly">{{ t('crontab.schedHourly') }}</option>
+          <option value="daily">{{ t('crontab.schedDaily') }}</option>
+          <option value="weekly">{{ t('crontab.schedWeekly') }}</option>
+        </select>
+      </div>
+      <div v-if="crForm.schedule === 'minutes' || crForm.schedule === 'hourly'">
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('crontab.taskModifier') }}</div>
+        <input type="number" min="1" v-model.number="crForm.modifier" class="input" />
+      </div>
+      <div v-if="crForm.schedule === 'daily' || crForm.schedule === 'weekly'">
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('crontab.taskTime') }}</div>
+        <input v-model="crForm.time" class="input mono" placeholder="09:00" />
+      </div>
+      <div v-if="crForm.schedule === 'weekly'">
+        <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t('crontab.taskDay') }}</div>
+        <select v-model="crForm.day" class="input">
+          <option v-for="d in SCH_DAY_OPTIONS" :key="d" :value="d">{{ d }}</option>
+        </select>
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px">
+        <button class="btn sm" @click="showCreate = false">{{ t('common.cancel') }}</button>
+        <button class="btn sm primary" :disabled="creating || !crForm.name.trim() || !crForm.command.trim()" @click="taskCreate">
+          <span v-if="creating" class="spin"></span>
+          {{ t('common.save') }}
+        </button>
+      </div>
+    </div>
+  </Modal>
 
   <div v-if="!isWin" class="grid-2" style="align-items: start; grid-template-columns: 2fr 1fr">
     <div class="card">
