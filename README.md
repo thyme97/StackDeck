@@ -262,6 +262,7 @@ src/
 > **0.35.0**（2026-11-06）：**Windows 深度适配第一波**——SCM 服务后端（sc query/start/stop + 常见服务名映射）、观测层 Windows 实现（netstat -ano / CIM / PSDrive / LoadPercentage / LastBootUpTime）、hosts UAC 提权写入、前端降级矩阵（isWin 隐藏 Quick Look / PHP 扩展 / DNS 通配符，LaunchAgents 卡切注册表数据源）、NSIS 打包（双语安装器）、剪贴板 UTF-8 严格过滤、CI 增加 Windows job；**双机协同落地**（Windows 测试机自动轮询产出报告 r1~r16 全绿闭环，规范见 dev-docs/WIN-COLLAB.md）。
 
 > **0.37.0**（2026-11-07）：WIN 批第二波——打开/回收站/证书提权/探活/DNS/资源采样全平台化、MCP 46 工具（+autostart_list/cleanup_old_reports）、体检 23 项检查器 + 旧报告清理、⌘K 动作补齐、双机协同 r13~r16 连续全绿。
+> **0.38.0**（2026-11-07）：0.37.0 后续 26 提交批量收口——Windows 深度适配第四波（复制/工具箱过滤/二进制兜底/日志目录/结束命令/缓存路径/磁盘检查）、体检 27 项检查器数据源全平台就位、vitest 33→52、REG-13 全站双态巡检零错误、Docker 全部启动。
 > **0.36.0**（2026-11-06）：WIN 批收口——环境变量枚举（Get-ChildItem Env:）+ 注册表系统代理读写（HKCU，含托盘开关 MAC-T1）+ 开机自启注册表 Run 键枚举 + 计划任务 schtasks 只读清单（CP936/GBK 解码 + 系统任务过滤）+ scoop 一键安装分支与预检；托盘效率三件套（最近剪贴板 / 书签 / 项目启停 / 代理开关）；D1 体检聚合包一键导出（JSON 结构化诊断）；FB 修复批（扫描空白页根因 serde camelCase、暗色主题对比度、卸载确认弹窗 WKWebView 兼容）；MCP 45 工具（+autostart_list 双机自启查询）；体检检查器扩至 23 项（+自启项审计）。
 > **1.3.1**（2026-11-03）：Redis 大键扫描、主题色自定义。
 > **1.3.2**（2026-11-03）：nginx 访问日志分析（Top IP/路径/状态码）。
