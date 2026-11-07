@@ -6,7 +6,7 @@
 
 ## 前置
 
-- [ ] 安装 0.39.0 安装包：`src-tauri/target/release/bundle/nsis/StackDeck_0.39.0_x64-setup.exe`（r15 产出，4.38 MiB，不含 r16 WIN-ENV1——装后从源码 `npx tauri build` 或等下轮包）
+- [x] 安装 0.39.0 安装包（2026-11-07 已静默安装到 %LOCALAPPDATA%StackDeck，0.39.0 含 r16 WIN-ENV1）：`src-tauri/target/release/bundle/nsis/StackDeck_0.39.0_x64-setup.exe`（r15 产出，4.38 MiB，不含 r16 WIN-ENV1——装后从源码 `npx tauri build` 或等下轮包）
 
 ## 设置页（D 组余项）
 
