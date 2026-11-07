@@ -93,6 +93,24 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             match id.as_str() {
                 "open" => show_main(app),
                 "quit" => app.exit(0),
+                "checkup" => {
+                    // TRAY-CHECKUP：托盘立即体检（后台跑完系统通知健康分与 error 数，并写入时间线）
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        let dir = crate::projects::app_data_dir(&app);
+                        match crate::diagnostics::run_diagnostics() {
+                            Ok(report) => {
+                                crate::settings::record_service_event(&dir, "checkup", "托盘立即体检", "manual", true);
+                                let errors = report.issues.iter().filter(|i| i.severity == "error").count() as u32;
+                                let text = format!("健康分 {}，{} 个 error", report.score, errors);
+                                let _ = crate::notify::notify_async(&dir, "StackDeck 立即体检", &text);
+                            }
+                            Err(e) => {
+                                let _ = crate::notify::notify_async(&dir, "StackDeck 体检失败", &e);
+                            }
+                        }
+                    });
+                }
                 "proxy:toggle" => {
                     // MAC-T1：托盘代理开关（菜单 label 由前端轮询 update_tray_menu 刷新）
                     std::thread::spawn(|| {

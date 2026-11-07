@@ -59,6 +59,7 @@ fn label(locale: &str, key: &str) -> &'static str {
     if locale == "en" {
         match key {
             "open" => "Open StackDeck",
+            "checkupNow" => "Run Health Check",
             "quit" => "Quit",
             "start" => "Start",
             "stop" => "Stop",
@@ -74,6 +75,7 @@ fn label(locale: &str, key: &str) -> &'static str {
     } else {
         match key {
             "open" => "打开 StackDeck",
+            "checkupNow" => "立即体检",
             "quit" => "退出",
             "start" => "启动",
             "stop" => "停止",
@@ -109,6 +111,7 @@ pub fn build_tray_menu(
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", label(locale, "open"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", label(locale, "quit"), true, None::<&str>)?;
+    let checkup = MenuItem::with_id(app, "checkup", label(locale, "checkupNow"), true, None::<&str>)?;
     let proxy_label = if proxy_on {
         label(locale, "proxyOn")
     } else if proxy_has_last {
@@ -117,7 +120,7 @@ pub fn build_tray_menu(
         label(locale, "proxySetup")
     };
     let proxy_item = MenuItem::with_id(app, "proxy:toggle", proxy_label, true, None::<&str>)?;
-    let mut builder = MenuBuilder::new(app).item(&open).item(&proxy_item).separator();
+    let mut builder = MenuBuilder::new(app).item(&open).item(&checkup).item(&proxy_item).separator();
     // MAC-T2：最近剪贴板（前 3 条，点击复制回写）
     if !clips.is_empty() {
         let mut sub = SubmenuBuilder::new(app, label(locale, "recentClips"));
