@@ -1,28 +1,28 @@
 # WIN-COLLAB — 双机协同规范（Mac 开发 ↔ Windows 编译测试）
 
-> 状态：**2026-11-07 策略修订（用户指示）**——Windows 机从「只编译测试报告」升级为「**Windows 适配开发 + 编译测试验证**」，与 Mac 共同开发；自动化任务已按新策略重建（每隔 20 分钟，见 §7）。旧「Windows 不写代码」条款作废，以本文修订后版本为准。
+> 状态：**2026-11-08 二次修订（用户指示）——Mac 端暂停编码，Windows 机为唯一活跃开发端**：迭代优化直接修改验证提交推送，切回 Mac 开发的时机由用户把控。§1-§4 角色条款中 Mac 侧职责**冻结保留**（恢复 Mac 开发时按原条款回归双机协同）；期间 MCP 工具扩容等原「需 Mac 协调」事项由 Windows 机自主实施（同步维护断言与文档）。自动化任务见 §7（每隔 20 分钟）。
+> 历史修订：2026-11-07 首次修订——Windows 机从「只编译测试报告」升级为「Windows 适配开发 + 编译测试验证」。
 > 关联文档：`dev-docs/WIN-PORTING.md`（移植技术路线与回填状态）；`win-reports/`（测试报告目录，Windows 独占写）。
 
-## 1. 角色与写权限
+## 1. 角色与写权限（Mac 侧冻结，恢复时按本表回归）
 
 | 机器 | 职责 | 写权限范围 |
 | --- | --- | --- |
-| Mac（ZCode） | G/M/FB 批与跨平台核心开发；读 Win 报告 → 修复 → push main | main 全部路径，**但永不写 `win-reports/`** |
-| Windows（ZCode） | **WIN 批主导实施**（Windows 深度适配开发 + 实机数据回填 + Windows 侧 bug 直接修复，不再「只报告不修」）+ 编译、测试、冒烟、出报告 | `win-reports/` + WIN 适配相关代码（src/、src-tauri/、docs/、dev-docs/） |
+| Mac（ZCode）——**暂停编码** | （冻结）G/M/FB 批与跨平台核心开发；读 Win 报告 → 修复 → push main | （冻结）main 全部路径，**但永不写 `win-reports/`** |
+| Windows（ZCode）——**唯一活跃开发端** | 全部迭代优化实施：WIN 批 + 未适配项 + 待优化项 + 自主立项；编译测试验证；直接提交推送 main；手动清单跟踪 | `win-reports/` + main 代码与文档（src/、src-tauri/、docs/、dev-docs/） |
 
-## 2. 数据流
+## 2. 数据流（Mac 暂停期）
 
 ```
-Mac ZCode（G/M/FB 批）──push──► origin/main ◄──push── Windows ZCode（WIN 批开发 + 报告）
-     ▲                                                  │
-     └─────读报告 → 修复 → push◄──origin/main◄──pull--rebase─┘
-全绿后打 v* tag → GitHub Actions build.yml 自动出 dmg / NSIS 双平台包
+Windows ZCode ──修改验证提交推送──► origin/main
+Mac 端（暂停编码）——恢复后 git pull 即同步全部历史
+打 v* tag → GitHub Actions build.yml 自动出 dmg / NSIS 双平台包
 ```
 
 ## 3. 三条铁律
 
-1. 分工边界：Windows 主导 WIN 批（Windows 深度适配）实施与 Windows 侧 bug 修复；G/M/FB 批与跨平台核心重构仍归 Mac——Windows 遇到非 WIN 范围问题只记录到 win-reports/，不实施。
-2. **目录所有权单向划分**：`win-reports/` 归 Windows 独占写、Mac 永不写；代码路径双方都可写但各自主导自己的批次；push 前 `git pull --rebase origin main`，rebase 冲突 abort 保留现场，**绝不强推、绝不改历史**。
+1. **唯一开发端纪律**：Mac 暂停期间 Windows 机对 main 的全部变更**直接提交推送**；恢复双机协同的时机由用户宣布（届时 Windows 机停止直接大改，回归「WIN 批主导 + 报告协同」模式，并按 §8 配合 Mac 整合）。
+2. **变更纪律**：每轮只提交本轮实际修改的具体路径（禁止 git add -A）；push 前 `git pull --rebase origin main`；rebase 冲突 abort 保留现场，**绝不强推、绝不改历史**。
 3. **验证门槛不过不提交不推送**：cargo test 全绿 + clippy 零告警 + npm run build 通过；UI 改动 mock 模式验证。**禁止安装重型服务（MySQL/PostgreSQL/Redis/Docker 等）做验证**——只用 mock 与项目自带测试，依赖真实服务的行为按预期降级断言。
 
 ## 4. Git 纪律（Windows 侧标准动作）
@@ -68,12 +68,13 @@ git pull --rebase origin main && git push     # push 被拒时重试一次；reb
 - 失败层之后标「未执行」；截图默认**不入库**：存本机 `D:\project\StackDeck-win-shots\`（bash 路径 `/d/project/StackDeck-win-shots/`），报告里只写文件名。
 - 全绿时结论速览全部 PASS，并在「建议修复方向」写「无，可进入下一轮」。
 
-## 7. 自动化任务定义（**2026-11-07 已按新策略重建**）
+## 7. 自动化任务定义（**2026-11-08 二次修订：Mac 暂停编码，Windows 机唯一活跃开发端**）
 
-- 触发周期：**每 20 分钟**（2026-11-07 用户指示，替代旧 30 分钟测试轮询任务 automation-4fd4a3a1，旧任务已删除）。
-- 行为：Windows 侧看护 + 迭代开发——续跑中断工作 → pull → 按本文件追测清单/FEATURE-PLAN WIN 批选题 → 实施 → 验证门槛 → 报告 → 提交推送。
-- 运行状态：任务 automation-ccb41bb2（2026-11-07 启动）；**内嵌提示词可能滞后，各轮运行先读本文件、以本节原文为准**。
+- 触发周期：**每 20 分钟**（沿用；旧任务 automation-ccb41bb2 已删除，新任务按本节原文重建）。
+- 行为：续跑中断工作 → pull → 按 FEATURE-PLAN 待办/未适配清单选题 → 实施 → 验证门槛 → 报告 → **直接提交推送**（Mac 暂停期无需等待整合；恢复双机协同后回归报告协同模式）。
+- 运行状态：任务 automation-<新id>（2026-11-08 启动）；**内嵌提示词可能滞后，各轮运行先读本文件、以本节原文为准**。
 - **锁规则沿用 §5**：锁文件 40 分钟内存在则跳过本轮；禁止安装重型服务验证（见 §3 铁律 3）。
+- 选题池（2026-11-08 盘点）：首启向导 Homebrew 检查中性化、启动组导出脚本平台分支、服务版本探测 Windows 化、托管 args 引号路径、MCP 工具扩容（Mac 暂停期自主实施）、MANUAL-CHECKLIST 手动项跟踪、FEATURE-PLAN 待办行余项。
 
 CronCreate 参数：
 
@@ -87,21 +88,21 @@ prompt:      ↓ 下方提示词原文照抄
 自动化提示词原文（创建时逐字使用，不在此改写逻辑；要改先改本文件再删旧任务重建）：
 
 ```
-这是 StackDeck 双机协同中 Windows 侧的看护 + 迭代开发任务（2026-11-07 用户指示：本机从「只编译测试报告」升级为「Windows 适配开发 + 编译测试验证」，Windows 机主导 WIN 批收尾，与 Mac 共同开发）。Git Bash 环境，仓库即当前工作区根目录。
+这是 StackDeck 的 Windows 侧看护 + 迭代开发任务（2026-11-08 用户指示：Mac 端暂停编码，本机为唯一活跃开发端——迭代优化直接修改验证后提交推送，切换回 Mac 开发的时机由用户把控）。Git Bash 环境，仓库即当前工作区根目录。
 
-【必读优先】动手前先完整阅读 dev-docs/WIN-COLLAB.md（协同规范，选题优先级/铁律/锁规则以其最新版为准，含 §7 本定义与 §11 追测清单）与根目录 AGENTS.md（本机规则，不入库）；本提示词与两文件冲突时一律以文件为准。
+【必读优先】动手前先完整阅读 dev-docs/WIN-COLLAB.md（协同规范，以文件最新版为准；含 §7 本任务定义、选题池与待办）与根目录 AGENTS.md（本机规则，不入库）；本提示词与两文件冲突时一律以文件为准。
 
 【职责一：续跑】先检查是否有被中断的未完成工作（Todo 未完成项、代码已改未验证、报告未写完未推送、git 未提交改动、锁文件未清理）。有则从中断处继续做完，再进入职责二。
 
 【职责二：按计划迭代开发】每轮：
 1. 锁检查：锁文件 /c/Users/Administrator/.zcode/stackdeck-win-test.lock，若存在且修改时间距今不足 40 分钟，本轮直接结束；否则创建/覆盖。本轮任何结束路径都先删除锁文件再退出；每完成一个阶段 touch 一次。
 2. 同步：git pull --rebase origin main（rebase 冲突则 abort 保留现场、删锁结束并说明）；npm install --no-audit --no-fund（lockfile 未变时秒级）。
-3. 选题优先级：① dev-docs/WIN-COLLAB.md 中未完成的 Windows 实测清单（当前为 §11 r17 八组追测清单——逐组实测，每组给 ✅/❌ + 报错原文 + file:line；涉及 cfg(windows) 的项本机实测是唯一把关，需要真实服务安装/GUI 交互的项标「待手动」并说明）；② dev-docs/FEATURE-PLAN.md WIN 批未完成项（P1→P2→P3）与 WIN-PORTING.md 待办（SCM/scoop 包名映射回填、W2b per-OS 配置路径清单、crontab Windows 编辑器——依赖实机的数据由本机采集回填）；③ win-reports/ 最新报告中未修复的 ❌ 项——本机直接修复，不再转交 Mac；④ 其他批次 Windows 相关项。立项前 grep 后端命令名+前端视图双查重避免重复；每轮实施 1~3 项，小步迭代；跨平台核心重构（mac 共享代码大改）不实施，记录到 win-reports/ 建议 Mac 处理。
-4. 实施注意：Windows 专有代码用 cfg(windows) 门控，mac 行为零改动；serde 字段与前端 camelCase 对齐；#[tauri::command] 不定义在 crate 根模块；测试样例含引号用 raw string r#"..."#；批量编辑脚本锚点必须 grep 实际内容且唯一。
-5. 验证门槛（全部通过才算完成；失败先修复再继续）：cd src-tauri && cargo test 全绿 + cargo clippy 零告警；npm run build（vue-tsc + vite）通过；UI 改动用浏览器 mock 模式验证——vite 必须在项目根目录启动、端口 5190（5173/5174 被占用），验证用 evaluate 关键词 + DOM 快照，截图超时改用快照。**禁止安装重型服务（MySQL/PostgreSQL/Redis/Docker/PHP-FPM 等）做验证**——只用 mock 与项目自带测试；依赖真实服务的行为按预期降级断言。
-6. 时间允许时 npx tauri build 出 exe + 最小冒烟（启动等 10 秒进程存活即 PASS 并结束进程；启动即退记 FAIL）；产物路径写进报告。
-7. 完成后：dev-docs/FEATURE-PLAN.md 对应项打 ✔（新增项先立项再实施，标注来源与优先级）；按 win-reports/TEMPLATE.md 写报告（命名 <日期 YYYY-MM-DD>-r<N>-<短hash>.md，N 为当日已有报告数加一；「被测 commit:」行完整 40 位 sha 固定格式不得改动；截图按 §6 存本机 shots 目录不入库，报告里只写文件名）。
-8. 提交：git add 本轮实际修改的具体路径（src/ src-tauri/ dev-docs/ win-reports/ docs/ 等，禁止 git add -A）；conventional commits（Windows 相关打 [win] 前缀或 win scope；报告 message：test(win): report <日期>-r<N> <短hash>）；工具链噪音（package-lock.json version 字段回写等）不提交，git checkout -- 恢复。版本政策：0.x 预发布线，版本号只在里程碑收口时小幅递增且不得超过 1.0.0，递增时同步 package.json / tauri.conf.json / Cargo.toml / mock appInfo。git push 被拒时 git pull --rebase origin main 重试一次；再拒或 rebase 冲突则 abort 保留本地改动不推送、删锁结束并说明——绝不强推、绝不改历史。
+3. 选题优先级：① dev-docs/FEATURE-PLAN.md 的 0.38.0 待办行与最新轮次报告的遗留项；② Windows 未适配/待优化清单（首启向导 Homebrew 检查中性化、启动组导出脚本平台分支、服务版本探测 Windows 化、托管 args 引号路径、MCP 工具扩容等——以 WIN-COLLAB.md §7 选题池与 FEATURE-PLAN 记录为准）；③ win-reports/ 最新报告未修复的 ❌ 项；④ 自主立项（先写 FEATURE-PLAN 再实施，标注来源与优先级）。立项前 grep 后端命令名+前端视图双查重避免重复；每轮实施 1~3 项，小步迭代。
+4. 实施注意：Windows 专有代码用 cfg(windows) 门控，mac 行为零改动（恢复双机协同前 mac 分支仍不可破坏——将来切回时要无损回归）；serde 字段与前端 camelCase 对齐；#[tauri::command] 不定义在 crate 根模块；测试样例含引号用 raw string r#"..."#；批量编辑脚本锚点必须 grep 实际内容且唯一。Mac 暂停期间 MCP 工具扩容可自主实施（同步改 mcp.rs 断言、FEATURE-PLAN 工具数记录与 docs/guide/mcp.md）；用户宣布切回 Mac 开发后回归双机规范。
+5. 验证门槛（全部通过才算完成；失败先修复再继续）：cd src-tauri && cargo test 全绿 + cargo clippy 零告警；npm run build（vue-tsc + vite）通过；UI 改动用浏览器 mock 模式验证——vite 必须在项目根目录启动、端口 5190（5173/5174 被占用），mock 模式 localStorage.setItem('mockOs','windows') 后 reload，验证用 evaluate 关键词 + DOM 快照，截图超时改用快照。**禁止安装重型服务（MySQL/PostgreSQL/Redis/Docker/PHP-FPM 等）做验证**——只用 mock 与项目自带测试；依赖真实服务的行为按预期降级断言。
+6. 时间允许时 npx tauri build 出安装包 + 裸 exe 最小冒烟（启动等 10 秒进程存活即 PASS 并结束进程；启动即退记 FAIL）；产物路径写进报告。
+7. 完成后：dev-docs/FEATURE-PLAN.md 对应项打 ✔（新增项先立项再实施，标注来源与优先级）；按 win-reports/TEMPLATE.md 写报告（命名 <日期 YYYY-MM-DD>-r<N>-<短hash>.md，N 为当日已有报告数加一；「被测 commit:」行完整 40 位 sha 固定格式不得改动；截图按 §6 存本机 shots 目录不入库，报告里只写文件名）；MANUAL-CHECKLIST.md 手动项如有新增/完成同步更新。
+8. 提交：git add 本轮实际修改的具体路径（src/ src-tauri/ dev-docs/ win-reports/ docs/ 等，禁止 git add -A）；conventional commits（Windows 相关打 [win] 前缀或 win scope；报告 message：test(win): report <日期>-r<N> <短hash>）；工具链噪音（package-lock.json version 字段回写等）不提交，git checkout -- 恢复。版本政策：0.x 预发布线，版本号只在里程碑收口时小幅递增且不得超过 1.0.0，递增时同步 package.json / tauri.conf.json / Cargo.toml / Cargo.lock / mock appInfo。git push 被拒时 git pull --rebase origin main 重试一次；再拒或 rebase 冲突则 abort 保留本地改动不推送、删锁结束并说明——绝不强推、绝不改历史。
 9. 结束：删锁，用简短文字汇报——本轮迭代项、验证结果、git 状态（提交号或未提交原因）；失败项说明原因，不留损坏代码。
 ```
 
