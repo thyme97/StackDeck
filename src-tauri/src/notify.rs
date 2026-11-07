@@ -120,22 +120,32 @@ mod tests {
         assert!(q.contains("a\\\"b"));
         // 未知 kind 回退飞书
         assert!(build_payload("other", "t", "x").contains("msg_type"));
+        // QUIET-1：勿扰时段边界
+        assert!(in_quiet_hours(23));
+        assert!(in_quiet_hours(0));
+        assert!(in_quiet_hours(7));
+        assert!(!in_quiet_hours(8));
+        assert!(!in_quiet_hours(22));
     }
 }
 
 
-/// 桌面系统通知（M82）：受设置 desktop_notify 开关控制；插件渲染原生通知
-#[tauri::command(async)]
-pub fn desktop_notify(app: tauri::AppHandle, title: String, text: String, force: Option<bool>) -> Result<(), String> {
+/// 桌面系统通知统一入口（desktop_notify 命令与托盘立即体检共用）：
+/// desktop_notify 开关 + QUIET-1 勿扰时段（23:00–08:00 桌面静音，时间线/webhook 照常）收口；
+/// force=true 绕过两者（设置页测试通知用）
+pub fn system_notify(app: &tauri::AppHandle, title: &str, text: &str, force: bool) -> Result<(), String> {
+    use chrono::Timelike;
     use tauri_plugin_notification::NotificationExt;
-    let dir = crate::projects::app_data_dir(&app);
-    let on = std::fs::read_to_string(dir.join("settings.json"))
+    let dir = crate::projects::app_data_dir(app);
+    let s = std::fs::read_to_string(dir.join("settings.json"))
         .ok()
-        .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok())
-        .map(|s| s.desktop_notify)
-        .unwrap_or(true);
-    // M93：force=true 时绕过开关（测试通知用）
-    if !on && !force.unwrap_or(false) {
+        .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok());
+    let on = s.as_ref().map(|s| s.desktop_notify).unwrap_or(true);
+    let quiet = s.as_ref().map(|s| s.quiet_hours).unwrap_or(false);
+    if !on && !force {
+        return Ok(());
+    }
+    if quiet && !force && in_quiet_hours(chrono::Local::now().hour()) {
         return Ok(());
     }
     app.notification()
@@ -144,4 +154,15 @@ pub fn desktop_notify(app: tauri::AppHandle, title: String, text: String, force:
         .body(text)
         .show()
         .map_err(|e| e.to_string())
+}
+
+/// QUIET-1：勿扰时段判断（纯函数）——23:00–08:00 静音
+pub fn in_quiet_hours(hour: u32) -> bool {
+    hour >= 23 || hour < 8
+}
+
+/// 桌面系统通知（M82）：受设置 desktop_notify 开关控制；插件渲染原生通知
+#[tauri::command(async)]
+pub fn desktop_notify(app: tauri::AppHandle, title: String, text: String, force: Option<bool>) -> Result<(), String> {
+    system_notify(&app, &title, &text, force.unwrap_or(false))
 }

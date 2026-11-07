@@ -205,6 +205,8 @@ export interface ServiceGroup {
 export interface AppSettings {
   checkupMutedIds?: string[]
   desktopNotify?: boolean
+  /** QUIET-1：勿扰时段 23:00–08:00 桌面通知静音 */
+  quietHours?: boolean
   notifyOnlyFailures?: boolean
   theme: 'dark' | 'light' | 'system'
   locale: 'zh' | 'en'

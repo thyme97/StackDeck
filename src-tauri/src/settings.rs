@@ -83,6 +83,9 @@ pub struct Settings {
     /// webhook 触发筛选：仅推送失败类事件（watch 端口恢复等 up 类事件静默；默认 false = 全推）
     #[serde(default)]
     pub notify_only_failures: bool,
+    /// 勿扰时段（QUIET-1：23:00–08:00 桌面系统通知静音——时间线/webhook 照常；默认关）
+    #[serde(default)]
+    pub quiet_hours: bool,
     /// 通知 webhook URL（空 = 关闭；告警外送）
     #[serde(default)]
     pub notify_webhook: String,
@@ -133,6 +136,7 @@ impl Default for Settings {
             clipboard_watch: true,
             desktop_notify: true,
             notify_only_failures: false,
+            quiet_hours: false,
             enabled_services: None,
             service_groups: vec![],
             default_group_id: None,
@@ -970,6 +974,7 @@ mod tests {
         let s = Settings {
             desktop_notify: true,
             notify_only_failures: false,
+            quiet_hours: false,
             clipboard_watch: true,
             pinned_projects: Vec::new(),
             accent_color: String::new(),

@@ -103,9 +103,11 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                                 crate::settings::record_service_event(&dir, "checkup", "托盘立即体检", "manual", true);
                                 let errors = report.issues.iter().filter(|i| i.severity == "error").count() as u32;
                                 let text = format!("健康分 {}，{} 个 error", report.score, errors);
+                                let _ = crate::notify::system_notify(&app, "StackDeck 立即体检", &text, false);
                                 let _ = crate::notify::notify_async(&dir, "StackDeck 立即体检", &text);
                             }
                             Err(e) => {
+                                let _ = crate::notify::system_notify(&app, "StackDeck 体检失败", &e, false);
                                 let _ = crate::notify::notify_async(&dir, "StackDeck 体检失败", &e);
                             }
                         }

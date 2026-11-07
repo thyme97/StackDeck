@@ -290,6 +290,17 @@ async function toggleDesktopNotify() {
     toasts.error(errText(e))
   }
 }
+
+// QUIET-1：勿扰时段（23:00–08:00 桌面通知静音）
+const quietHours = ref(false)
+async function toggleQuietHours() {
+  try {
+    await settings.save({ quietHours: quietHours.value })
+    toasts.success(t('settings.saved'))
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
 const webhookUrl = ref('')
 const webhookKind = ref('feishu')
 const webhookSaving = ref(false)
@@ -602,6 +613,7 @@ const watchList = ref<string[]>([])
   loadBackups()
 
   desktopNotify.value = settings.settings.desktopNotify ?? true
+  quietHours.value = settings.settings.quietHours ?? false
   notifyOnlyFailures.value = settings.settings.notifyOnlyFailures ?? false
   webhookUrl.value = settings.settings.notifyWebhook ?? ''
   webhookKind.value = settings.settings.notifyWebhookKind || 'feishu'
@@ -892,6 +904,13 @@ const tabs: { id: Tab; label: () => string }[] = [
         </label>
         <span class="muted" style="font-size: 11px">{{ t('settings.desktopNotifyHint') }}</span>
         <button class="btn sm" style="margin-left: auto; font-size: 10.5px" @click="sendTestNotify">{{ t('settings.notifyTest') }}</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px">
+        <label class="flex" style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px">
+          <input type="checkbox" v-model="quietHours" @change="toggleQuietHours" />
+          {{ t('settings.quietHours') }}
+        </label>
+        <span class="muted" style="font-size: 11px">{{ t('settings.quietHoursHint') }}</span>
       </div>
       <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px">
         <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12.5px">
