@@ -959,7 +959,7 @@ const tabs: { id: Tab; label: () => string }[] = [
           <span class="mono">{{ f.name }}</span>
           <span style="flex: 1"></span>
           <span class="muted" style="font-size: 11px">{{ fmtSize(f.size) }} · {{ new Date(f.mtimeMs).toLocaleString() }}</span>
-          <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: f.path }).catch((e) => toasts.error(String(e)))">📂</button>
+          <button class="btn sm" :title="t('svc.reveal')" @click="invoke('reveal_path', { path: f.path }).catch((e) => toasts.error(String(e)))">📂</button>
           <button
             class="btn sm"
             title="SHA-256"
@@ -1084,7 +1084,7 @@ const tabs: { id: Tab; label: () => string }[] = [
         <span class="mono" style="font-weight: 600">{{ b.name }}</span>
         <span class="muted" style="font-size: 11px">{{ fmtSize(b.size) }} · {{ new Date(b.mtimeMs).toLocaleString() }}</span>
         <span style="flex: 1"></span>
-        <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: b.path }).catch((e) => toasts.error(String(e)))">📂</button>
+        <button class="btn sm" :title="t('svc.reveal')" @click="invoke('reveal_path', { path: b.path }).catch((e) => toasts.error(String(e)))">📂</button>
         <button class="btn sm danger" @click="removeBackup(b)">✕</button>
       </div>
     </div>

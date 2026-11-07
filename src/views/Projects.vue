@@ -484,7 +484,7 @@ onBeforeUnmount(() => {
       >
         {{ lastLogs[p.id] }}
       </span>
-      <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: p.path }).catch((e) => toasts.error(String(e)))">📂</button>
+      <button class="btn sm" :title="t('svc.reveal')" @click="invoke('reveal_path', { path: p.path }).catch((e) => toasts.error(String(e)))">📂</button>
       <button v-if="p.command && !p.running" class="btn sm primary" @click="start(p)">
         {{ t('projects.start') }}
       </button>

@@ -7,8 +7,13 @@ import { useToastStore } from '../stores/services'
 import Modal from '../components/Modal.vue'
 import { t } from '../i18n'
 import type { HostEntry, HostsProfile } from '../types'
+import { useSettingsStore } from '../stores/settings'
 
 const toasts = useToastStore()
+// 提示文案平台化：保存提权交互 mac=管理员密码 / Windows=UAC（hosts.saveHintWin）
+const settingsStore = useSettingsStore()
+const isWin = computed(() => settingsStore.appInfo?.os === 'windows')
+const saveHintText = computed(() => (isWin.value ? t('hosts.saveHintWin') : t('hosts.saveHint')))
 
 /**
  * 单一数据源策略：
@@ -328,7 +333,7 @@ async function exportProfile(name: string) {
     <button class="btn sm" @click="addEntry">{{ t('hosts.addEntry') }}</button>
     <button class="btn sm" @click="restoreBackup">{{ t('hosts.restoreBackup') }}</button>
     <span style="flex: 1"></span>
-    <span class="muted" style="font-size: 11.5px">{{ writableHint || t('hosts.saveHint') }}</span>
+    <span class="muted" style="font-size: 11.5px">{{ writableHint || saveHintText }}</span>
     <button class="btn primary" :disabled="saving" @click="save">
       <span v-if="saving" class="spin"></span>
       {{ t('common.save') }}{{ dirty ? ' •' : '' }}
@@ -373,7 +378,7 @@ async function exportProfile(name: string) {
   <div v-else class="card">
     <textarea class="input" rows="20" v-model="rawText" @input="dirty = true"></textarea>
     <div class="muted" style="font-size: 11.5px; margin-top: 8px">
-      {{ t('hosts.rawMode') }} — {{ t('hosts.saveHint') }}
+      {{ t('hosts.rawMode') }} — {{ saveHintText }}
     </div>
   </div>
 

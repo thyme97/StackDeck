@@ -531,7 +531,7 @@ onMounted(() => {
           <span v-if="probingId === s.id" class="spin"></span>
           {{ t('svc.probe') }}
         </button>
-        <button class="btn sm" title="Finder" @click="invoke('reveal_path', { path: s.root }).catch((e) => toasts.error(String(e)))">📂</button>
+        <button class="btn sm" :title="t('svc.reveal')" @click="invoke('reveal_path', { path: s.root }).catch((e) => toasts.error(String(e)))">📂</button>
         <button class="btn sm" @click="openSite(s)">{{ t('sites.open') }}</button>
         <button class="btn sm" @click="viewConf(s)">{{ t('sites.conf') }}</button>
         <span style="flex: 1"></span>
