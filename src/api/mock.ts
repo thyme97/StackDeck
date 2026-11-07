@@ -1756,6 +1756,14 @@ export async function mockInvoke<T>(
         dependencies: ['RPCSS'],
         startAccount: 'LocalSystem'
       } as T
+    case 'service_config_start': {
+      // WIN-SVCCFG：mock 同后端语义——disabled 切换需 UAC 语义（直接成功，真实 UAC 需弹窗）
+      const mode = String(args?.mode ?? '')
+      if (!['auto', 'demand', 'disabled', 'delayed'].includes(mode)) {
+        throw new Error(`未知启动类型: ${mode}`)
+      }
+      return `SCM 配置已更新（mock, start=${mode}）` as T
+    }
     case 'get_env_info_cmd':
       return {
         shell: '/bin/zsh',

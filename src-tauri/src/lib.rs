@@ -589,6 +589,7 @@ pub fn run() {
             services::custom_path_set,
             services::custom_paths_list,
             services::service_qc_detail,
+            services::service_config_start,
             services::win_group_script,
             crontab::schtasks_task_create,
             crontab::cron_snapshot_manual,

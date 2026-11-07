@@ -1375,6 +1375,67 @@ pub fn service_qc_detail(id: String) -> Result<ScQcDetail, String> {
     }
 }
 
+/// WIN-SVCCFG：启动类型切换参数构造（纯函数，可断言）——auto/demand/disabled/delayed-auto 四态
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_sc_config_args(name: &str, mode: &str) -> Result<Vec<String>, String> {
+    let start = match mode {
+        "auto" => "auto",
+        "demand" => "demand",
+        "disabled" => "disabled",
+        "delayed" => "delayed-auto",
+        _ => return Err(format!("未知启动类型: {mode}（允许 auto/demand/disabled/delayed）")),
+    };
+    Ok(vec![
+        "config".into(),
+        name.into(),
+        "start=".into(),
+        start.into(),
+    ])
+}
+
+/// WIN-SVCCFG：服务启动类型切换（写操作需提权——非提权「拒绝访问」→ win_run_elevated_ps1 UAC 重试，CRNE2-UAC 同模式）
+#[tauri::command(async)]
+pub fn service_config_start(id: String, mode: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+        let name = crate::catalog::win_scm_name(def.id)
+            .or_else(|| def.brew.first().copied())
+            .unwrap_or(def.id);
+        let args = build_sc_config_args(name, &mode)?;
+        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = Command::new("sc").args(&argv).output().map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        if out.status.success() {
+            return Ok(text.trim().to_string());
+        }
+        let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+        let err = err.trim().to_string();
+        if err.contains("拒绝访问") {
+            let script = crate::util::parse_arg_tokens(&format!("sc {}", args.join(" ")))
+                .iter()
+                .map(|a| format!("'{}'", a.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let elev = crate::util::win_run_elevated_ps1(&script).map_err(|e| format!("执行失败: {e}"))?;
+            if elev.status.success() {
+                return Ok("启动类型已更新（管理员授权）".into());
+            }
+            if elev.status.code() == Some(1) {
+                return Err("已取消：未获得管理员授权（UAC）".into());
+            }
+            let (eout, _, _) = encoding_rs::GBK.decode(&elev.stderr);
+            return Err(format!("更新失败（提权）: {}", eout.trim()));
+        }
+        Err(err)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (id, mode);
+        Err("Windows 专有功能".into())
+    }
+}
+
 /// WIN-W2b 状态层：`sc query state= all` 一次全表 → 服务名(小写) → 状态（catalog 状态层用）
 #[cfg(windows)]
 fn scm_state_all() -> HashMap<String, String> {
@@ -2563,6 +2624,20 @@ mod tests {
 
     /// WIN-ScoopSetup：代装脚本构造——SCOOP 持久化 / 双源 fallback / 空目录=官方默认
     #[test]
+    /// WIN-SVCCFG：启动类型切换参数——四态映射 / 非法拒绝 / sc config 参数序
+    #[test]
+    fn test_build_sc_config_args() {
+        let auto = build_sc_config_args("MySQL80", "auto").unwrap();
+        assert_eq!(auto, vec!["config", "MySQL80", "start=", "auto"]);
+        let delayed = build_sc_config_args("MySQL80", "delayed").unwrap();
+        assert_eq!(delayed, vec!["config", "MySQL80", "start=", "delayed-auto"]);
+        for m in ["demand", "disabled"] {
+            assert!(build_sc_config_args("X", m).is_ok());
+        }
+        assert!(build_sc_config_args("X", "boot").is_err());
+        assert!(build_sc_config_args("X", "").is_err());
+    }
+
     fn test_build_scoop_setup_script() {
         // 自定义目录：SCOOP 用户变量持久化 + 官方源（失败自动 gitee）
         let s = build_scoop_setup_script(Some("D:\\scoop"), false);

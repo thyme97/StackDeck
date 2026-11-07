@@ -1027,6 +1027,39 @@ const managedPaths = ref<Record<string, { path: string; args: string }>>({})
 // WIN-SVCQC：Windows 服务配置详情（sc qc，懒加载）
 const qcDetail = ref<{ startType: string; binaryPath: string; displayName?: string; dependencies: string[]; startAccount: string } | null>(null)
 const qcLoading = ref(false)
+// WIN-SVCCFG：启动类型切换（写操作走 UAC 提权——非提权会话自动重试）
+const qcBusy = ref(false)
+const CFG_START_LABELS: Record<string, string> = {
+  auto: '自动',
+  delayed: '自动（延迟启动）',
+  demand: '手动',
+  disabled: '已禁用'
+}
+async function cfgStart(mode: string) {
+  if (!mode || !selected.value) return
+  const cur = qcDetail.value?.startType ?? ''
+  if (cur === CFG_START_LABELS[mode]) return
+  if (!(await confirmDialog(t('svc.cfgStartConfirm', { mode: CFG_START_LABELS[mode] ?? mode, name: selected.value.id })))) return
+  qcBusy.value = true
+  try {
+    await invoke<string>('service_config_start', { id: selected.value.id, mode })
+    toasts.success(t('svc.cfgStartDone'))
+    // 重新拉取配置详情（启动类型已变）
+    qcDetail.value = null
+    qcLoading.value = true
+    try {
+      qcDetail.value = await invoke('service_qc_detail', { id: selected.value.id })
+    } catch {
+      qcDetail.value = null
+    } finally {
+      qcLoading.value = false
+    }
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    qcBusy.value = false
+  }
+}
 const managedDraft = ref({ path: '', args: '' })
 const managedSaving = ref(false)
 async function loadManagedPaths() {
@@ -1353,7 +1386,23 @@ onMounted(() => {
         </span></div>
         <!-- WIN-SVCQC：Windows 服务配置详情（sc qc，懒加载；SCM/托管已装才有） -->
         <template v-if="isWin && selected.kind === 'service'">
-          <div class="kv"><span class="k">{{ t('svc.qcStartType') }}</span><span class="v mono">{{ qcDetail?.startType ?? (qcLoading ? t('common.loading') : '—') }}</span></div>
+          <div class="kv"><span class="k">{{ t('svc.qcStartType') }}</span><span class="v mono" style="display: inline-flex; gap: 6px; align-items: center">
+            <span>{{ qcDetail?.startType ?? (qcLoading ? t('common.loading') : '—') }}</span>
+            <select
+              v-if="qcDetail && !qcBusy"
+              class="input"
+              style="width: auto; font-size: 11px; padding: 1px 4px"
+              :title="t('svc.cfgStartHint')"
+              @change="cfgStart(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="" selected>{{ t('svc.cfgStartChange') }}</option>
+              <option value="auto">{{ t('svc.cfgAuto') }}</option>
+              <option value="delayed">{{ t('svc.cfgDelayed') }}</option>
+              <option value="demand">{{ t('svc.cfgDemand') }}</option>
+              <option value="disabled">{{ t('svc.cfgDisabled') }}</option>
+            </select>
+            <span v-if="qcBusy" class="spin"></span>
+          </span></div>
           <div class="kv"><span class="k">{{ t('svc.qcBinPath') }}</span><span class="v mono" style="user-select: text; word-break: break-all">{{ qcDetail?.binaryPath ?? '—' }}</span></div>
           <div class="kv"><span class="k">{{ t('svc.qcAccount') }}</span><span class="v mono">{{ qcDetail?.startAccount ?? '—' }}</span></div>
           <div class="kv"><span class="k">{{ t('svc.qcDeps') }}</span><span class="v mono">
