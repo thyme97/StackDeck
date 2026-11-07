@@ -122,11 +122,11 @@ pub fn get_env_info() -> EnvInfo {
             .map(|v| v.value.clone())
             .unwrap_or_default();
         let path_dirs = parse_path_dirs(&path_value);
-        return EnvInfo {
+        EnvInfo {
             shell,
             vars,
             path_dirs,
-        };
+        }
     }
     #[cfg(not(windows))]
     {
@@ -268,9 +268,19 @@ mod win_tests {
     }
 
     #[test]
+    #[cfg(not(windows))]
     fn test_parse_path_dirs_windows_sep() {
         // mac 上构建：sep 逻辑由 cfg!(windows) 决定，此处仅验证 mac ':' 行为不回归
         let v = parse_path_dirs("/opt/homebrew/bin:/usr/bin");
+        assert_eq!(v.len(), 2);
+        assert!(v.iter().all(|d| !d.dir.contains(';')));
+    }
+
+    /// Windows 真实语义：PATH 用 ';' 分隔，'/' 段不参与切分
+    #[test]
+    #[cfg(windows)]
+    fn test_parse_path_dirs_windows_semantic() {
+        let v = parse_path_dirs("C:\\a-dir;C:\\b-dir");
         assert_eq!(v.len(), 2);
         assert!(v.iter().all(|d| !d.dir.contains(';')));
     }
@@ -310,6 +320,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn test_parse_path_dirs() {
         let dirs = parse_path_dirs("/bin:/usr/bin:/opt/homebrew/bin:/nonexistent_dir_xyz:");
         assert_eq!(dirs.len(), 4);

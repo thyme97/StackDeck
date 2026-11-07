@@ -405,7 +405,7 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
         let _ = service; // Windows 单一系统级代理，无 per-service 概念
         win_apply(true, host, port)?;
         write_last(service, host, port);
-        return Ok(win_status());
+        Ok(win_status())
     }
     #[cfg(not(windows))]
     {
@@ -443,7 +443,7 @@ pub fn disable_proxy(service: &str) -> Result<ProxyStatus, String> {
     {
         let _ = service;
         win_apply(false, "", 0)?;
-        return Ok(win_status());
+        Ok(win_status())
     }
     #[cfg(not(windows))]
     {

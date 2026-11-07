@@ -152,6 +152,7 @@ fn process_belongs_to(pid: u32, family: &str) -> bool {
 }
 
 /// 解析 `lsof -nP -iTCP -sTCP:LISTEN` 输出 → 端口 → 进程名
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_lsof_listen(text: &str) -> ListenMap {
     let mut map = ListenMap::new();
     for line in text.lines().skip(1) {
@@ -185,7 +186,7 @@ pub fn scan_listening() -> ListenMap {
         for e in crate::ports::get_ports() {
             map.insert(e.port, (e.command, e.pid));
         }
-        return map;
+        map
     }
     #[cfg(not(windows))]
     {
@@ -749,7 +750,7 @@ pub fn collect_usage(def: &catalog::ServiceDef) -> ResourceUsage {
     // WIN-RES：tasklist 全表采样（内存；CPU 留 0 待差分）；mac 走 pgrep+ps 零改动
     #[cfg(windows)]
     {
-        return collect_usage_win(def);
+        collect_usage_win(def)
     }
     #[cfg(not(windows))]
     collect_usage_mac(def)
@@ -840,7 +841,7 @@ fn collect_usage_win(def: &catalog::ServiceDef) -> ResourceUsage {
                 cpu,
                 mem_mb,
                 uptime_sec: uptime,
-                uptime_text: uptime.map(crate::sysinfo::fmt_uptime),
+                uptime_text: uptime.map(format_uptime),
             };
         }
     }
@@ -866,7 +867,7 @@ fn collect_usage_win(def: &catalog::ServiceDef) -> ResourceUsage {
         cpu: 0.0,
         mem_mb,
         uptime_sec: uptime,
-        uptime_text: uptime.map(crate::sysinfo::fmt_uptime),
+        uptime_text: uptime.map(format_uptime),
     }
 }
 
@@ -1202,7 +1203,7 @@ pub fn service_backend() -> &'static dyn ServiceBackend {
     #[cfg(windows)]
     {
         static SCM: ScmBackend = ScmBackend;
-        return &SCM;
+        &SCM
     }
     #[cfg(not(windows))]
     {
@@ -1588,11 +1589,13 @@ pub struct ProcDetail {
 }
 
 /// ps command 提取（纯函数）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_ps_command(text: &str) -> String {
     text.lines().next().unwrap_or("").trim().to_string()
 }
 
 /// lsof -p 输出行数 → 打开文件数（纯函数）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn count_open_files(text: &str) -> u32 {
     text.lines().filter(|l| !l.trim().is_empty()).count() as u32
 }
@@ -1618,7 +1621,7 @@ pub fn process_detail(id: &str) -> Result<Vec<ProcDetail>, String> {
                 });
             }
         }
-        return Ok(out);
+        Ok(out)
     }
     #[cfg(not(windows))]
     let pids: Vec<u32> = {
@@ -1852,6 +1855,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn test_expand_paths_missing() {
         // 存在的路径：exists=true
         let got = expand_paths(&["/bin/sh"], 12, false);

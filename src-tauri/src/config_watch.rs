@@ -151,6 +151,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn test_collect_watch_targets_includes_hosts_and_existing() {
         let home = dirs::home_dir()
             .map(|h| h.to_string_lossy().into_owned())

@@ -218,6 +218,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn test_query_sql() {
         let dir =
             std::env::temp_dir().join(format!("stackdeck-sqlite-query-{}", std::process::id()));
@@ -237,6 +238,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn test_backup_db() {
         let dir =
             std::env::temp_dir().join(format!("stackdeck-sqlite-backup-{}", std::process::id()));

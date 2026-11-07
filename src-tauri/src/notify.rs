@@ -171,7 +171,7 @@ pub fn system_notify(
 
 /// QUIET-1：勿扰时段判断（纯函数）——23:00–08:00 静音
 pub fn in_quiet_hours(hour: u32) -> bool {
-    hour >= 23 || hour < 8
+    !(8..23).contains(&hour)
 }
 
 /// 桌面系统通知（M82）：受设置 desktop_notify 开关控制；插件渲染原生通知

@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::util::{find_binary, run_capture, shell_quote};
+use crate::util::{find_binary, run_capture};
+#[cfg(not(target_os = "windows"))]
+use crate::util::shell_quote;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -893,27 +895,29 @@ pub fn mkcert_install_ca() -> Result<String, String> {
         if out.status.code() == Some(1) {
             return Err("已取消：未获得管理员授权（UAC）".into());
         }
-        return Err(format!(
-            "安装失败: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    #[cfg(not(target_os = "windows"))]
-    let script = format!(
-        "do shell script {} with administrator privileges",
-        shell_quote(&format!("{} -install", bin.to_string_lossy()))
-    );
-    let out = std::process::Command::new("/usr/bin/osascript")
-        .args(["-e", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok("本地 CA 已安装到系统信任链".into())
-    } else {
         Err(format!(
             "安装失败: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let script = format!(
+            "do shell script {} with administrator privileges",
+            shell_quote(&format!("{} -install", bin.to_string_lossy()))
+        );
+        let out = std::process::Command::new("/usr/bin/osascript")
+            .args(["-e", &script])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok("本地 CA 已安装到系统信任链".into())
+        } else {
+            Err(format!(
+                "安装失败: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ))
+        }
     }
 }
 

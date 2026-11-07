@@ -90,7 +90,7 @@ fn schtasks_list_inner() -> Vec<SchTaskInfo> {
 pub fn schtasks_list() -> Vec<SchTaskInfo> {
     #[cfg(windows)]
     {
-        return schtasks_list_inner();
+        schtasks_list_inner()
     }
     #[cfg(not(windows))]
     {
@@ -433,6 +433,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn crontab_sample_shapes() {
         // 简单冒烟：保证命令存在（macOS 必有 /usr/bin/crontab）
         assert!(std::path::Path::new("/usr/bin/crontab").exists());

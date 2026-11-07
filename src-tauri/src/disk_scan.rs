@@ -126,6 +126,7 @@ pub fn is_under_candidates(path: &str) -> bool {
 }
 
 /// osascript 移到废纸篓脚本（纯函数，可断言）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn trash_script(path: &str) -> String {
     format!("tell application \"Finder\" to delete POSIX file \"{path}\"")
 }
@@ -241,6 +242,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn test_candidate_dirs_absolute() {
         let dirs = candidate_dirs();
         assert!(!dirs.is_empty());

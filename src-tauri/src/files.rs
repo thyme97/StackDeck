@@ -165,10 +165,11 @@ pub fn reveal_path(path: String) -> Result<(), String> {
     // WIN-OPEN：explorer /select 定位选中；mac 行为不变（Finder -R + 目录取父目录兜底）
     #[cfg(target_os = "windows")]
     {
-        return std::process::Command::new("explorer")
+        std::process::Command::new("explorer")
             .arg(format!("/select,{}", path.replace('/', "\\")))
             .output()
-            .map_err(|e| e.to_string());
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
     #[cfg(not(target_os = "windows"))]
     {

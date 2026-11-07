@@ -343,6 +343,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn test_redis_cli_found() {
         // 本机安装了 redis（brew），redis-cli 应该存在
         let cli = redis_cli();

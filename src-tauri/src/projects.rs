@@ -784,14 +784,16 @@ pub fn open_in_terminal(path: String) -> Result<(), String> {
             ])
             .output()
             .map_err(|e| format!("打开失败: {e}"))?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(target_os = "windows"))]
-    std::process::Command::new("/usr/bin/open")
-        .args(["-a", "Terminal", &p.to_string_lossy()])
-        .output()
-        .map_err(|e| format!("打开失败: {e}"))?;
-    Ok(())
+    {
+        std::process::Command::new("/usr/bin/open")
+            .args(["-a", "Terminal", &p.to_string_lossy()])
+            .output()
+            .map_err(|e| format!("打开失败: {e}"))?;
+        Ok(())
+    }
 }
 
 /// composer.json → Laravel（纯函数）
@@ -948,6 +950,7 @@ mod tests {
 
     /// PID 复用防护：running.json 里的 lstart 与现进程不一致时，stop 不得误杀
     #[test]
+    #[cfg(unix)]
     fn test_stop_does_not_kill_reused_pid() {
         let base = tmpdir("reused");
         let data = base.join("data");
@@ -993,6 +996,7 @@ mod tests {
 
     /// 关键安全路径：应用退出时 kill_all 必须终止全部项目进程（防孤儿 dev server）
     #[test]
+    #[cfg(unix)]
     fn test_kill_all_terminates_everything() {
         let base = tmpdir("killall");
         let data = base.join("data");
@@ -1035,6 +1039,7 @@ mod tests {
 
     /// 应用级环境变量覆盖注入：settings.json envOverrides → 启动进程环境
     #[test]
+    #[cfg(unix)]
     fn test_start_project_injects_env_overrides() {
         let base = tmpdir("envinj");
         let data = base.join("data");
@@ -1062,7 +1067,9 @@ mod tests {
     }
 
     /// 核心保证：process_group(0) 启动的 sh 及其子进程在整组 TERM 后全部退出
+    /// （process_group/pgrep//bin/sh 均为 unix 专有 API，Windows 不编译此测试）
     #[test]
+    #[cfg(unix)]
     fn test_process_group_kill_kills_tree() {
         use std::process::Stdio;
         let mut child = Command::new("/bin/sh")

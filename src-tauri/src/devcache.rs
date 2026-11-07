@@ -52,6 +52,7 @@ fn rel_path_for(is_win: bool, rel: &str) -> String {
 }
 
 /// 解析 `du -sk` 输出首行 → KB（纯函数；异常输出 = 0）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_du_kb(out: &str) -> u64 {
     out.lines()
         .next()

@@ -139,7 +139,7 @@ pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
     {
         let r = elevated_write_hosts_windows(&tmp_s);
         let _ = std::fs::remove_file(&tmp);
-        return r;
+        r
     }
     #[cfg(not(windows))]
     {

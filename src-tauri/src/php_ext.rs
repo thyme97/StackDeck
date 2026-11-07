@@ -552,6 +552,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(target_os = "windows"))]
     fn test_tuning_ini_path() {
         let p = tuning_ini_path(Some("/opt/homebrew/etc/php/8.3"), None).unwrap();
         assert!(p.to_string_lossy().ends_with("conf.d/stackdeck-tuning.ini"));

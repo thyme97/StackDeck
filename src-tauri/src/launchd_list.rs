@@ -273,7 +273,7 @@ pub fn list_agents_win() -> Vec<LaunchAgentInfo> {
 pub fn launch_agents() -> Vec<LaunchAgentInfo> {
     #[cfg(windows)]
     {
-        return list_agents_win();
+        list_agents_win()
     }
     #[cfg(not(windows))]
     {

@@ -251,7 +251,17 @@ mod tests {
     #[test]
     fn test_expand_home() {
         let h = dirs::home_dir().unwrap().to_string_lossy().into_owned();
-        assert_eq!(expand_home("~/foo/bar"), format!("{h}/foo/bar"));
+        let expanded = expand_home("~/foo/bar");
+        if cfg!(windows) {
+            // Windows PathBuf::join 把 `~` 段归一化为反斜杠：双方统一正斜杠后比较
+            assert_eq!(
+                expanded.replace('\\', "/"),
+                format!("{}/foo/bar", h.replace('\\', "/")),
+                "{expanded}"
+            );
+        } else {
+            assert_eq!(expanded, format!("{h}/foo/bar"));
+        }
         assert_eq!(expand_home("/etc/hosts"), "/etc/hosts");
     }
 
@@ -262,6 +272,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn test_shell_which_ls() {
         let p = shell_which("ls").expect("shell -lic 应能解析 ls");
         assert!(p.exists(), "{p:?}");

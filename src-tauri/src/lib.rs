@@ -132,8 +132,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                                     &text,
                                     false,
                                 );
-                                let _ =
-                                    crate::notify::notify_async(&dir, "StackDeck 立即体检", &text);
+                                crate::notify::notify_async(&dir, "StackDeck 立即体检", &text);
                             }
                             Err(e) => {
                                 let _ = crate::notify::system_notify(
@@ -142,7 +141,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                                     &e,
                                     false,
                                 );
-                                let _ = crate::notify::notify_async(&dir, "StackDeck 体检失败", &e);
+                                crate::notify::notify_async(&dir, "StackDeck 体检失败", &e);
                             }
                         }
                     });
@@ -797,7 +796,6 @@ pub fn run() {
                 if let Some(state) = _app.try_state::<projects::ProjectsState>() {
                     projects::kill_all(&state);
                 }
-                return;
             }
             // macOS：点叉隐藏后点 Dock 图标重新显示主窗口（Reopen 事件，应用仍在运行）
             #[cfg(target_os = "macos")]

@@ -36,10 +36,10 @@ pub fn read_boot_secs() -> Option<u64> {
             .args(["-NoProfile", "-Command", LAST_BOOT_CMD])
             .output()
             .ok();
-        return match out {
+        match out {
             Some(o) => parse_last_boot(&String::from_utf8_lossy(&o.stdout)),
             None => None,
-        };
+        }
     }
     #[cfg(not(windows))]
     {
@@ -213,10 +213,10 @@ fn read_top() -> Option<f32> {
             .args(["-NoProfile", "-Command", LOAD_PCT_CMD])
             .output()
             .ok();
-        return match out {
+        match out {
             Some(o) => parse_load_percentage(&String::from_utf8_lossy(&o.stdout)),
             None => None,
-        };
+        }
     }
     #[cfg(not(windows))]
     {
@@ -235,10 +235,10 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
             .args(["-NoProfile", "-Command", CIM_OS_CMD])
             .output()
             .ok();
-        return match out {
+        match out {
             Some(o) => parse_cim_os_csv(&String::from_utf8_lossy(&o.stdout)),
             None => (None, None),
-        };
+        }
     }
     #[cfg(not(windows))]
     {
@@ -318,6 +318,7 @@ pub fn parse_counter_value(text: &str) -> Option<f64> {
 }
 
 /// IO-1：解析 `iostat -d -I -c 1 disk0` 输出 → 末行累计 MB（供前端差分，同 net_sample 模式）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn parse_iostat_total(text: &str) -> Option<f64> {
     let mut last: Option<f64> = None;
     for line in text.lines() {
@@ -513,10 +514,10 @@ fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
             .args(["-NoProfile", "-Command", PSDRIVE_CMD])
             .output()
             .ok();
-        return match out {
+        match out {
             Some(o) => parse_psdrive_csv(&String::from_utf8_lossy(&o.stdout)),
             None => (None, None, None),
-        };
+        }
     }
     #[cfg(not(windows))]
     {

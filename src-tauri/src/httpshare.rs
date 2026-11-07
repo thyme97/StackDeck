@@ -461,7 +461,7 @@ mod tests {
         let listing = req_get(&format!("http://127.0.0.1:{port}/"));
         assert!(listing.contains("hello.txt") && listing.contains("sub/"));
         // Range：前 5 字节 + 206 头
-        let out = std::process::Command::new("/usr/bin/curl")
+        let out = std::process::Command::new(crate::util::curl_bin())
             .args([
                 "-sS",
                 "--max-time",
@@ -485,7 +485,7 @@ mod tests {
     }
 
     fn req_get(url: &str) -> String {
-        let out = std::process::Command::new("/usr/bin/curl")
+        let out = std::process::Command::new(crate::util::curl_bin())
             .args(["-sS", "--max-time", "3", url])
             .output();
         match out {

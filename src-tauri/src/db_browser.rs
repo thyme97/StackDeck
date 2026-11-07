@@ -622,6 +622,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn test_dump_to_file_ok_and_fail() {
         let dir = std::env::temp_dir().join(format!("stackdeck-dump-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
