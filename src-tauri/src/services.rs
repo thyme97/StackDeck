@@ -1248,6 +1248,133 @@ pub fn parse_sc_all(text: &str) -> HashMap<String, String> {
     map
 }
 
+/// WIN-SVCQC：`sc qc` 配置详情（纯函数，可断言）——字段值 GBK 解码后按标签切
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ScQcDetail {
+    pub service_name: String,
+    pub start_type: String,
+    pub binary_path: String,
+    pub display_name: String,
+    pub dependencies: Vec<String>,
+    pub start_account: String,
+}
+
+/// WIN-SVCQC：START_TYPE 码 → 中文描述（2=自动 3=手动 4=禁用；DELAYED 为自动(延迟)）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn start_type_desc(code: u32, delayed: bool) -> String {
+    let base = match code {
+        2 => {
+            if delayed {
+                "自动（延迟启动）"
+            } else {
+                "自动"
+            }
+        }
+        3 => "手动",
+        4 => "已禁用",
+        _ => "未知",
+    };
+    base.to_string()
+}
+
+/// WIN-SVCQC：解析 `sc qc <name>` 输出（GBK 解码后传入；纯函数）
+pub fn parse_sc_qc(text: &str) -> ScQcDetail {
+    let mut d = ScQcDetail::default();
+    let mut start_code: Option<u32> = None;
+    let mut delayed = false;
+    let mut deps = Vec::new();
+    let mut in_deps = false;
+    // 值可含冒号（BINARY_PATH_NAME 的 C:\），标签剥离用 strip_prefix 整体匹配而非 split(':')
+    let grab = |l: &str, label: &str| -> Option<String> {
+        Some(
+            l.strip_prefix(label)?
+                .trim_start()
+                .strip_prefix(':')?
+                .trim_start()
+                .to_string(),
+        )
+    };
+    for line in text.lines() {
+        let l = line.trim();
+        // 已知标签判定优先于依赖续行（SERVICE_START_NAME 紧跟 DEPENDENCIES 块后）
+        if l.starts_with("SERVICE_NAME") {
+            d.service_name = grab(l, "SERVICE_NAME").unwrap_or_default();
+            in_deps = false;
+        } else if l.starts_with("START_TYPE") {
+            let rest = grab(l, "START_TYPE").unwrap_or_default();
+            let code = rest.split_whitespace().next().and_then(|s| s.parse().ok());
+            start_code = code;
+            delayed = rest.contains("DELAYED");
+            in_deps = false;
+        } else if l.starts_with("BINARY_PATH_NAME") {
+            d.binary_path = grab(l, "BINARY_PATH_NAME").unwrap_or_default();
+            in_deps = false;
+        } else if l.starts_with("DISPLAY_NAME") {
+            d.display_name = grab(l, "DISPLAY_NAME").unwrap_or_default();
+            in_deps = false;
+        } else if l.starts_with("SERVICE_START_NAME") {
+            d.start_account = grab(l, "SERVICE_START_NAME").unwrap_or_default();
+            in_deps = false;
+        } else if l.starts_with("DEPENDENCIES") {
+            in_deps = true;
+            // 主行可能直接带首个依赖值（多依赖时后续行以 ":" 续）
+            if let Some(v) = grab(l, "DEPENDENCIES") {
+                if !v.trim().is_empty() {
+                    deps.push(v.trim().to_string());
+                }
+            }
+        } else if in_deps {
+            // 依赖续行以 ":" 开头（多依赖逐行）；空行继续；其他内容结束依赖块
+            if let Some(dep) = l.strip_prefix(':') {
+                if !dep.trim().is_empty() {
+                    deps.push(dep.trim().to_string());
+                }
+            } else if l.is_empty() {
+                // 空行不结束（依赖块与 START_NAME 间无空行，保持宽容）
+            } else {
+                in_deps = false;
+            }
+        }
+    }
+    if let Some(code) = start_code {
+        d.start_type = start_type_desc(code, delayed);
+    }
+    d.dependencies = deps;
+    d
+}
+
+/// WIN-SVCQC：服务配置详情（Windows=sc qc 解析；mac 不支持返回 Err——前端 isWin 才调用）
+#[tauri::command(async)]
+pub fn service_qc_detail(id: String) -> Result<ScQcDetail, String> {
+    #[cfg(windows)]
+    {
+        let def = catalog::find(&id).ok_or_else(|| format!("未知服务: {id}"))?;
+        let name = crate::catalog::win_scm_name(def.id)
+            .or_else(|| def.brew.first().copied())
+            .unwrap_or(def.id);
+        let out = Command::new("sc")
+            .args(["qc", name])
+            .output()
+            .map_err(|e| format!("sc 执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        if !text.contains("SERVICE_NAME") {
+            let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+            return Err(format!(
+                "SCM 服务 {name} 无配置详情（{}/可能未安装）",
+                err.trim()
+            ));
+        }
+        Ok(parse_sc_qc(&text))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = id;
+        Err("Windows 专有功能".into())
+    }
+}
+
 /// WIN-W2b 状态层：`sc query state= all` 一次全表 → 服务名(小写) → 状态（catalog 状态层用）
 #[cfg(windows)]
 fn scm_state_all() -> HashMap<String, String> {
@@ -2378,6 +2505,29 @@ mod tests {
             build_win_install_script("mysql", Some("D:\\scoop\\shims\\scoop.ps1")),
             "& 'D:\\scoop\\shims\\scoop.ps1' install 'mysql' 2>&1"
         );
+    }
+
+    /// WIN-SVCQC：sc qc 解析——字段提取 / 多依赖续行 / START_TYPE 映射 / DELAYED / 引号路径
+    #[test]
+    fn test_parse_sc_qc() {
+        let sample = "SERVICE_NAME: Spooler\n        TYPE               : 110  WIN32_OWN_PROCESS (interactive)\n        START_TYPE         : 2   AUTO_START\n        ERROR_CONTROL      : 1   NORMAL\n        BINARY_PATH_NAME   : C:\\WINDOWS\\System32\\spoolsv.exe\n        LOAD_ORDER_GROUP   : SpoolerGroup\n        TAG                : 0\n        DISPLAY_NAME       : Print Spooler\n        DEPENDENCIES       : RPCSS\n                           : http\n        SERVICE_START_NAME : LocalSystem\n";
+        let d = parse_sc_qc(sample);
+        assert_eq!(d.service_name, "Spooler");
+        assert_eq!(d.start_type, "自动");
+        assert_eq!(d.binary_path, "C:\\WINDOWS\\System32\\spoolsv.exe");
+        assert_eq!(d.display_name, "Print Spooler");
+        assert_eq!(d.dependencies, vec!["RPCSS", "http"]);
+        assert_eq!(d.start_account, "LocalSystem");
+        // 手动/禁用/延迟
+        assert_eq!(start_type_desc(3, false), "手动");
+        assert_eq!(start_type_desc(4, false), "已禁用");
+        assert_eq!(start_type_desc(2, true), "自动（延迟启动）");
+        // 值含冒号的引号路径（BINARY_PATH_NAME 值里再有 : 号——binPath= "C:\a:b" 罕见；labels split(':') nth(1) 只取首个冒号后整段）
+        let with_colon = "SERVICE_NAME: X\n        BINARY_PATH_NAME   : C:\\a\\b.exe -k \"ns:v\"\n        SERVICE_START_NAME : NT AUTHORITY\\LocalService\n";
+        let d2 = parse_sc_qc(with_colon);
+        assert!(d2.binary_path.contains("b.exe"), "{:?}", d2.binary_path);
+        assert_eq!(d2.start_account, "NT AUTHORITY\\LocalService");
+        assert!(parse_sc_qc("no fields").service_name.is_empty());
     }
 
     /// WIN-MANAGED：启动组导出脚本——SCM net start / 托管 start / 未安装 rem 三态

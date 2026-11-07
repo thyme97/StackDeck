@@ -1743,6 +1743,19 @@ export async function mockInvoke<T>(
       const lines = ['@echo off', `rem StackDeck 启动组「${name}」`, ...ids.map((id) => `echo ==>> 启动 ${id}`), 'echo ==>> 启动组全部处理完成']
       return lines.join('\n') as T
     }
+    case 'service_qc_detail':
+      // WIN-SVCQC：mock 同后端语义——windows 返回样例配置，其他平台报专有错误
+      if (localStorage.getItem('mockOs') !== 'windows') {
+        throw new Error('Windows 专有功能')
+      }
+      return {
+        serviceName: 'StackDeckMock',
+        startType: '自动',
+        binaryPath: 'C:\\mock\\stackdeck-svc.exe',
+        displayName: 'StackDeck Mock Service',
+        dependencies: ['RPCSS'],
+        startAccount: 'LocalSystem'
+      } as T
     case 'get_env_info_cmd':
       return {
         shell: '/bin/zsh',

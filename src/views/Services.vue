@@ -762,6 +762,18 @@ watch(selectedId, async (id) => {
     const svc = services.byId(id)
     if (svc) loadBrewPrefix(svc)
     loadSvcEvents(id)
+    // WIN-SVCQC：Windows 懒加载服务配置详情（sc qc）
+    qcDetail.value = null
+    if (isWin.value && services.byId(id)?.kind === 'service' && services.byId(id)?.installed) {
+      qcLoading.value = true
+      try {
+        qcDetail.value = await invoke('service_qc_detail', { id })
+      } catch {
+        qcDetail.value = null
+      } finally {
+        qcLoading.value = false
+      }
+    }
   }
   // 选中状态同步到 URL（刷新/分享链接保持同一服务详情）
   if (id && route.query.svc !== id) {
@@ -1012,6 +1024,9 @@ async function runScoopSetup() {
 
 // WIN-MANAGED：绿色版程序路径登记（登记后 installed=true，启停走托管 spawn/taskkill）
 const managedPaths = ref<Record<string, { path: string; args: string }>>({})
+// WIN-SVCQC：Windows 服务配置详情（sc qc，懒加载）
+const qcDetail = ref<{ startType: string; binaryPath: string; displayName?: string; dependencies: string[]; startAccount: string } | null>(null)
+const qcLoading = ref(false)
 const managedDraft = ref({ path: '', args: '' })
 const managedSaving = ref(false)
 async function loadManagedPaths() {
@@ -1336,6 +1351,18 @@ onMounted(() => {
           </template>
           <template v-else>—</template>
         </span></div>
+        <!-- WIN-SVCQC：Windows 服务配置详情（sc qc，懒加载；SCM/托管已装才有） -->
+        <template v-if="isWin && selected.kind === 'service'">
+          <div class="kv"><span class="k">{{ t('svc.qcStartType') }}</span><span class="v mono">{{ qcDetail?.startType ?? (qcLoading ? t('common.loading') : '—') }}</span></div>
+          <div class="kv"><span class="k">{{ t('svc.qcBinPath') }}</span><span class="v mono" style="user-select: text; word-break: break-all">{{ qcDetail?.binaryPath ?? '—' }}</span></div>
+          <div class="kv"><span class="k">{{ t('svc.qcAccount') }}</span><span class="v mono">{{ qcDetail?.startAccount ?? '—' }}</span></div>
+          <div class="kv"><span class="k">{{ t('svc.qcDeps') }}</span><span class="v mono">
+            <template v-if="qcDetail?.dependencies?.length">
+              <span v-for="dep in qcDetail.dependencies" :key="dep" class="tag mono" style="margin-right: 6px; font-size: 10.5px">{{ dep }}</span>
+            </template>
+            <template v-else>—</template>
+          </span></div>
+        </template>
 
         <!-- 探活 -->
         <div class="kv" v-if="selected.ports.length" style="grid-column: 1 / -1">
