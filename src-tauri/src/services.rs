@@ -178,16 +178,28 @@ pub fn parse_lsof_listen(text: &str) -> ListenMap {
 
 /// 全量扫描监听端口（一次 lsof）
 pub fn scan_listening() -> ListenMap {
-    let out = run_capture("/usr/sbin/lsof", &["-nP", "-iTCP", "-sTCP:LISTEN"]);
-    match out {
-        Ok(o) if o.status.success() => parse_lsof_listen(&String::from_utf8_lossy(&o.stdout)),
-        // lsof 找不到任何监听时退出码为 1，输出表头为空，视为无监听
-        Ok(_) => ListenMap::new(),
-        Err(_) => {
-            // 某些环境下 lsof 在 /usr/sbin 之外
-            match run_capture("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN"]) {
-                Ok(o) => parse_lsof_listen(&String::from_utf8_lossy(&o.stdout)),
-                Err(_) => ListenMap::new(),
+    // PW-1：Windows 复用 ports::get_ports 平台分发（netstat -ano 已解析）——关注端口事件与归属恢复
+    #[cfg(windows)]
+    {
+        let mut map = ListenMap::new();
+        for e in crate::ports::get_ports() {
+            map.insert(e.port, (e.command, e.pid));
+        }
+        return map;
+    }
+    #[cfg(not(windows))]
+    {
+        let out = run_capture("/usr/sbin/lsof", &["-nP", "-iTCP", "-sTCP:LISTEN"]);
+        match out {
+            Ok(o) if o.status.success() => parse_lsof_listen(&String::from_utf8_lossy(&o.stdout)),
+            // lsof 找不到任何监听时退出码为 1，输出表头为空，视为无监听
+            Ok(_) => ListenMap::new(),
+            Err(_) => {
+                // 某些环境下 lsof 在 /usr/sbin 之外
+                match run_capture("lsof", &["-nP", "-iTCP", "-sTCP:LISTEN"]) {
+                    Ok(o) => parse_lsof_listen(&String::from_utf8_lossy(&o.stdout)),
+                    Err(_) => ListenMap::new(),
+                }
             }
         }
     }
