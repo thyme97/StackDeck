@@ -11,11 +11,15 @@
 use std::path::{Path, PathBuf};
 
 fn sqlite_bin() -> Option<String> {
-    // 系统 /usr/bin/sqlite3 优先（macOS 必带），brew 版兜底
+    // 系统 /usr/bin/sqlite3 优先（macOS 必带），brew 版兜底；
+    // WIN-SQLITE：Windows 走 find_binary（SEARCH_DIRS + PATH，scoop/choco 装的 sqlite3.exe）
     ["/usr/bin/sqlite3", "/opt/homebrew/bin/sqlite3"]
         .iter()
         .find(|p| Path::new(p).is_file())
         .map(|p| p.to_string())
+        .or_else(|| {
+            crate::util::find_binary("sqlite3", false).map(|p| p.to_string_lossy().into_owned())
+        })
 }
 
 /// 表名/标识符合法性：字母数字下划线，首字符非数字，≤64（含 sqlite_ 内部表防御）

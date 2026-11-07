@@ -9,11 +9,15 @@ import { t } from '../i18n'
 import { confirmDialog } from '../composables/confirm'
 import { useCopy } from '../composables/useCopy'
 import { loadSqlHistory, pushSqlHistory, type SqlHistoryItem } from '../composables/sqlHistory'
+import { useSettingsStore } from '../stores/settings'
 import type { DbEntry } from '../types'
 
 const props = defineProps<{ serviceId: string; port: number }>()
 
 // ---- 危险区：重置 root 密码（MySQL/MariaDB）----
+// WIN-DBRESET：重置流程基于 brew services（mac 专属），Windows 隐藏避免危险操作中途失败
+const settingsStore = useSettingsStore()
+const isWin = computed(() => settingsStore.appInfo?.os === 'windows')
 const isMysqlFamily = ['mysql', 'mariadb'].includes(props.serviceId)
 const isMysqlFamilyRef = computed(() => ['mysql', 'mariadb'].includes(props.serviceId))
 
@@ -553,7 +557,7 @@ async function exportRows(ext: 'csv' | 'json') {
     <div v-if="dbs.length" class="muted" style="font-size: 11px">{{ dbs.length }} 个数据库</div>
 
     <!-- 危险区 -->
-    <div v-if="isMysqlFamily" style="margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px">
+    <div v-if="isMysqlFamily && !isWin" style="margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 10px">
       <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
         <span class="tag warn">⚠ {{ t('db.resetZone') }}</span>
         <span style="flex: 1"></span>

@@ -26,6 +26,18 @@ fn domain_of_stem(stem: &str) -> String {
     stem.to_string()
 }
 
+/// openssl 可执行文件（WIN-OPENSSL：mac 固定 /usr/bin/openssl；Windows 走 find_binary
+/// PATH 兜底——Git for Windows / scoop 自带 openssl.exe，找不到回落裸名由系统解析）
+fn openssl_bin() -> String {
+    if cfg!(windows) {
+        crate::util::find_binary("openssl", false)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "openssl".into())
+    } else {
+        "/usr/bin/openssl".into()
+    }
+}
+
 /// 扫描证书目录；目录不存在或 openssl 不可用返回已收集到的部分
 pub fn list_certs() -> Vec<CertEntry> {
     let dir = crate::mcp_data_dir().join("sites").join("certs");
@@ -44,7 +56,7 @@ pub fn list_certs() -> Vec<CertEntry> {
             continue;
         };
         let path = f.to_string_lossy().to_string();
-        let end = std::process::Command::new("/usr/bin/openssl")
+        let end = std::process::Command::new(openssl_bin())
             .args(["x509", "-in", &path, "-noout", "-enddate"])
             .output()
             .ok()
@@ -56,7 +68,7 @@ pub fn list_certs() -> Vec<CertEntry> {
         }
         let checkend = |path: &str, secs: u32| -> bool {
             // exit code != 0 = 在 secs 秒内到期
-            std::process::Command::new("/usr/bin/openssl")
+            std::process::Command::new(openssl_bin())
                 .args(["x509", "-in", path, "-noout", "-checkend", &secs.to_string()])
                 .output()
                 .map(|o| !o.status.success())
