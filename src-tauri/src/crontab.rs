@@ -7,20 +7,28 @@ pub(crate) fn crontab_bin() -> &'static str {
 
 #[tauri::command(async)]
 pub fn get_crontab() -> Result<String, String> {
-    let out = std::process::Command::new(crontab_bin())
-        .args(["-l"])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    if out.status.success() {
-        Ok(text)
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        // 当前用户没有 crontab 时返回空文本而不是报错
-        if err.contains("no crontab") {
-            Ok(String::new())
+    // F 组文案中性化（r17-2 建议）：Windows 无 crontab，给用户/AI 客户端友好指引而非 os error 原文
+    #[cfg(target_os = "windows")]
+    {
+        Err("Windows 暂不支持 crontab：计划任务请使用「计划任务」页的 schtasks 只读清单".into())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let out = std::process::Command::new(crontab_bin())
+            .args(["-l"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        if out.status.success() {
+            Ok(text)
         } else {
-            Err(err.trim().to_string())
+            let err = String::from_utf8_lossy(&out.stderr);
+            // 当前用户没有 crontab 时返回空文本而不是报错
+            if err.contains("no crontab") {
+                Ok(String::new())
+            } else {
+                Err(err.trim().to_string())
+            }
         }
     }
 }
@@ -233,29 +241,42 @@ pub fn cron_snapshot_restore(name: String) -> Result<String, String> {
 
 #[tauri::command(async)]
 pub fn save_crontab(content: String) -> Result<serde_json::Value, String> {
-    snapshot_before_save(&content);
-    crate::settings::record_service_event(
-        &crate::mcp_data_dir(),
-        "crontab",
-        "save",
-        "config",
-        true,
-    );
-    if content.lines().count() > 2000 {
-        return Err("crontab 行数过多，拒绝写入".into());
+    // F 组文案中性化：Windows 无 crontab 可写（schtasks 清单只读），防御性早返回
+    #[cfg(target_os = "windows")]
+    {
+        let _ = &content;
+        Err(
+            "Windows 暂不支持 crontab 编辑：计划任务请使用「计划任务」页查看 schtasks 只读清单"
+                .into(),
+        )
     }
-    let tmp = std::env::temp_dir().join(format!("stackdeck_crontab_{}.tmp", std::process::id()));
-    std::fs::write(&tmp, &content).map_err(|e| e.to_string())?;
-    let out = std::process::Command::new(crontab_bin())
-        .arg(tmp.to_string_lossy().as_ref())
-        .output()
-        .map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&tmp);
-    if out.status.success() {
-        Ok(serde_json::json!({ "ok": true, "output": "crontab 已保存" }))
-    } else {
-        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(format!("保存失败: {msg}"))
+    #[cfg(not(target_os = "windows"))]
+    {
+        snapshot_before_save(&content);
+        crate::settings::record_service_event(
+            &crate::mcp_data_dir(),
+            "crontab",
+            "save",
+            "config",
+            true,
+        );
+        if content.lines().count() > 2000 {
+            return Err("crontab 行数过多，拒绝写入".into());
+        }
+        let tmp =
+            std::env::temp_dir().join(format!("stackdeck_crontab_{}.tmp", std::process::id()));
+        std::fs::write(&tmp, &content).map_err(|e| e.to_string())?;
+        let out = std::process::Command::new(crontab_bin())
+            .arg(tmp.to_string_lossy().as_ref())
+            .output()
+            .map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&tmp);
+        if out.status.success() {
+            Ok(serde_json::json!({ "ok": true, "output": "crontab 已保存" }))
+        } else {
+            let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(format!("保存失败: {msg}"))
+        }
     }
 }
 

@@ -170,6 +170,27 @@ mod tests {
         assert_eq!(unique.len(), targets.len());
     }
 
+    /// W2b per-OS：Windows 上候选路径（scoop 布局/MSI 布局）未装服务时全部过滤 → 只剩 hosts；
+    /// 装了 scoop 服务则命中 ~/scoop/apps/... —— 两种状态都不应出现 mac 路径残留
+    #[test]
+    #[cfg(windows)]
+    fn test_collect_watch_targets_windows_layouts() {
+        let home = dirs::home_dir()
+            .map(|h| h.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let targets = collect_watch_targets(&home);
+        assert!(targets.contains(&crate::util::platform::hosts_path().display().to_string()));
+        assert!(
+            targets
+                .iter()
+                .all(|t| t.ends_with("hosts") || t.contains("scoop") || t.ends_with(".npmrc")),
+            "{targets:?}"
+        );
+        // 去重
+        let unique: HashSet<&String> = targets.iter().collect();
+        assert_eq!(unique.len(), targets.len());
+    }
+
     #[test]
     fn test_event_matches() {
         let set: HashSet<String> = ["/opt/homebrew/etc/redis.conf".to_string()].into();

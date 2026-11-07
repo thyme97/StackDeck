@@ -161,6 +161,8 @@ pub const SERVICES: &[ServiceDef] = &[
         &[
             "/opt/homebrew/etc/nginx/nginx.conf",
             "/opt/homebrew/etc/nginx/servers/",
+            // W2b per-OS：Windows 候选（scoop current 布局，~ 经 expand_home 展开；mac 上不存在自动过滤）
+            "~/scoop/apps/nginx/current/conf/nginx.conf",
         ],
         &[
             "/opt/homebrew/var/log/nginx/error.log",
@@ -191,7 +193,10 @@ pub const SERVICES: &[ServiceDef] = &[
         &["caddy"],
         &["caddy"],
         &[80, 443, 2019],
-        &["/opt/homebrew/etc/Caddyfile"],
+        &[
+            "/opt/homebrew/etc/Caddyfile",
+            "~/scoop/apps/caddy/current/Caddyfile",
+        ],
         &[],
         &["version"],
     ),
@@ -203,7 +208,13 @@ pub const SERVICES: &[ServiceDef] = &[
         &["mysql"],
         &["mysqld"],
         &[3306, 33060],
-        &["/opt/homebrew/etc/my.cnf", "/opt/homebrew/var/mysql/"],
+        &[
+            "/opt/homebrew/etc/my.cnf",
+            "/opt/homebrew/var/mysql/",
+            // W2b per-OS：Windows 候选（scoop current / MSI ProgramData）
+            "~/scoop/apps/mysql/current/my.ini",
+            "C:/ProgramData/MySQL/MySQL Server 8.0/my.ini",
+        ],
         &["/opt/homebrew/var/mysql/*.err"],
         &["--version"],
     ),
@@ -219,6 +230,9 @@ pub const SERVICES: &[ServiceDef] = &[
             "/opt/homebrew/etc/my.cnf",
             "/opt/homebrew/etc/mariadb/",
             "/opt/homebrew/var/mysql/",
+            // W2b per-OS：Windows 候选（scoop current / MSI 布局）
+            "~/scoop/apps/mariadb/current/data/my.ini",
+            "C:/Program Files/MariaDB 11.4/data/my.ini",
         ],
         &[
             "/opt/homebrew/var/mysql/*.err",
@@ -242,6 +256,8 @@ pub const SERVICES: &[ServiceDef] = &[
         &[
             "/opt/homebrew/var/postgresql@*/postgresql.conf",
             "/opt/homebrew/var/postgresql@*/pg_hba.conf",
+            // W2b per-OS：Windows 候选（scoop current data/ 布局）
+            "~/scoop/apps/postgresql/current/data/postgresql.conf",
         ],
         &["/opt/homebrew/var/log/postgresql@*.log"],
         &["--version"],
@@ -258,7 +274,11 @@ pub const SERVICES: &[ServiceDef] = &[
         &["mongod", "mongosh"],
         &["mongod"],
         &[27017],
-        &["/opt/homebrew/etc/mongod.conf"],
+        &[
+            "/opt/homebrew/etc/mongod.conf",
+            // W2b per-OS：Windows 候选（scoop current；mongod.cfg 为 Windows 发行版默认名）
+            "~/scoop/apps/mongodb/current/mongod.cfg",
+        ],
         &["/opt/homebrew/var/log/mongodb/"],
         &["--version"],
     ),
@@ -273,6 +293,9 @@ pub const SERVICES: &[ServiceDef] = &[
         &[
             "/opt/homebrew/etc/redis.conf",
             "/opt/homebrew/etc/redis/redis.conf",
+            // W2b per-OS：Windows 候选（scoop redis / Memurai 发行版默认）
+            "~/scoop/apps/redis/current/redis.conf",
+            "C:/ProgramData/Memurai/memurai.conf",
         ],
         &["/opt/homebrew/var/log/redis.log"],
         &["--version"],
@@ -429,6 +452,8 @@ pub const SERVICES: &[ServiceDef] = &[
         &[
             "/opt/homebrew/etc/php/*/php.ini",
             "/opt/homebrew/etc/php/*/php-fpm.d/www.conf",
+            // W2b per-OS：Windows 候选（scoop current，php.ini 在包根）
+            "~/scoop/apps/php/current/php.ini",
         ],
         &["/opt/homebrew/var/log/php-fpm.log"],
         &["-v"],
