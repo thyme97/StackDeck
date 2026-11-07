@@ -1129,14 +1129,40 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
 
 /// 根目录可用字节（statfs 不可用时的简化：df -k 解析）
 fn disk_free_bytes(path: &str) -> Option<u64> {
-    let out = std::process::Command::new("/bin/df")
-        .args(["-k", path])
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let line = text.lines().nth(1)?;
-    let cols: Vec<&str> = line.split_whitespace().collect();
-    cols.get(3)?.parse::<u64>().ok().map(|kb| kb * 1024)
+    #[cfg(windows)]
+    {
+        // WIN-DISK：Get-PSDrive 系统盘剩余字节（免提权；wmic 已废弃；调用点传入的 "/" 在 win 忽略）
+        let _ = path;
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", "(Get-PSDrive -Name C).Free"])
+            .output()
+            .ok()?;
+        parse_df_free(&String::from_utf8_lossy(&out.stdout))
+    }
+    #[cfg(not(windows))]
+    {
+        let out = std::process::Command::new("/bin/df")
+            .args(["-k", path])
+            .output()
+            .ok()?;
+        parse_df_free(&String::from_utf8_lossy(&out.stdout))
+    }
+}
+
+/// 解析磁盘剩余字节（纯函数）：df -k 第 2 行第 4 列 KB×1024 / Get-PSDrive 裸字节数行
+fn parse_df_free(text: &str) -> Option<u64> {
+    let line = text.lines().find(|l| !l.trim().is_empty())?;
+    if line.contains("Filesystem") || line.starts_with("Map") {
+        // df 表头行后取数据行
+        let data = text.lines().nth(1)?;
+        return data
+            .split_whitespace()
+            .nth(3)
+            .and_then(|s| s.parse::<u64>().ok())
+            .map(|kb| kb * 1024);
+    }
+    // 裸数字（Get-PSDrive .Free）
+    line.trim().parse::<u64>().ok()
 }
 
 /// 健康快照对比（E 批 243）：两份报告 markdown → 分数变化 + 问题增减（纯函数）
@@ -1350,6 +1376,19 @@ mod tests {
     use super::*;
 
     #[test]
+    #[test]
+    fn test_parse_df_free() {
+        // df -k 格式（mac）：表头 + 数据行第 4 列 KB
+        let df = "Filesystem  1024-blocks  Used Available Capacity iused\n/dev/disk1s1  976762584  700000000  200000000    78%       5  \n";
+        assert_eq!(parse_df_free(df), Some(200000000 * 1024));
+        // Get-PSDrive 裸字节行（win）
+        assert_eq!(parse_df_free("123456789012\n"), Some(123456789012));
+        assert_eq!(parse_df_free("   987654321   \n"), Some(987654321));
+        // 异常输入
+        assert_eq!(parse_df_free(""), None);
+        assert_eq!(parse_df_free("not-a-number\n"), None);
+    }
+
     fn test_is_cleanable_report() {
         assert!(is_cleanable_report("checkup-20261101.md"));
         assert!(is_cleanable_report("auto-checkup-20261101.md"));
