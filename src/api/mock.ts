@@ -1764,6 +1764,14 @@ export async function mockInvoke<T>(
       }
       return `SCM 配置已更新（mock, start=${mode}）` as T
     }
+    case 'env_path_get':
+      // WIN-ENVPATH：mock 返回样例用户级 PATH（含宏）
+      return '%SystemRoot%;C:\\mock\\bin;D:\\mock\\services' as T
+    case 'env_path_set':
+      if (String(args?.value ?? '').includes('\n')) {
+        throw new Error('PATH 值不能包含换行符')
+      }
+      return 'PATH 已更新（REG_EXPAND_SZ；备份 logs\\path-backup-0.txt）(mock)' as T
     case 'get_env_info_cmd':
       return {
         shell: '/bin/zsh',

@@ -129,6 +129,40 @@ async function envDelete(key: string) {
   }
 }
 
+// WIN-ENVPATH：用户级 PATH 编辑（每行一条目录 → 分号串写回 REG_EXPAND_SZ；写前自动备份）
+const showPathEdit = ref(false)
+const pathSaving = ref(false)
+const pathDraft = ref('')
+async function openPathEdit() {
+  try {
+    pathDraft.value = (await invoke<string>('env_path_get')).split(';').join('\n')
+    showPathEdit.value = true
+  } catch (e) {
+    // 用户级 Path 不存在 → 空草稿新建
+    pathDraft.value = ''
+    showPathEdit.value = true
+    toasts.push(errText(e), 'info')
+  }
+}
+async function saveUserPath() {
+  pathSaving.value = true
+  try {
+    const joined = pathDraft.value
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join(';')
+    await invoke<string>('env_path_set', { value: joined })
+    toasts.success(t('env.pathSaved'))
+    showPathEdit.value = false
+    await refreshInfo()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    pathSaving.value = false
+  }
+}
+
 onMounted(() => {
   loadOverrides()
   refreshInfo()
@@ -195,9 +229,13 @@ onMounted(() => {
     </div>
   </div>
 
-  <!-- PATH 可视化 -->
+  <!-- PATH 可视化（Windows = 用户级 PATH 可编辑：reg 直写 REG_EXPAND_SZ，写前自动备份） -->
   <div class="card" style="margin-bottom: 14px" v-if="info">
-    <h3>{{ t('env.pathDirs') }} ({{ info.pathDirs.length }})</h3>
+    <h3>
+      {{ t('env.pathDirs') }} ({{ info.pathDirs.length }})
+      <span style="margin-left: auto"></span>
+      <button v-if="isWin" class="btn sm" @click="openPathEdit">✎ {{ t('env.pathEdit') }}</button>
+    </h3>
     <div class="path-row" v-for="d in info.pathDirs" :key="d.dir">
       <span class="tag mono" :class="d.exists ? 'ok' : 'err'" style="font-size: 10.5px">
         {{ d.exists ? '✓' : '✕' }} {{ d.exists ? t('env.pathExists') : t('env.pathMissing') }}
@@ -205,6 +243,27 @@ onMounted(() => {
       <span class="path mono">{{ d.dir }}</span>
     </div>
   </div>
+
+  <!-- WIN-ENVPATH：用户级 PATH 编辑（每行一条目录，保存转分号写回 REG_EXPAND_SZ） -->
+  <Modal v-if="showPathEdit" :title="t('env.pathEditTitle')" @close="showPathEdit = false">
+    <div style="display: grid; gap: 10px">
+      <p class="muted" style="font-size: 12px; margin: 0">{{ t('env.pathEditHint') }}</p>
+      <textarea
+        v-model="pathDraft"
+        class="input mono"
+        rows="10"
+        spellcheck="false"
+        style="font-size: 11.5px"
+      ></textarea>
+      <div style="display: flex; justify-content: flex-end; gap: 8px">
+        <button class="btn sm" @click="showPathEdit = false">{{ t('common.cancel') }}</button>
+        <button class="btn sm primary" :disabled="pathSaving" @click="saveUserPath">
+          <span v-if="pathSaving" class="spin"></span>
+          {{ t('common.save') }}
+        </button>
+      </div>
+    </div>
+  </Modal>
 
   <!-- 全量 shell 环境变量（Windows：注册表合并持久变量，支持行内编辑/删除/新建） -->
   <div class="card" v-if="info">

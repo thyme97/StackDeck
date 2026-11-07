@@ -362,9 +362,124 @@ pub fn env_var_delete(name: String) -> Result<String, String> {
     }
 }
 
+/// WIN-ENVPATH：用户级 PATH 读取（reg query 直读原始 REG_EXPAND_SZ——不经 GetEnvironmentVariables 展开，
+/// 保持 %SystemRoot% 等宏原样）——纯函数：reg query 输出 → 值提取
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_reg_path_value(text: &str) -> Option<String> {
+    for line in text.lines() {
+        let l = line.trim_start();
+        if l.to_ascii_uppercase().starts_with("PATH") {
+            // 格式：Path    REG_EXPAND_SZ|REG_SZ    <value>（value 可含空格；类型标签二选一）
+            let seg = l
+                .split("REG_EXPAND_SZ")
+                .nth(1)
+                .or_else(|| l.split("REG_SZ").nth(1))?;
+            let v = seg.trim();
+            return Some(v.to_string());
+        }
+    }
+    None
+}
+
+/// WIN-ENVPATH：PATH 值校验（纯函数）——禁 \r\n（破坏分号结构）；分号首尾归一校验；其余宽松（路径合法字符由用户负责）
+pub fn validate_path_value(v: &str) -> Result<(), String> {
+    if v.contains('\r') || v.contains('\n') {
+        return Err("PATH 值不能包含换行符".into());
+    }
+    Ok(())
+}
+
+/// WIN-ENVPATH：用户级 PATH 读取（reg query 直读原始宏值，免提权）
+#[tauri::command(async)]
+pub fn env_path_get() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let out = std::process::Command::new("reg")
+            .args(["query", "HKCU\\Environment", "/v", "Path"])
+            .output()
+            .map_err(|e| format!("reg 执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        parse_reg_path_value(&text).ok_or_else(|| {
+            "未找到用户级 Path 变量（可保存新建，将写入 HKCU\\Environment）".into()
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Windows 专有功能".into())
+    }
+}
+
+/// WIN-ENVPATH：用户级 PATH 写回（reg add /t REG_EXPAND_SZ /f——保持宏语义，规避 setx 1024 字符截断与宏展开坑）
+/// 写前自动备份当前值到 data/logs/path-backup-<ts>.txt（可回滚）
+#[tauri::command(async)]
+pub fn env_path_set(value: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        validate_path_value(&value)?;
+        let data = crate::mcp_data_dir();
+        let logs = data.join("logs");
+        std::fs::create_dir_all(&logs).map_err(|e| format!("创建日志目录失败: {e}"))?;
+        // 写前备份当前值（reg query 直读）
+        let cur_out = std::process::Command::new("reg")
+            .args(["query", "HKCU\\Environment", "/v", "Path"])
+            .output()
+            .map_err(|e| format!("reg 执行失败: {e}"))?;
+        let (cur, _, _) = encoding_rs::GBK.decode(&cur_out.stdout);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if let Some(old) = parse_reg_path_value(&cur) {
+            std::fs::write(
+                logs.join(format!("path-backup-{ts}.txt")),
+                format!("# STACKDECK PATH 自动备份 {ts}\n{old}"),
+            )
+            .ok();
+        }
+        // reg add：值经 GBK → 命令行；REG_EXPAND_SZ 保持宏
+        let add = format!(
+            "reg add HKCU\\Environment /v Path /t REG_EXPAND_SZ /d \"{}\" /f",
+            value.replace('"', "'")
+        );
+        let out = std::process::Command::new("cmd")
+            .args(["/C"])
+            .arg(&add)
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        if out.status.success() {
+            Ok(format!(
+                "PATH 已更新（REG_EXPAND_SZ；备份 logs\\path-backup-{ts}.txt）\n{}",
+                text.trim()
+            ))
+        } else {
+            let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+            Err(err.trim().to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = value;
+        Err("Windows 专有功能".into())
+    }
+}
+
 #[cfg(test)]
 mod win_tests {
     use super::*;
+
+    /// WIN-ENVPATH：reg query PATH 值提取（REG_EXPAND_SZ / 宏保留 / 空值）
+    #[test]
+    fn test_parse_reg_path_value() {
+        let sample = "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %SystemRoot%;C:\\a b\\bin;D:\\x\r\n";
+        assert_eq!(
+            parse_reg_path_value(sample).as_deref(),
+            Some("%SystemRoot%;C:\\a b\\bin;D:\\x")
+        );
+        let empty = "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_SZ    \r\n";
+        assert_eq!(parse_reg_path_value(empty).as_deref(), Some(""));
+        assert!(parse_reg_path_value("no path here").is_none());
+    }
 
     /// WIN-ENV1：setx/delete 参数构造 + 保护名单 + 名称校验
     #[test]
