@@ -101,3 +101,27 @@ Windows 首版的功能取舍：**可用** = 直接工作；**替代** = 换实�
 | 数据目录 | ~/Library/Application Support | %APPDATA% | 可用 | dirs crate 已跨平台 ✓ |
 
 **首版原则**：替代项实现一个收一个；隐藏项在「关于/体检」页给出提示（"Windows 首版暂不支持"），不弹错误；后续项不做承诺。
+
+## 八、0.36→0.37.0 回填进度（2026-11-07，Mac 侧整理）
+
+> 上表（七）是 v0.80 时代的首版取舍基线；下表按矩阵行回填**实际落地状态**（0.36.0 ~ 0.37.0 后续，r17 实测为最终闸门）。
+
+| 矩阵行 | 实际落地 | 落点 |
+| --- | --- | --- |
+| 服务管理（ScmBackend） | ✅ 替代已实装（sc 查询/启停 + SCM 名映射，包名映射待实测回填） | W2b 0.36.0 |
+| 一键安装（scoop） | ✅ scoop install 分支 + where.exe 预检 | WIN-INST/INSTb |
+| 端口探测 | ✅ netstat -ano 解析 + tasklist 归属/内存；scan_listening/进程详情/uptime/CPU 全 CIM 化 | W2c + 0.37.0 |
+| hosts 编辑 | ✅ UAC 提权（win_run_elevated_ps1 通用 helper）+ 备份/恢复 | WIN-MKCERT 同期 |
+| Quick Look | ✅ 按矩阵隐藏（Services isWin v-if） | W4 |
+| 开机自启 | ✅ 超出矩阵：tauri-plugin-autostart 双平台（注册表 Run 读写，非只读）+ Settings 开关 + MCP autostart_list | W4b/AUTOSTART-APP |
+| 计划任务 | ✅ schtasks 只读清单（GBK 解码+系统任务过滤）+ ⧉ 立即备份 | W5/W5b/CRN-1b |
+| 通知 | ✅ 超出矩阵：tauri-plugin-notification 双平台已用（非降级 toast） | notify.rs |
+| webhook 外送 | ✅ curl_bin()（notify 漏网已修） | WIN-CURL/AUDIT-3 |
+| DMG/打包 | ✅ NSIS 双平台 workflow；v0.36.0/v0.37.0 tag 已推 | PKG/build.yml |
+| （新增）打开/删除/终端/复制/日志/SSL 到期/系统代理 | ✅ WIN-OPEN 5 处/TRASH/OPEN-2 终端/copy_text Set-Clipboard/SITELOG/OPENSSL/ENVb 注册表代理 | 0.36~0.37.0 |
+| （新增）环境变量页/工具箱平台过滤/DBRESET 危险区 | ✅ ENVa/ENVb/macOnly 过滤+深链回落/Databases 危险区隐藏 | 0.37.0 |
+| （新增）体检 27 检查器数据源 | ✅ 全平台就位（磁盘 Get-PSDrive/devcache %LOCALAPPDATA%/docker/tasklist…） | 0.37.0 后续 |
+| （新增）观测层 | ✅ 六类采样（netstat/CIM perf/PSDrive/tasklist/Get-Counter/uptime）+ Dashboard 第 5 指标 | 0.37.0 |
+| 待办 | ⬜ r17 实机批量追测（WIN-COLLAB 附录 11 八组清单）；⬜ SCM/scoop 包名映射回填；⬜ W2b per-OS 配置路径清单；⬜ crontab Windows 编辑器 | — |
+
+**当前结论**：矩阵七中「替代/可用」行全部落地，「隐藏」行按矩阵执行，「后续」行（通知）超出预期直接双平台。Windows 深度适配仅剩 4 个待办，全部依赖 Windows 实机（r17）。
