@@ -14,6 +14,9 @@ import type { PortEntry } from '../types'
 const toasts = useToastStore()
 const { copy } = useCopy()
 const settings = useSettingsStore()
+// WIN-KILLCMD：复制出的结束命令按平台分支（Windows taskkill /F /T 才能杀进程树）
+const isWin = computed(() => settings.appInfo?.os === 'windows')
+const killCmd = (pid: number) => (isWin.value ? `taskkill /F /T /PID ${pid}` : `kill -9 ${pid}`)
 
 function isWatched(port: number) {
   return (settings.settings.watchedPorts ?? []).includes(port)
@@ -53,7 +56,7 @@ function portMenu(ev: MouseEvent, e: PortEntry) {
     { label: t('ports.copyUrl'), action: () => copy(`http://localhost:${e.port}`) },
     { label: t('ports.kill'), danger: true, action: () => kill(e) },
     { label: `PID ${e.pid}`, action: () => copy(String(e.pid)) },
-    { label: t('ports.copyKill'), action: () => copy(`kill -9 ${e.pid}`) },
+    { label: t('ports.copyKill'), action: () => copy(killCmd(e.pid)) },
     { label: e.command, action: () => copy(e.command) }
   ]
   showContextMenu(ev, items)

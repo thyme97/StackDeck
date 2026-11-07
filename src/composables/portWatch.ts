@@ -38,12 +38,10 @@ async function checkOnce() {
     return
   }
   const listening = new Set(entries.map((e) => e.port))
-  const cur = new Map(watched.map((p) => [p, listening.has(p)]))
-  if (prevStates) {
+  const { changes, next } = diffPortStates(prevStates, watched, listening)
+  if (changes.length) {
     const toasts = useToastStore()
-    for (const [p, up] of cur) {
-      const was = prevStates.get(p)
-      if (was === undefined || was === up) continue
+    for (const { port: p, up } of changes) {
       const proc = entries.find((e) => e.port === p)?.command ?? ''
       if (up) {
         const body = t('ports.watchUpBody', { cmd: proc })
@@ -58,7 +56,28 @@ async function checkOnce() {
       }
     }
   }
-  prevStates = cur
+  prevStates = next
+}
+
+/**
+ * 纯函数：关注端口监听状态差分（TEST-3 抽出，DIAG-1b 同型）。
+ * prev=null 为首帧（只建基线不出变化）；was undefined（新关注的端口）不算变化。
+ */
+export function diffPortStates(
+  prev: Map<number, boolean> | null,
+  watched: number[],
+  listening: Set<number>
+): { changes: { port: number; up: boolean }[]; next: Map<number, boolean> } {
+  const next = new Map(watched.map((p) => [p, listening.has(p)] as const))
+  const changes: { port: number; up: boolean }[] = []
+  if (prev) {
+    for (const [p, up] of next) {
+      const was = prev.get(p)
+      if (was === undefined || was === up) continue
+      changes.push({ port: p, up })
+    }
+  }
+  return { changes, next }
 }
 
 export function startPortWatch(intervalMs = 10000) {
