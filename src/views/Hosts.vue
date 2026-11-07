@@ -317,7 +317,8 @@ async function exportProfile(name: string) {
 
 <template>
   <div class="page-head">
-    <h1>/etc/hosts</h1>
+    <!-- WIN-HOSTS1：Windows 实际路径为 drivers\etc\hosts，标题中性化避免误导 -->
+    <h1>{{ isWin ? 'hosts' : '/etc/hosts' }}</h1>
     <span class="tag mono">{{ entryCount }}</span>
     <span class="spacer"></span>
     <button class="btn sm" :class="!rawMode ? 'primary' : ''" @click="switchMode(false)">
