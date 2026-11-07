@@ -187,6 +187,24 @@ async function load() {
   }
 }
 
+// WIN-CRNE：计划任务操作（run/end/enable/disable/delete）——后端拒绝系统任务
+type CrneAction = 'run' | 'end' | 'enable' | 'disable' | 'delete'
+const acting = ref('')
+const taskDisabled = (task: SchTask) => task.status === 'Disabled' || task.status.includes('已禁用')
+async function taskAction(action: CrneAction, task: SchTask) {
+  if (action === 'delete' && !(await confirmDialog(t('crontab.taskDeleteConfirm', { name: task.name })))) return
+  acting.value = action + task.name
+  try {
+    await invoke<string>('schtasks_task_action', { action, name: task.name })
+    toasts.success(t('crontab.taskActionDone'))
+    await load()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    acting.value = ''
+  }
+}
+
 async function save() {
   saving.value = true
   try {
@@ -356,6 +374,14 @@ watch(isWin, (win) => {
           :class="task.status === 'Running' || task.status.includes('运行') ? 'ok' : task.status === 'Ready' || task.status.includes('就绪') ? 'info' : ''"
           style="font-size: 9px; padding: 1px 6px; flex-shrink: 0"
         >{{ task.status }}</span>
+        <!-- WIN-CRNE：任务操作（系统任务 \Microsoft\ 由后端拒绝） -->
+        <span style="flex-shrink: 0; display: flex; gap: 4px">
+          <button class="btn sm" style="font-size: 10px; padding: 1px 7px" :title="t('crontab.taskRun')" :disabled="acting !== ''" @click="taskAction('run', task)">▶</button>
+          <button class="btn sm" style="font-size: 10px; padding: 1px 7px" :title="t('crontab.taskEnd')" :disabled="acting !== ''" @click="taskAction('end', task)">⏹</button>
+          <button v-if="taskDisabled(task)" class="btn sm" style="font-size: 10px; padding: 1px 7px" :title="t('crontab.taskEnable')" :disabled="acting !== ''" @click="taskAction('enable', task)">⏻</button>
+          <button v-else class="btn sm" style="font-size: 10px; padding: 1px 7px" :title="t('crontab.taskDisable')" :disabled="acting !== ''" @click="taskAction('disable', task)">⏸</button>
+          <button class="btn sm" style="font-size: 10px; padding: 1px 7px" :title="t('crontab.taskDelete')" :disabled="acting !== ''" @click="taskAction('delete', task)">🗑</button>
+        </span>
       </div>
     </div>
     <div v-else class="muted" style="font-size: 11px; padding: 10px 0">{{ loading ? t('common.loading') : t('crontab.winEmpty') }}</div>

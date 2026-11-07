@@ -1563,6 +1563,12 @@ export async function mockInvoke<T>(
         { name: '\\StackDeckNightlyBackup', nextRun: '2026/11/7 2:00:00', status: '就绪' },
         { name: '\\OneDriveStandaloneUpdater', nextRun: 'N/A', status: '已禁用' }
       ] as T
+    case 'schtasks_task_action':
+      // WIN-CRNE：mock 同后端语义——系统任务拒绝，用户任务返回成功提示
+      if (String(args?.name ?? '').startsWith('\\Microsoft\\')) {
+        throw new Error('系统任务受保护，不可操作（\\Microsoft\\ 前缀）')
+      }
+      return `操作成功: ${String(args?.action ?? '')} ${String(args?.name ?? '')}` as T
     case 'docker_containers':
       return [
         { id: 'a1b2c3d4e5', name: 'web', image: 'nginx:1.27', state: 'exited', status: 'Exited (0) 2 days ago', ports: '0.0.0.0:8080->80/tcp' },
