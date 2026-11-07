@@ -24,6 +24,8 @@ const sitesStore = useSitesStore()
 const toasts = useToastStore()
 const route = useRoute()
 const router = useRouter()
+// WIN-CRNE 顺带（r5 观察项）：侧栏底部 brew 状态卡在 Windows 中性化（显示应用版本）
+const isWin = computed(() => settings.appInfo?.os === 'windows')
 
 let pollTimer: number | undefined
 let lastTitleCount = -1
@@ -241,9 +243,14 @@ function openDataDir() {
       </router-link>
 
       <div class="sidebar-footer">
-        <div style="display: flex; align-items: center; gap: 6px">
+        <!-- WIN-CRNE 顺带：Windows 无 brew 语义，显示应用版本中性卡 -->
+        <div v-if="!isWin" style="display: flex; align-items: center; gap: 6px">
           <span class="dot" :class="services.brewAvailable ? 'ok' : 'err'"></span>
           <span>{{ settings.appInfo?.brewVersion ?? 'Homebrew' }}</span>
+        </div>
+        <div v-else style="display: flex; align-items: center; gap: 6px">
+          <span class="dot ok"></span>
+          <span>StackDeck {{ settings.appInfo?.version ?? '' }}</span>
         </div>
         <a href="#" @click.prevent="openDataDir" style="font-size: 11px">
           {{ t('settings.dataDir') }}
