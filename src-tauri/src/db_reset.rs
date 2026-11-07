@@ -128,7 +128,10 @@ pub fn reset_root(service_id: &str, new_password: &str) -> Result<String, String
     let mut child = match child {
         Ok(c) => c,
         Err(e) => {
-            let _ = run(brew.to_string_lossy().as_ref(), &["services".into(), "start".into(), service_id.to_string()]);
+            let _ = run(
+                brew.to_string_lossy().as_ref(),
+                &["services".into(), "start".into(), service_id.to_string()],
+            );
             return Err(format!("mysqld 启动失败: {e}"));
         }
     };
@@ -137,7 +140,10 @@ pub fn reset_root(service_id: &str, new_password: &str) -> Result<String, String
     let ready = wait_socket_ready(&client, 15);
     if !ready {
         let _ = child.kill();
-        let _ = run(brew.to_string_lossy().as_ref(), &["services".into(), "start".into(), service_id.to_string()]);
+        let _ = run(
+            brew.to_string_lossy().as_ref(),
+            &["services".into(), "start".into(), service_id.to_string()],
+        );
         return Err("等待 mysqld 就绪超时".into());
     }
 
@@ -187,7 +193,10 @@ mod tests {
         assert_eq!(escape_sql_password("abc"), "abc");
         assert_eq!(escape_sql_password("a'b"), "a\\'b");
         assert_eq!(escape_sql_password("a\\b"), "a\\\\b");
-        assert_eq!(escape_sql_password("'; DROP DATABASE x; --"), "\\'; DROP DATABASE x; --");
+        assert_eq!(
+            escape_sql_password("'; DROP DATABASE x; --"),
+            "\\'; DROP DATABASE x; --"
+        );
         assert_eq!(escape_sql_password(""), "");
     }
 

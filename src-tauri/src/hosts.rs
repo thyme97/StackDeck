@@ -24,7 +24,8 @@ pub struct HostsFile {
     pub writable_hint: String,
 }
 
-const IPV4: fn(&str) -> bool = |s: &str| s.split('.').count() == 4 && s.split('.').all(|p| p.parse::<u8>().is_ok());
+const IPV4: fn(&str) -> bool =
+    |s: &str| s.split('.').count() == 4 && s.split('.').all(|p| p.parse::<u8>().is_ok());
 const IPV6: fn(&str) -> bool = |s: &str| s.contains(':');
 
 fn is_ip(s: &str) -> bool {
@@ -77,7 +78,9 @@ pub fn read_hosts() -> HostsFile {
     let raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
     HostsFile {
         entries: parse_hosts(&raw),
-        writable_hint: "保存时 macOS 会弹出管理员密码确认窗口，写入前自动备份到 /etc/hosts.stackdeck.bak".into(),
+        writable_hint:
+            "保存时 macOS 会弹出管理员密码确认窗口，写入前自动备份到 /etc/hosts.stackdeck.bak"
+                .into(),
         raw,
     }
 }
@@ -93,8 +96,12 @@ pub fn build_win_elevate_ps1(tmp: &str, target: &str, backup: &str) -> String {
 /// WIN-W2c2：Windows UAC 提权写入（临时 ps1 → Start-Process -Verb RunAs -PassThru，退出码判定）
 #[cfg(windows)]
 fn elevated_write_hosts_windows(tmp_s: &str) -> Result<(), String> {
-    let target = crate::util::platform::hosts_path().to_string_lossy().into_owned();
-    let backup = crate::util::platform::hosts_backup_path().to_string_lossy().into_owned();
+    let target = crate::util::platform::hosts_path()
+        .to_string_lossy()
+        .into_owned();
+    let backup = crate::util::platform::hosts_backup_path()
+        .to_string_lossy()
+        .into_owned();
     let ps1_path = format!("{tmp_s}.ps1");
     let ps1 = build_win_elevate_ps1(tmp_s, &target, &backup);
     std::fs::write(&ps1_path, &ps1).map_err(|e| format!("写提权脚本失败: {e}"))?;
@@ -136,25 +143,25 @@ pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-    let script = crate::util::platform::hosts_install_script(&crate::util::shell_quote(&tmp_s));
-    let Some(osa) = crate::util::platform::osascript_path() else {
+        let script = crate::util::platform::hosts_install_script(&crate::util::shell_quote(&tmp_s));
+        let Some(osa) = crate::util::platform::osascript_path() else {
+            let _ = std::fs::remove_file(&tmp);
+            return Err("当前平台不支持 hosts 提权写入".into());
+        };
+        let out = Command::new(osa)
+            .args(["-e", script.as_str()])
+            .output()
+            .map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(&tmp);
-        return Err("当前平台不支持 hosts 提权写入".into());
-    };
-    let out = Command::new(osa)
-        .args(["-e", script.as_str()])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&tmp);
-    if out.status.success() {
-        Ok(())
-    } else {
-        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        if msg.contains("User canceled") || msg.contains("-128") {
-            return Err("已取消：未获得管理员授权".into());
+        if out.status.success() {
+            Ok(())
+        } else {
+            let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            if msg.contains("User canceled") || msg.contains("-128") {
+                return Err("已取消：未获得管理员授权".into());
+            }
+            Err(format!("保存失败: {msg}"))
         }
-        Err(format!("保存失败: {msg}"))
-    }
     }
 }
 
@@ -162,14 +169,10 @@ pub(crate) fn elevated_write_hosts(content: &str) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn write_hosts(content: String) -> Result<serde_json::Value, String> {
     elevated_write_hosts(&content)?;
-    crate::settings::record_service_event(
-        &crate::mcp_data_dir(),
-        "hosts",
-        "save",
-        "config",
-        true,
-    );
-    Ok(serde_json::json!({ "ok": true, "output": "已保存（旧文件备份为 /etc/hosts.stackdeck.bak）" }))
+    crate::settings::record_service_event(&crate::mcp_data_dir(), "hosts", "save", "config", true);
+    Ok(
+        serde_json::json!({ "ok": true, "output": "已保存（旧文件备份为 /etc/hosts.stackdeck.bak）" }),
+    )
 }
 
 /// 从备份恢复
@@ -197,7 +200,11 @@ mod win_tests {
 
     #[test]
     fn test_build_win_elevate_ps1() {
-        let ps = build_win_elevate_ps1("C:\\Temp\\h.tmp", "C:\\Windows\\System32\\drivers\\etc\\hosts", "C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak");
+        let ps = build_win_elevate_ps1(
+            "C:\\Temp\\h.tmp",
+            "C:\\Windows\\System32\\drivers\\etc\\hosts",
+            "C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak",
+        );
         assert!(ps.contains("Copy-Item -LiteralPath 'C:\\Temp\\h.tmp' -Destination 'C:\\Windows\\System32\\drivers\\etc\\hosts.stackdeck.bak' -Force"));
         assert!(ps.contains("-Destination 'C:\\Windows\\System32\\drivers\\etc\\hosts' -Force"));
         assert!(ps.trim_end().ends_with("exit 0"));

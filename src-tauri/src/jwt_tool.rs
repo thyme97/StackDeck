@@ -75,8 +75,8 @@ pub fn decode(token: &str) -> Result<JwtInfo, String> {
     let header = to_pretty_json(&b64url_decode(h)?)?;
     let payload_raw = b64url_decode(p)?;
     let payload = to_pretty_json(&payload_raw)?;
-    let payload_json: serde_json::Value = serde_json::from_slice(&payload_raw)
-        .map_err(|_| "payload 不是合法 JSON".to_string())?;
+    let payload_json: serde_json::Value =
+        serde_json::from_slice(&payload_raw).map_err(|_| "payload 不是合法 JSON".to_string())?;
 
     let mut claims_time = vec![];
     let mut expired = false;
@@ -142,7 +142,12 @@ mod tests {
         assert!(decode("a.b").is_err());
         // payload 不是 JSON
         let enc = |b: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b);
-        let token = format!("{}.{}.{}", enc(br#"{"alg":"none"}"#), enc(b"plain"), enc(b"s"));
+        let token = format!(
+            "{}.{}.{}",
+            enc(br#"{"alg":"none"}"#),
+            enc(b"plain"),
+            enc(b"s")
+        );
         assert!(decode(&token).is_err());
     }
 }
@@ -151,7 +156,6 @@ mod tests {
 pub fn jwt_decode(token: String) -> Result<JwtInfo, String> {
     decode(&token)
 }
-
 
 /// base64url 无填充编码（纯函数，M65）
 pub fn b64url_encode(data: &[u8]) -> String {
@@ -184,7 +188,12 @@ fn now_secs() -> i64 {
 }
 
 /// 组装并签发（纯函数，M65）：注入/覆盖 iat 与 exp
-pub fn sign_token(payload_json: &str, secret: &str, alg: &str, ttl_secs: u64) -> Result<JwtSignResult, String> {
+pub fn sign_token(
+    payload_json: &str,
+    secret: &str,
+    alg: &str,
+    ttl_secs: u64,
+) -> Result<JwtSignResult, String> {
     if secret.trim().is_empty() {
         return Err("签名密钥不能为空".into());
     }
@@ -197,8 +206,16 @@ pub fn sign_token(payload_json: &str, secret: &str, alg: &str, ttl_secs: u64) ->
     claims.insert("iat".into(), serde_json::json!(now));
     claims.insert("exp".into(), serde_json::json!(exp));
     let header = serde_json::json!({ "alg": alg, "typ": "JWT" });
-    let h = b64url_encode(serde_json::to_string(&header).map_err(|e| e.to_string())?.as_bytes());
-    let p = b64url_encode(serde_json::to_string(&claims).map_err(|e| e.to_string())?.as_bytes());
+    let h = b64url_encode(
+        serde_json::to_string(&header)
+            .map_err(|e| e.to_string())?
+            .as_bytes(),
+    );
+    let p = b64url_encode(
+        serde_json::to_string(&claims)
+            .map_err(|e| e.to_string())?
+            .as_bytes(),
+    );
     let sig = hs_sign(alg, format!("{h}.{p}").as_bytes(), secret.as_bytes())?;
     Ok(JwtSignResult {
         token: format!("{h}.{p}.{}", b64url_encode(&sig)),
@@ -218,7 +235,12 @@ pub struct JwtSignResult {
 
 /// 签发 JWT（M65，HS256/HS384/HS512）
 #[tauri::command(async)]
-pub fn jwt_sign(payload_json: String, secret: String, alg: String, ttl_secs: u64) -> Result<JwtSignResult, String> {
+pub fn jwt_sign(
+    payload_json: String,
+    secret: String,
+    alg: String,
+    ttl_secs: u64,
+) -> Result<JwtSignResult, String> {
     sign_token(&payload_json, &secret, &alg, ttl_secs)
 }
 

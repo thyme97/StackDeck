@@ -132,14 +132,13 @@ pub fn find_binary(name: &str, force: bool) -> Option<PathBuf> {
 /// 定位 brew：优先 arm64 /usr/local，找不到返回 None
 pub fn brew_path() -> Option<PathBuf> {
     static BREW: OnceLock<Option<PathBuf>> = OnceLock::new();
-    BREW
-        .get_or_init(|| {
-            ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
-                .iter()
-                .map(PathBuf::from)
-                .find(|p| p.is_file())
-        })
-        .clone()
+    BREW.get_or_init(|| {
+        ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+            .iter()
+            .map(PathBuf::from)
+            .find(|p| p.is_file())
+    })
+    .clone()
 }
 
 pub fn shell_quote(s: &str) -> String {
@@ -237,7 +236,8 @@ mod upd_tests {
 
     #[test]
     fn test_parse_tag_name() {
-        let s = "{\"url\":\"https://api.github.com/x\",\"tag_name\":\"v0.37.0\",\"name\":\"0.37.0\"}";
+        let s =
+            "{\"url\":\"https://api.github.com/x\",\"tag_name\":\"v0.37.0\",\"name\":\"0.37.0\"}";
         assert_eq!(parse_tag_name(s).as_deref(), Some("v0.37.0"));
         assert_eq!(parse_tag_name("{\"nope\":1}"), None);
         assert_eq!(parse_tag_name("{\"tag_name\":\"\"}"), None);
@@ -314,7 +314,7 @@ pub mod platform {
 
     /// 提权覆盖 hosts 的 shell 片段（osascript do shell script 模板，{} 为临时文件占位）。
     /// Windows 首版：Start-Process -Verb RunAs 覆盖（W2c 实现，先返回占位模板避免误用）。
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub fn hosts_install_script(tmp_quoted: &str) -> String {
         if cfg!(windows) {
             format!(

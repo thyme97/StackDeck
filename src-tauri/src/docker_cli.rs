@@ -17,7 +17,9 @@ pub(crate) fn docker_bin() -> Option<String> {
 }
 
 fn is_daemon_down(msg: &str) -> bool {
-    msg.contains("Cannot connect") || msg.contains("no such file or directory") || msg.contains("docker.sock")
+    msg.contains("Cannot connect")
+        || msg.contains("no such file or directory")
+        || msg.contains("docker.sock")
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -36,12 +38,36 @@ pub fn parse_containers(text: &str) -> Vec<ContainerInfo> {
         .filter_map(|l| {
             let v: serde_json::Value = serde_json::from_str(l.trim()).ok()?;
             Some(ContainerInfo {
-                id: v.get("ID").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                name: v.get("Names").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                image: v.get("Image").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                state: v.get("State").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                status: v.get("Status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                ports: v.get("Ports").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                id: v
+                    .get("ID")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                name: v
+                    .get("Names")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                image: v
+                    .get("Image")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                state: v
+                    .get("State")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                status: v
+                    .get("Status")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                ports: v
+                    .get("Ports")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
             })
         })
         .collect()
@@ -52,7 +78,8 @@ pub fn list_containers() -> Result<Vec<ContainerInfo>, String> {
     let Some(bin) = docker_bin() else {
         return Err("未找到 docker 命令（请安装 Docker Desktop）".into());
     };
-    let out = run_capture(&bin, &["ps", "-a", "--format", "{{json .}}"]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let out = run_capture(&bin, &["ps", "-a", "--format", "{{json .}}"])
+        .map_err(|e| format!("docker 启动失败: {e}"))?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
         return Err(if is_daemon_down(&stderr) {
@@ -73,7 +100,8 @@ pub fn container_logs(name: &str, tail: u32) -> Result<String, String> {
         return Err("未找到 docker 命令".into());
     };
     let tail = tail.clamp(1, 1000);
-    let out = run_capture(&bin, &["logs", "--tail", &tail.to_string(), name]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let out = run_capture(&bin, &["logs", "--tail", &tail.to_string(), name])
+        .map_err(|e| format!("docker 启动失败: {e}"))?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
         return Err(if is_daemon_down(&stderr) {
@@ -88,7 +116,6 @@ pub fn container_logs(name: &str, tail: u32) -> Result<String, String> {
         String::from_utf8_lossy(&out.stderr)
     ))
 }
-
 
 // ---------- Compose 项目浏览（F20） ----------
 
@@ -117,9 +144,21 @@ pub fn parse_compose_ls(text: &str) -> Vec<ComposeProject> {
     };
     for v in arr {
         out.push(ComposeProject {
-            name: v.get("Name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-            status: v.get("Status").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-            config_files: v.get("ConfigFiles").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            name: v
+                .get("Name")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
+            status: v
+                .get("Status")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
+            config_files: v
+                .get("ConfigFiles")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string(),
         });
     }
     out
@@ -131,7 +170,8 @@ pub fn compose_projects() -> Result<Vec<ComposeProject>, String> {
     let Some(bin) = docker_bin() else {
         return Err("未找到 docker 命令（请安装 Docker Desktop）".into());
     };
-    let out = run_capture(&bin, &["compose", "ls", "--format", "json"]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let out = run_capture(&bin, &["compose", "ls", "--format", "json"])
+        .map_err(|e| format!("docker 启动失败: {e}"))?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
         return Err(if is_daemon_down(&stderr) {
@@ -154,7 +194,14 @@ pub fn compose_project_containers(name: &str) -> Result<Vec<ContainerInfo>, Stri
     };
     let out = run_capture(
         &bin,
-        &["ps", "-a", "--filter", &format!("label=com.docker.compose.project={name}"), "--format", "{{json .}}"],
+        &[
+            "ps",
+            "-a",
+            "--filter",
+            &format!("label=com.docker.compose.project={name}"),
+            "--format",
+            "{{json .}}",
+        ],
     )
     .map_err(|e| format!("docker 启动失败: {e}"))?;
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -167,7 +214,6 @@ pub fn compose_project_containers(name: &str) -> Result<Vec<ContainerInfo>, Stri
     }
     Ok(parse_containers(&String::from_utf8_lossy(&out.stdout)))
 }
-
 
 /// 容器操作（F22）：start/stop/restart（标准 docker 命令，名字守卫同 logs）
 #[tauri::command(async)]
@@ -195,7 +241,11 @@ pub fn docker_container_action(name: String, action: String) -> Result<String, S
 
 /// Compose 项目级操作（H1）：up -d / stop / restart
 /// 统一带 `-p 项目名` + `-f` 全部 ConfigFiles（compose ls 提供，逗号分隔）；up 映射 `compose up -d`。
-pub fn compose_action_inner(name: &str, action: &str, config_files: Option<&str>) -> Result<String, String> {
+pub fn compose_action_inner(
+    name: &str,
+    action: &str,
+    config_files: Option<&str>,
+) -> Result<String, String> {
     if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
         return Err(format!("非法项目名: {name}"));
     }
@@ -237,12 +287,20 @@ pub fn compose_action_inner(name: &str, action: &str, config_files: Option<&str>
 
 /// Compose 项目级操作（H1）命令包装
 #[tauri::command(async)]
-pub fn docker_compose_action(name: String, action: String, config_files: Option<String>) -> Result<String, String> {
+pub fn docker_compose_action(
+    name: String,
+    action: String,
+    config_files: Option<String>,
+) -> Result<String, String> {
     compose_action_inner(&name, &action, config_files.as_deref())
 }
 
 /// Compose 项目日志（H3）：compose -p name -f cfg logs --tail N（合并 stdout+stderr）
-pub fn compose_logs_inner(name: &str, config_files: Option<&str>, tail: u32) -> Result<String, String> {
+pub fn compose_logs_inner(
+    name: &str,
+    config_files: Option<&str>,
+    tail: u32,
+) -> Result<String, String> {
     if name.contains(' ') || name.contains(';') || name.contains('$') || name.is_empty() {
         return Err(format!("非法项目名: {name}"));
     }
@@ -284,7 +342,11 @@ pub fn compose_logs_inner(name: &str, config_files: Option<&str>, tail: u32) -> 
 
 /// Compose 项目日志（H3）命令包装
 #[tauri::command(async)]
-pub fn docker_compose_logs(name: String, config_files: Option<String>, tail: Option<u32>) -> Result<String, String> {
+pub fn docker_compose_logs(
+    name: String,
+    config_files: Option<String>,
+    tail: Option<u32>,
+) -> Result<String, String> {
     compose_logs_inner(&name, config_files.as_deref(), tail.unwrap_or(60))
 }
 
@@ -305,8 +367,15 @@ pub struct ContainerDetail {
 pub fn parse_inspect(text: &str) -> Result<ContainerDetail, String> {
     let v: serde_json::Value =
         serde_json::from_str(text.trim()).map_err(|e| format!("inspect 输出解析失败: {e}"))?;
-    let c = v.as_array().and_then(|a| a.first()).ok_or("inspect 输出为空")?;
-    let name = c["Name"].as_str().unwrap_or("").trim_start_matches('/').to_string();
+    let c = v
+        .as_array()
+        .and_then(|a| a.first())
+        .ok_or("inspect 输出为空")?;
+    let name = c["Name"]
+        .as_str()
+        .unwrap_or("")
+        .trim_start_matches('/')
+        .to_string();
     if name.is_empty() {
         return Err("inspect 输出缺少 Name".into());
     }
@@ -333,8 +402,14 @@ pub fn parse_inspect(text: &str) -> Result<ContainerDetail, String> {
         .map(|ms| {
             ms.iter()
                 .map(|m| {
-                    let src = m["source"].as_str().or_else(|| m["Source"].as_str()).unwrap_or("?");
-                    let dst = m["destination"].as_str().or_else(|| m["Destination"].as_str()).unwrap_or("?");
+                    let src = m["source"]
+                        .as_str()
+                        .or_else(|| m["Source"].as_str())
+                        .unwrap_or("?");
+                    let dst = m["destination"]
+                        .as_str()
+                        .or_else(|| m["Destination"].as_str())
+                        .unwrap_or("?");
                     format!("{src} -> {dst}")
                 })
                 .collect()
@@ -349,7 +424,10 @@ pub fn parse_inspect(text: &str) -> Result<ContainerDetail, String> {
         image: c["Config"]["Image"].as_str().unwrap_or("?").to_string(),
         state: c["State"]["Status"].as_str().unwrap_or("?").to_string(),
         started_at: c["State"]["StartedAt"].as_str().unwrap_or("").to_string(),
-        restart_policy: c["HostConfig"]["RestartPolicy"]["Name"].as_str().unwrap_or("no").to_string(),
+        restart_policy: c["HostConfig"]["RestartPolicy"]["Name"]
+            .as_str()
+            .unwrap_or("no")
+            .to_string(),
         ports,
         mounts,
         networks,
@@ -388,7 +466,12 @@ pub fn docker_container_stats() -> Result<Vec<ContainerStat>, String> {
     };
     let out = run_capture(
         &bin,
-        &["stats", "--no-stream", "--format", "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}"],
+        &[
+            "stats",
+            "--no-stream",
+            "--format",
+            "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}",
+        ],
     )
     .map_err(|e| format!("docker 启动失败: {e}"))?;
     if !out.status.success() {
@@ -404,7 +487,9 @@ pub fn docker_container_stats() -> Result<Vec<ContainerStat>, String> {
 
 /// daemon 可用性（J9：诊断与 Docker 页共用）
 pub fn daemon_ok() -> bool {
-    let Some(bin) = docker_bin() else { return false };
+    let Some(bin) = docker_bin() else {
+        return false;
+    };
     std::process::Command::new(&bin)
         .args(["info", "--format", "ok"])
         .output()
@@ -427,7 +512,8 @@ pub fn docker_container_detail(name: String) -> Result<ContainerDetail, String> 
     let Some(bin) = docker_bin() else {
         return Err("未找到 docker 命令".into());
     };
-    let out = run_capture(&bin, &["inspect", &name]).map_err(|e| format!("docker 启动失败: {e}"))?;
+    let out =
+        run_capture(&bin, &["inspect", &name]).map_err(|e| format!("docker 启动失败: {e}"))?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
         return Err(if is_daemon_down(&stderr) {
@@ -499,7 +585,8 @@ mod tests {
 
     #[test]
     fn test_parse_compose_ls() {
-        let text = r#"[{"Name":"myapp","Status":"running(2)","ConfigFiles":"/x/docker-compose.yml"}]"#;
+        let text =
+            r#"[{"Name":"myapp","Status":"running(2)","ConfigFiles":"/x/docker-compose.yml"}]"#;
         let list = parse_compose_ls(text);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].name, "myapp");

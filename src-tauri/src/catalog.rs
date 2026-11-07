@@ -94,7 +94,9 @@ pub fn win_presence_with(scm_query_found: bool, def: &ServiceDef) -> WinPresence
         return WinPresence::Scm(name.to_string());
     }
     match def.brew.first() {
-        Some(b) => scoop_shim_path(b).map(WinPresence::ScoopShim).unwrap_or(WinPresence::None),
+        Some(b) => scoop_shim_path(b)
+            .map(WinPresence::ScoopShim)
+            .unwrap_or(WinPresence::None),
         None => WinPresence::None,
     }
 }
@@ -156,8 +158,14 @@ pub const SERVICES: &[ServiceDef] = &[
         &["nginx"],
         &["nginx"],
         &[80, 443, 8080],
-        &["/opt/homebrew/etc/nginx/nginx.conf", "/opt/homebrew/etc/nginx/servers/"],
-        &["/opt/homebrew/var/log/nginx/error.log", "/opt/homebrew/var/log/nginx/access.log"],
+        &[
+            "/opt/homebrew/etc/nginx/nginx.conf",
+            "/opt/homebrew/etc/nginx/servers/",
+        ],
+        &[
+            "/opt/homebrew/var/log/nginx/error.log",
+            "/opt/homebrew/var/log/nginx/access.log",
+        ],
         &["-v"],
     ),
     def(
@@ -168,7 +176,10 @@ pub const SERVICES: &[ServiceDef] = &[
         &["apachectl", "httpd"],
         &["httpd"],
         &[80, 443, 8080],
-        &["/opt/homebrew/etc/httpd/httpd.conf", "/opt/homebrew/etc/httpd/extra/"],
+        &[
+            "/opt/homebrew/etc/httpd/httpd.conf",
+            "/opt/homebrew/etc/httpd/extra/",
+        ],
         &["/opt/homebrew/var/log/httpd/error_log"],
         &["-v"],
     ),
@@ -204,15 +215,27 @@ pub const SERVICES: &[ServiceDef] = &[
         &["mariadb", "mysql"],
         &["mariadbd", "mysqld"],
         &[3306],
-        &["/opt/homebrew/etc/my.cnf", "/opt/homebrew/etc/mariadb/", "/opt/homebrew/var/mysql/"],
-        &["/opt/homebrew/var/mysql/*.err", "/opt/homebrew/var/log/mariadb/"],
+        &[
+            "/opt/homebrew/etc/my.cnf",
+            "/opt/homebrew/etc/mariadb/",
+            "/opt/homebrew/var/mysql/",
+        ],
+        &[
+            "/opt/homebrew/var/mysql/*.err",
+            "/opt/homebrew/var/log/mariadb/",
+        ],
         &["--version"],
     ),
     def(
         "postgresql",
         Group::Database,
         Kind::Service,
-        &["postgresql@18", "postgresql@17", "postgresql@16", "postgresql"],
+        &[
+            "postgresql@18",
+            "postgresql@17",
+            "postgresql@16",
+            "postgresql",
+        ],
         &["psql"],
         &["postgres"],
         &[5432],
@@ -227,7 +250,11 @@ pub const SERVICES: &[ServiceDef] = &[
         "mongodb",
         Group::Database,
         Kind::Service,
-        &["mongodb-community", "mongodb/brew/mongodb-community", "mongodb"],
+        &[
+            "mongodb-community",
+            "mongodb/brew/mongodb-community",
+            "mongodb",
+        ],
         &["mongod", "mongosh"],
         &["mongod"],
         &[27017],
@@ -243,7 +270,10 @@ pub const SERVICES: &[ServiceDef] = &[
         &["redis-server", "redis-cli"],
         &["redis-server"],
         &[6379],
-        &["/opt/homebrew/etc/redis.conf", "/opt/homebrew/etc/redis/redis.conf"],
+        &[
+            "/opt/homebrew/etc/redis.conf",
+            "/opt/homebrew/etc/redis/redis.conf",
+        ],
         &["/opt/homebrew/var/log/redis.log"],
         &["--version"],
     ),
@@ -291,7 +321,10 @@ pub const SERVICES: &[ServiceDef] = &[
         &["kafka-topics"],
         &["java"],
         &[9092],
-        &["/opt/homebrew/etc/kafka/server.properties", "/opt/homebrew/etc/kafka/kraft/"],
+        &[
+            "/opt/homebrew/etc/kafka/server.properties",
+            "/opt/homebrew/etc/kafka/kraft/",
+        ],
         &["/opt/homebrew/var/log/kafka/"],
         &[],
     ),
@@ -393,7 +426,10 @@ pub const SERVICES: &[ServiceDef] = &[
         &["php"],
         &["php-fpm"],
         &[9000],
-        &["/opt/homebrew/etc/php/*/php.ini", "/opt/homebrew/etc/php/*/php-fpm.d/www.conf"],
+        &[
+            "/opt/homebrew/etc/php/*/php.ini",
+            "/opt/homebrew/etc/php/*/php-fpm.d/www.conf",
+        ],
         &["/opt/homebrew/var/log/php-fpm.log"],
         &["-v"],
     ),
@@ -478,54 +514,144 @@ pub struct OverrideField {
 
 /// 兜底 schema：未登记的服务给 通用端口/配置/日志
 const GENERIC_FIELDS: &[OverrideField] = &[
-    OverrideField { key: "port", kind: OverrideKind::Port },
-    OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
-    OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+    OverrideField {
+        key: "port",
+        kind: OverrideKind::Port,
+    },
+    OverrideField {
+        key: "confFile",
+        kind: OverrideKind::ConfigPath,
+    },
+    OverrideField {
+        key: "logFile",
+        kind: OverrideKind::LogPath,
+    },
 ];
 
 /// 按服务的覆盖字段；未登记的服务回退 GENERIC
 pub fn override_schema(id: &str) -> &'static [OverrideField] {
     match id {
         "minio" => &[
-            OverrideField { key: "port", kind: OverrideKind::Port },
-            OverrideField { key: "consolePort", kind: OverrideKind::Port },
-            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "certsDir", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+            OverrideField {
+                key: "port",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "consolePort",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "dataDir",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "certsDir",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "logFile",
+                kind: OverrideKind::LogPath,
+            },
         ],
         "rustfs" => &[
-            OverrideField { key: "port", kind: OverrideKind::Port },
-            OverrideField { key: "consolePort", kind: OverrideKind::Port },
-            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "certsDir", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+            OverrideField {
+                key: "port",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "consolePort",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "dataDir",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "certsDir",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "logFile",
+                kind: OverrideKind::LogPath,
+            },
         ],
         "redis" | "memcached" => &[
-            OverrideField { key: "port", kind: OverrideKind::Port },
-            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
-            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
+            OverrideField {
+                key: "port",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "confFile",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "logFile",
+                kind: OverrideKind::LogPath,
+            },
+            OverrideField {
+                key: "dataDir",
+                kind: OverrideKind::ConfigPath,
+            },
         ],
         "mysql" | "mariadb" => &[
-            OverrideField { key: "port", kind: OverrideKind::Port },
-            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+            OverrideField {
+                key: "port",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "confFile",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "dataDir",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "logFile",
+                kind: OverrideKind::LogPath,
+            },
         ],
         "nginx" | "httpd" | "caddy" => &[
-            OverrideField { key: "port", kind: OverrideKind::Port },
-            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "logDir", kind: OverrideKind::LogPath },
+            OverrideField {
+                key: "port",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "confFile",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "logDir",
+                kind: OverrideKind::LogPath,
+            },
         ],
         "postgresql" => &[
-            OverrideField { key: "port", kind: OverrideKind::Port },
-            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "dataDir", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+            OverrideField {
+                key: "port",
+                kind: OverrideKind::Port,
+            },
+            OverrideField {
+                key: "confFile",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "dataDir",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "logFile",
+                kind: OverrideKind::LogPath,
+            },
         ],
         "php" => &[
-            OverrideField { key: "confFile", kind: OverrideKind::ConfigPath },
-            OverrideField { key: "logFile", kind: OverrideKind::LogPath },
+            OverrideField {
+                key: "confFile",
+                kind: OverrideKind::ConfigPath,
+            },
+            OverrideField {
+                key: "logFile",
+                kind: OverrideKind::LogPath,
+            },
         ],
         _ => GENERIC_FIELDS,
     }
@@ -603,7 +729,18 @@ mod w2b3_tests {
 
     #[test]
     fn test_win_presence_none_when_nothing() {
-        let d = def("redis", Group::Database, Kind::Service, &["redis"], &["redis-server"], &["redis-server"], &[6379], &[], &[], &[]);
+        let d = def(
+            "redis",
+            Group::Database,
+            Kind::Service,
+            &["redis"],
+            &["redis-server"],
+            &["redis-server"],
+            &[6379],
+            &[],
+            &[],
+            &[],
+        );
         // SCM 未找到 + shim 不存在 → None
         assert_eq!(win_presence_with(false, &d), WinPresence::None);
         // SCM 找到 → Scm（映射优先）
@@ -629,12 +766,18 @@ mod tests {
             Some("2.4.62".into())
         );
         assert_eq!(extract_version("v24.22.0\n"), Some("24.22.0".into()));
-        assert_eq!(extract_version("redis-server v=7.4.1"), Some("7.4.1".into()));
+        assert_eq!(
+            extract_version("redis-server v=7.4.1"),
+            Some("7.4.1".into())
+        );
         assert_eq!(
             extract_version("{\"version\":\"7.0.14\",\"bits\":64}"),
             Some("7.0.14".into())
         );
-        assert_eq!(extract_version("go version go1.23.2 darwin/arm64"), Some("1.23.2".into()));
+        assert_eq!(
+            extract_version("go version go1.23.2 darwin/arm64"),
+            Some("1.23.2".into())
+        );
         // 没有版本信息
         assert_eq!(extract_version("nothing here"), None);
     }

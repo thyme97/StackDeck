@@ -25,7 +25,12 @@ pub fn load_items() -> Vec<ClipItem> {
 fn load_items_at(path: &std::path::Path) -> Vec<ClipItem> {
     match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str::<ClipboardStore>(&text)
-            .map(|s| s.items.into_iter().filter(|i| is_clean_text(&i.text)).collect())
+            .map(|s| {
+                s.items
+                    .into_iter()
+                    .filter(|i| is_clean_text(&i.text))
+                    .collect()
+            })
             .unwrap_or_default(),
         Err(_) => vec![],
     }
@@ -40,7 +45,10 @@ fn is_clean_text(s: &str) -> bool {
     if total == 0 {
         return true;
     }
-    let ctrl = s.chars().filter(|c| c.is_control() && *c != '\n' && *c != '\t').count();
+    let ctrl = s
+        .chars()
+        .filter(|c| c.is_control() && *c != '\n' && *c != '\t')
+        .count();
     (ctrl as f64) / (total as f64) <= 0.2
 }
 
@@ -76,7 +84,13 @@ pub fn sample_once_at(path: &std::path::Path, text: &str, now_ts: u64) -> bool {
     if items.first().map(|i| i.text.as_str()) == Some(t) {
         return false;
     }
-    items.insert(0, ClipItem { text: t.to_string(), ts: now_ts });
+    items.insert(
+        0,
+        ClipItem {
+            text: t.to_string(),
+            ts: now_ts,
+        },
+    );
     items.truncate(CAP);
     save_items_at(path, &items);
     true
@@ -140,7 +154,10 @@ fn spawn_watcher_windows() {
             let Ok(text) = String::from_utf8(out.stdout) else {
                 continue;
             };
-            let text = text.trim_end_matches('\r').trim_end_matches('\n').to_string();
+            let text = text
+                .trim_end_matches('\r')
+                .trim_end_matches('\n')
+                .to_string();
             if text != last {
                 last = text.clone();
                 let ts = std::time::SystemTime::now()

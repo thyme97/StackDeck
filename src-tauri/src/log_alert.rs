@@ -160,8 +160,23 @@ mod tests {
     fn test_should_alert_debounce() {
         let mut map = HashMap::new();
         let t0 = Instant::now();
-        assert!(should_alert(&mut map, "nginx|[error]", t0, Duration::from_secs(600)));
-        assert!(!should_alert(&mut map, "nginx|[error]", t0, Duration::from_secs(600)));
-        assert!(should_alert(&mut map, "php|FATAL", t0, Duration::from_secs(600))); // 不同 key 互不影响
+        assert!(should_alert(
+            &mut map,
+            "nginx|[error]",
+            t0,
+            Duration::from_secs(600)
+        ));
+        assert!(!should_alert(
+            &mut map,
+            "nginx|[error]",
+            t0,
+            Duration::from_secs(600)
+        ));
+        assert!(should_alert(
+            &mut map,
+            "php|FATAL",
+            t0,
+            Duration::from_secs(600)
+        )); // 不同 key 互不影响
     }
 }

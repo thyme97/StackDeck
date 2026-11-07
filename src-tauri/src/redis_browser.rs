@@ -92,10 +92,18 @@ pub fn parse_bigkeys(text: &str) -> Vec<RedisBigKey> {
     let mut out = vec![];
     for line in text.lines() {
         let l = line.trim();
-        let Some(rest) = l.strip_prefix("Biggest ") else { continue };
-        let Some((t, rest)) = rest.split_once(" found ") else { continue };
-        let Some(k0) = rest.split('\'').nth(1) else { continue };
-        let Some(size) = rest.split(" has ").nth(1) else { continue };
+        let Some(rest) = l.strip_prefix("Biggest ") else {
+            continue;
+        };
+        let Some((t, rest)) = rest.split_once(" found ") else {
+            continue;
+        };
+        let Some(k0) = rest.split('\'').nth(1) else {
+            continue;
+        };
+        let Some(size) = rest.split(" has ").nth(1) else {
+            continue;
+        };
         out.push(RedisBigKey {
             key_type: t.to_string(),
             key: k0.to_string(),
@@ -149,7 +157,12 @@ pub fn redis_keyspace(port: u16) -> Result<Vec<RedisKeyspace>, String> {
     let mem = parse_used_memory(&cmd(&["info", "memory"]).unwrap_or_default());
     Ok(parse_keyspace(&ks)
         .into_iter()
-        .map(|(db, keys, expires)| RedisKeyspace { db, keys, expires, used_memory: mem.clone() })
+        .map(|(db, keys, expires)| RedisKeyspace {
+            db,
+            keys,
+            expires,
+            used_memory: mem.clone(),
+        })
         .collect())
 }
 
@@ -157,11 +170,21 @@ pub fn redis_keyspace(port: u16) -> Result<Vec<RedisKeyspace>, String> {
 #[tauri::command(async)]
 pub fn redis_scan(port: u16, db: u8, pattern: String) -> Result<Vec<RedisKeyInfo>, String> {
     let bin = redis_cli()?;
-    let pattern = if pattern.trim().is_empty() { "*" } else { pattern.trim() };
+    let pattern = if pattern.trim().is_empty() {
+        "*"
+    } else {
+        pattern.trim()
+    };
     let out = Command::new(bin)
         .args([
-            "--raw", "-p", &port.to_string(), "-n", &db.to_string(),
-            "--scan", "--pattern", pattern,
+            "--raw",
+            "-p",
+            &port.to_string(),
+            "-n",
+            &db.to_string(),
+            "--scan",
+            "--pattern",
+            pattern,
         ])
         .output()
         .map_err(|e| format!("redis-cli 执行失败: {e}"))?;
@@ -178,22 +201,18 @@ pub fn redis_scan(port: u16, db: u8, pattern: String) -> Result<Vec<RedisKeyInfo
         if key.trim().is_empty() {
             continue;
         }
-        let key_type = run_redis_local(&["-p", &port.to_string(), "-n", &db.to_string(), "TYPE", &key])
-            .unwrap_or_else(|| "unknown".into());
+        let key_type =
+            run_redis_local(&["-p", &port.to_string(), "-n", &db.to_string(), "TYPE", &key])
+                .unwrap_or_else(|| "unknown".into());
         // 键在 KEYS/SCAN 与 TYPE 之间过期时 TYPE 返回 none——不展示
         if key_type.trim() == "none" {
             continue;
         }
-        let ttl: i64 = run_redis_local(&[
-            "-p", &port.to_string(), "-n", &db.to_string(), "TTL", &key,
-        ])
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(-2);
-        result.push(RedisKeyInfo {
-            key,
-            key_type,
-            ttl,
-        });
+        let ttl: i64 =
+            run_redis_local(&["-p", &port.to_string(), "-n", &db.to_string(), "TTL", &key])
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(-2);
+        result.push(RedisKeyInfo { key, key_type, ttl });
     }
     Ok(result)
 }
@@ -210,20 +229,23 @@ fn run_redis_local(args: &[&str]) -> Option<String> {
 /// 获取键的值（根据类型调用 GET / LRANGE / SMEMBERS / HGETALL / ZRANGE）
 #[tauri::command(async)]
 pub fn redis_get_value(port: u16, db: u8, key: String) -> Result<RedisValue, String> {
-    let key_type = run_redis_local(&[
-        "-p", &port.to_string(), "-n", &db.to_string(), "TYPE", &key,
-    ])
-    .unwrap_or_else(|| "none".into());
-    let ttl: i64 = run_redis_local(&[
-        "-p", &port.to_string(), "-n", &db.to_string(), "TTL", &key,
-    ])
-    .and_then(|s| s.trim().parse().ok())
-    .unwrap_or(-2);
+    let key_type = run_redis_local(&["-p", &port.to_string(), "-n", &db.to_string(), "TYPE", &key])
+        .unwrap_or_else(|| "none".into());
+    let ttl: i64 = run_redis_local(&["-p", &port.to_string(), "-n", &db.to_string(), "TTL", &key])
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(-2);
     let value = match key_type.as_str() {
         "string" => run_redis_local(&["-p", &port.to_string(), "-n", &db.to_string(), "GET", &key])
             .unwrap_or_default(),
         "list" => run_redis_local(&[
-            "-p", &port.to_string(), "-n", &db.to_string(), "LRANGE", &key, "0", "-1",
+            "-p",
+            &port.to_string(),
+            "-n",
+            &db.to_string(),
+            "LRANGE",
+            &key,
+            "0",
+            "-1",
         ])
         .map(|s| {
             s.lines()
@@ -234,29 +256,59 @@ pub fn redis_get_value(port: u16, db: u8, key: String) -> Result<RedisValue, Str
         })
         .unwrap_or_default(),
         "set" => run_redis_local(&[
-            "-p", &port.to_string(), "-n", &db.to_string(), "SMEMBERS", &key,
+            "-p",
+            &port.to_string(),
+            "-n",
+            &db.to_string(),
+            "SMEMBERS",
+            &key,
         ])
         .unwrap_or_default(),
         "zset" => run_redis_local(&[
-            "-p", &port.to_string(), "-n", &db.to_string(), "ZRANGE", &key, "0", "-1", "WITHSCORES",
+            "-p",
+            &port.to_string(),
+            "-n",
+            &db.to_string(),
+            "ZRANGE",
+            &key,
+            "0",
+            "-1",
+            "WITHSCORES",
         ])
         .map(|s| {
             s.lines()
                 .collect::<Vec<_>>()
                 .chunks(2)
-                .map(|c| format!("{} (score: {})", c[0], c.get(1).map(|s| s.to_string()).unwrap_or_default()))
+                .map(|c| {
+                    format!(
+                        "{} (score: {})",
+                        c[0],
+                        c.get(1).map(|s| s.to_string()).unwrap_or_default()
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("\n")
         })
         .unwrap_or_default(),
         "hash" => run_redis_local(&[
-            "-p", &port.to_string(), "-n", &db.to_string(), "HGETALL", &key,
+            "-p",
+            &port.to_string(),
+            "-n",
+            &db.to_string(),
+            "HGETALL",
+            &key,
         ])
         .map(|s| {
             s.lines()
                 .collect::<Vec<_>>()
                 .chunks(2)
-                .map(|c| format!("{}: {}", c[0], c.get(1).map(|s| s.to_string()).unwrap_or_default()))
+                .map(|c| {
+                    format!(
+                        "{}: {}",
+                        c[0],
+                        c.get(1).map(|s| s.to_string()).unwrap_or_default()
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("\n")
         })
@@ -306,7 +358,13 @@ mod tests {
                     .lines()
                     .collect::<Vec<_>>()
                     .chunks(2)
-                    .map(|c| format!("{}: {}", c[0], c.get(1).map(|s| s.to_string()).unwrap_or_default()))
+                    .map(|c| {
+                        format!(
+                            "{}: {}",
+                            c[0],
+                            c.get(1).map(|s| s.to_string()).unwrap_or_default()
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join("\n"),
                 "list" => lines
@@ -324,7 +382,9 @@ mod tests {
 
     #[test]
     fn test_parse_keyspace() {
-        let ks = parse_keyspace("# Keyspace\ndb0:keys=4,expires=1,avg_ttl=123\ndb1:keys=10,expires=0,avg_ttl=0\n");
+        let ks = parse_keyspace(
+            "# Keyspace\ndb0:keys=4,expires=1,avg_ttl=123\ndb1:keys=10,expires=0,avg_ttl=0\n",
+        );
         assert_eq!(ks.len(), 2);
         assert_eq!(ks[0], ("db0".to_string(), 4, 1));
         assert_eq!(ks[1], ("db1".to_string(), 10, 0));
@@ -346,7 +406,10 @@ mod tests {
 
     #[test]
     fn test_parse_used_memory() {
-        assert_eq!(parse_used_memory("# Memory\nused_memory:1069128\nused_memory_human:1.02M\n"), "1.02M");
+        assert_eq!(
+            parse_used_memory("# Memory\nused_memory:1069128\nused_memory_human:1.02M\n"),
+            "1.02M"
+        );
         assert_eq!(parse_used_memory("# Memory\n"), "?");
     }
 }

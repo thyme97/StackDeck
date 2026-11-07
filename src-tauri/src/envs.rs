@@ -86,7 +86,11 @@ pub fn parse_env_json(text: &str) -> Vec<EnvVar> {
     arr.into_iter()
         .filter_map(|it| {
             let key = it.get("Name")?.as_str()?.to_string();
-            let value = it.get("Value").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let value = it
+                .get("Value")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
             if key.is_empty() {
                 None
             } else {
@@ -126,25 +130,25 @@ pub fn get_env_info() -> EnvInfo {
     }
     #[cfg(not(windows))]
     {
-    let shell = login_shell();
-    let out = std::process::Command::new(&shell)
-        .args(["-lc", "/usr/bin/env -0"])
-        .output();
-    let vars = match out {
-        Ok(o) => parse_env_nul(&String::from_utf8_lossy(&o.stdout)),
-        Err(_) => vec![],
-    };
-    let path_value = vars
-        .iter()
-        .find(|v| v.key == "PATH")
-        .map(|v| v.value.clone())
-        .unwrap_or_default();
-    let path_dirs = parse_path_dirs(&path_value);
-    EnvInfo {
-        shell,
-        vars,
-        path_dirs,
-    }
+        let shell = login_shell();
+        let out = std::process::Command::new(&shell)
+            .args(["-lc", "/usr/bin/env -0"])
+            .output();
+        let vars = match out {
+            Ok(o) => parse_env_nul(&String::from_utf8_lossy(&o.stdout)),
+            Err(_) => vec![],
+        };
+        let path_value = vars
+            .iter()
+            .find(|v| v.key == "PATH")
+            .map(|v| v.value.clone())
+            .unwrap_or_default();
+        let path_dirs = parse_path_dirs(&path_value);
+        EnvInfo {
+            shell,
+            vars,
+            path_dirs,
+        }
     }
 }
 
@@ -278,9 +282,17 @@ mod tests {
 
     #[test]
     fn test_sanitize_pkg_names() {
-        assert_eq!(sanitize_pkg_names(&["typescript".into(), "vue".into()]), vec!["typescript", "vue"]);
-        assert_eq!(sanitize_pkg_names(&["@vue/cli".into(), "lru-cache".into()]), vec!["@vue/cli", "lru-cache"]);
-        assert!(sanitize_pkg_names(&["bad name; rm -rf".into(), "".into(), "  ".into()]).is_empty());
+        assert_eq!(
+            sanitize_pkg_names(&["typescript".into(), "vue".into()]),
+            vec!["typescript", "vue"]
+        );
+        assert_eq!(
+            sanitize_pkg_names(&["@vue/cli".into(), "lru-cache".into()]),
+            vec!["@vue/cli", "lru-cache"]
+        );
+        assert!(
+            sanitize_pkg_names(&["bad name; rm -rf".into(), "".into(), "  ".into()]).is_empty()
+        );
         assert!(sanitize_pkg_names(&["a$(reboot)".into()]).is_empty());
     }
 
@@ -365,7 +377,11 @@ pub fn sanitize_pkg_names(names: &[String]) -> Vec<String> {
     names
         .iter()
         .map(|n| n.trim())
-        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || matches!(c, '@' | '-' | '_' | '.' | '/')))
+        .filter(|n| {
+            !n.is_empty()
+                && n.chars()
+                    .all(|c| c.is_alphanumeric() || matches!(c, '@' | '-' | '_' | '.' | '/'))
+        })
         .map(|n| n.to_string())
         .collect()
 }
@@ -380,7 +396,9 @@ pub fn npm_globals_upgrade(names: Vec<String>) -> Result<String, String> {
     if sanitized.is_empty() {
         return Err("包名非法".into());
     }
-    let Some(bin) = crate::util::find_binary("npm", false).or_else(|| crate::util::shell_which("npm")) else {
+    let Some(bin) =
+        crate::util::find_binary("npm", false).or_else(|| crate::util::shell_which("npm"))
+    else {
         return Err("未找到 npm".into());
     };
     let mut args: Vec<String> = vec!["install".into(), "-g".into()];
@@ -404,7 +422,9 @@ pub fn npm_globals_upgrade(names: Vec<String>) -> Result<String, String> {
 
 #[tauri::command(async)]
 pub fn npm_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
-    let Some(bin) = crate::util::find_binary("npm", false).or_else(|| crate::util::shell_which("npm")) else {
+    let Some(bin) =
+        crate::util::find_binary("npm", false).or_else(|| crate::util::shell_which("npm"))
+    else {
         return Err("未找到 npm".into());
     };
     let out = std::process::Command::new(bin)
@@ -428,14 +448,19 @@ pub fn parse_composer_globals(text: &str) -> Vec<NpmGlobal> {
             if !name.contains('/') {
                 return None;
             }
-            Some(NpmGlobal { name: name.to_string(), version: version.to_string() })
+            Some(NpmGlobal {
+                name: name.to_string(),
+                version: version.to_string(),
+            })
         })
         .collect()
 }
 
 #[tauri::command(async)]
 pub fn composer_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
-    let Some(bin) = crate::util::find_binary("composer", false).or_else(|| crate::util::shell_which("composer")) else {
+    let Some(bin) = crate::util::find_binary("composer", false)
+        .or_else(|| crate::util::shell_which("composer"))
+    else {
         return Err("未找到 Composer".into());
     };
     let out = std::process::Command::new(bin)
@@ -445,7 +470,9 @@ pub fn composer_globals_cmd() -> Result<Vec<NpmGlobal>, String> {
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
-    Ok(parse_composer_globals(&String::from_utf8_lossy(&out.stdout)))
+    Ok(parse_composer_globals(&String::from_utf8_lossy(
+        &out.stdout,
+    )))
 }
 
 #[cfg(test)]

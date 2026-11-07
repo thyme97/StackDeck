@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use crate::envs::{get_env_info, EnvInfo};
 use crate::services::CatalogGroup;
-use crate::sites::Site;
 use crate::settings::ServiceGroup;
+use crate::sites::Site;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -169,7 +169,10 @@ fn check_port_conflicts(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>
                                 &format!("port-conflict-{p}"),
                                 "warn",
                                 format!("端口 {} 被多个服务同时声明监听", p),
-                                format!("{} 与 {} 均声明使用端口 {}，请确认实际归属。", first, s.id, p),
+                                format!(
+                                    "{} 与 {} 均声明使用端口 {}，请确认实际归属。",
+                                    first, s.id, p
+                                ),
                                 None,
                                 None,
                             ));
@@ -197,7 +200,10 @@ fn check_path(env: &EnvInfo, out: &mut Vec<DiagnosticIssue>) {
             "path-missing",
             "info",
             format!("PATH 中有 {} 个失效目录", missing.len()),
-            format!("以下目录已不存在：{}。建议从 shell 配置中移除。", missing.join(", ")),
+            format!(
+                "以下目录已不存在：{}。建议从 shell 配置中移除。",
+                missing.join(", ")
+            ),
             Some("copy-path-hint"),
             None,
         ));
@@ -217,7 +223,10 @@ fn check_path(env: &EnvInfo, out: &mut Vec<DiagnosticIssue>) {
             "path-duplicate",
             "info",
             format!("PATH 中有 {} 个重复目录", dups.len()),
-            format!("以下目录重复出现：{}。建议在 shell 配置中合并去重。", dups.join(", ")),
+            format!(
+                "以下目录重复出现：{}。建议在 shell 配置中合并去重。",
+                dups.join(", ")
+            ),
             None,
             None,
         ));
@@ -262,7 +271,10 @@ fn check_host_duplicates(hosts_raw: &str, out: &mut Vec<DiagnosticIssue>) {
             "hosts-duplicate",
             "warn",
             format!("hosts 中有 {} 条重复条目", dups.len()),
-            format!("重复条目：{}。重复解析不影响结果但建议清理。", dups.join("；")),
+            format!(
+                "重复条目：{}。重复解析不影响结果但建议清理。",
+                dups.join("；")
+            ),
             None,
             None,
         ));
@@ -327,7 +339,9 @@ pub const BACKUPS_SIZE_WARN: u64 = 1024 * 1024 * 1024;
 
 /// 目录总大小（递归，纯函数式遍历）
 pub fn dir_size(dir: &std::path::Path) -> u64 {
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     let mut total = 0;
     for e in rd.flatten() {
         let Ok(md) = e.metadata() else { continue };
@@ -370,7 +384,9 @@ fn check_log_sizes(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIssue>) {
                 if !log.exists {
                     continue;
                 }
-                let Ok(md) = std::fs::metadata(&log.path) else { continue };
+                let Ok(md) = std::fs::metadata(&log.path) else {
+                    continue;
+                };
                 let size = md.len();
                 if size < LOG_SIZE_WARN {
                     continue;
@@ -527,7 +543,9 @@ fn check_port_attribution(
     let customs = custom_ports_map(overrides);
     for g in catalog {
         for svc in &g.services {
-            let Some(ports) = customs.get(&svc.id) else { continue };
+            let Some(ports) = customs.get(&svc.id) else {
+                continue;
+            };
             for pp in &svc.port_processes {
                 if !ports.contains(&pp.port) {
                     continue;
@@ -584,7 +602,11 @@ fn check_watched_ports(out: &mut Vec<DiagnosticIssue>) {
         return;
     }
     let listening: Vec<u16> = crate::ports::get_ports().iter().map(|e| e.port).collect();
-    let missing: Vec<u16> = watched.iter().filter(|p| !listening.contains(p)).copied().collect();
+    let missing: Vec<u16> = watched
+        .iter()
+        .filter(|p| !listening.contains(p))
+        .copied()
+        .collect();
     if missing.is_empty() {
         return;
     }
@@ -627,7 +649,8 @@ fn check_cron_backup(cron_raw: &str, out: &mut Vec<DiagnosticIssue>) {
         "cron-backup-stale",
         "info",
         title,
-        "计划任务是手工维护的重要资产，仅在保存时自动快照。建议立即生成当前快照（滚动保留 5 份）。".to_string(),
+        "计划任务是手工维护的重要资产，仅在保存时自动快照。建议立即生成当前快照（滚动保留 5 份）。"
+            .to_string(),
         if fix { Some("cron-snapshot-now") } else { None },
         None,
     ));
@@ -726,7 +749,12 @@ fn check_wildcard_listeners(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIs
 }
 
 /// 纯函数（M2）：单张证书 → 体检问题。过期=error，30 天内到期=warn，正常=None
-fn cert_issue(domain: &str, expired: bool, expiring_soon: bool, end_date: &str) -> Option<DiagnosticIssue> {
+fn cert_issue(
+    domain: &str,
+    expired: bool,
+    expiring_soon: bool,
+    end_date: &str,
+) -> Option<DiagnosticIssue> {
     if expired {
         Some(issue(
             "cert-expired",
@@ -801,7 +829,9 @@ pub fn health_weekly_rows(
 
 /// 周报 Markdown（纯函数）
 pub fn health_weekly_markdown(rows: &[(String, usize, usize, f64)], days: usize) -> String {
-    let mut out = String::from("# 服务健康周报\n\n| 服务 | 正常采样 | 停机次数 | 可用率 |\n| --- | --- | --- | --- |\n");
+    let mut out = String::from(
+        "# 服务健康周报\n\n| 服务 | 正常采样 | 停机次数 | 可用率 |\n| --- | --- | --- | --- |\n",
+    );
     for (name, ups, downs, rate) in rows {
         out.push_str(&format!("| {name} | {ups} | {downs} | {rate:.1}% |\n"));
     }
@@ -817,17 +847,26 @@ pub fn health_weekly_markdown(rows: &[(String, usize, usize, f64)], days: usize)
     let mut fail_n = 0usize;
     for e in &events {
         if e.source == "db-backup" && e.timestamp_ms >= cutoff {
-            if e.ok { ok_n += 1 } else { fail_n += 1 }
+            if e.ok {
+                ok_n += 1
+            } else {
+                fail_n += 1
+            }
         }
     }
     if ok_n + fail_n > 0 {
-        out.push_str(&format!("\n数据库备份（近 {days} 天）：成功 {ok_n} 次 / 失败 {fail_n} 次\n"));
+        out.push_str(&format!(
+            "\n数据库备份（近 {days} 天）：成功 {ok_n} 次 / 失败 {fail_n} 次\n"
+        ));
     }
     // M34：证书状态
     let certs = crate::certs::list_certs();
     if !certs.is_empty() {
         let expired = certs.iter().filter(|c| c.expired).count();
-        let soon = certs.iter().filter(|c| !c.expired && c.expiring_soon).count();
+        let soon = certs
+            .iter()
+            .filter(|c| !c.expired && c.expiring_soon)
+            .count();
         out.push_str(&format!(
             "\nSSL 证书：共 {} 张，正常 {}，30 天内到期 {}，已过期 {}\n",
             certs.len(),
@@ -964,22 +1003,46 @@ pub fn build_support_bundle_md() -> String {
     let mut out = String::from("# StackDeck 支持诊断包\n\n");
     // 系统
     let sys = crate::sysinfo::get_sysinfo();
-    let gb = |b: Option<u64>| b.map(|v| format!("{:.1} GB", v as f64 / 1024.0 / 1024.0)).unwrap_or_else(|| "-".into());
+    let gb = |b: Option<u64>| {
+        b.map(|v| format!("{:.1} GB", v as f64 / 1024.0 / 1024.0))
+            .unwrap_or_else(|| "-".into())
+    };
     out.push_str(&format!(
         "## 系统\n- CPU: {}\n- 内存: {} / {}\n- 负载: {} / {} / {}\n- 磁盘: {}\n\n",
-        sys.cpu_usage.map(|c| format!("{c:.1}%")).unwrap_or_else(|| "-".into()),
+        sys.cpu_usage
+            .map(|c| format!("{c:.1}%"))
+            .unwrap_or_else(|| "-".into()),
         gb(sys.mem_used),
         gb(sys.mem_total),
-        sys.load1.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
-        sys.load5.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
-        sys.load15.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
-        sys.disk_used_pct.map(|p| format!("{p:.0}% 已用")).unwrap_or_else(|| "-".into())
+        sys.load1
+            .map(|v| format!("{v:.2}"))
+            .unwrap_or_else(|| "-".into()),
+        sys.load5
+            .map(|v| format!("{v:.2}"))
+            .unwrap_or_else(|| "-".into()),
+        sys.load15
+            .map(|v| format!("{v:.2}"))
+            .unwrap_or_else(|| "-".into()),
+        sys.disk_used_pct
+            .map(|p| format!("{p:.0}% 已用"))
+            .unwrap_or_else(|| "-".into())
     ));
     // 体检
     let report = run_checks_inline();
-    out.push_str(&format!("## 体检\n健康分 {}，{} error / {} warn\n\n", report.score,
-        report.issues.iter().filter(|i| i.severity == "error").count(),
-        report.issues.iter().filter(|i| i.severity == "warn").count()));
+    out.push_str(&format!(
+        "## 体检\n健康分 {}，{} error / {} warn\n\n",
+        report.score,
+        report
+            .issues
+            .iter()
+            .filter(|i| i.severity == "error")
+            .count(),
+        report
+            .issues
+            .iter()
+            .filter(|i| i.severity == "warn")
+            .count()
+    ));
     for i in &report.issues {
         out.push_str(&format!("- [{}] {}\n", i.severity.to_uppercase(), i.title));
     }
@@ -991,7 +1054,13 @@ pub fn build_support_bundle_md() -> String {
     } else {
         out.push_str("## SSL 证书\n| 域名 | 到期时间 | 状态 |\n| --- | --- | --- |\n");
         for c in &certs {
-            let status = if c.expired { "已过期" } else if c.expiring_soon { "30 天内到期" } else { "正常" };
+            let status = if c.expired {
+                "已过期"
+            } else if c.expiring_soon {
+                "30 天内到期"
+            } else {
+                "正常"
+            };
             out.push_str(&format!("| {} | {} | {} |\n", c.domain, c.end_date, status));
         }
         out.push('\n');
@@ -1035,7 +1104,12 @@ pub fn build_support_bundle_md() -> String {
     let mut log_tails: Vec<(String, String)> = vec![];
     for g in &catalog {
         for s in &g.services {
-            out.push_str(&format!("| {} | {} | {} |\n", s.id, if s.running { "●" } else { "○" }, s.version.as_deref().unwrap_or("-")));
+            out.push_str(&format!(
+                "| {} | {} | {} |\n",
+                s.id,
+                if s.running { "●" } else { "○" },
+                s.version.as_deref().unwrap_or("-")
+            ));
             if s.running {
                 if let Some(log) = s.logs.iter().find(|l| l.exists) {
                     if let Ok(text) = crate::files::tail_file(log.path.clone(), Some(15)) {
@@ -1058,7 +1132,8 @@ fn run_checks_inline() -> DiagnosticReport {
     let sites = crate::sites::load_sites(&crate::mcp_data_dir().join("sites.json"));
     let groups = crate::settings::load_groups(&crate::mcp_data_dir());
     let env = get_env_info();
-    let hosts_raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
+    let hosts_raw =
+        std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
     let disk_free = disk_free_bytes("/");
     let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
     let cron_raw = std::process::Command::new(crate::crontab::crontab_bin())
@@ -1068,7 +1143,9 @@ fn run_checks_inline() -> DiagnosticReport {
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    run_checks(&catalog, &sites, &groups, &env, &hosts_raw, disk_free, &overrides, &cron_raw, None)
+    run_checks(
+        &catalog, &sites, &groups, &env, &hosts_raw, disk_free, &overrides, &cron_raw, None,
+    )
 }
 
 /// 诊断包另存为（M13）：生成内容写入用户指定路径
@@ -1092,7 +1169,9 @@ pub fn support_bundle() -> Result<String, String> {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let (y, m, d, hh, mm, _) = ymd_hms(now);
-    let path = dir.join(format!("support-bundle-{y:04}{m:02}{d:02}-{hh:02}{mm:02}.md"));
+    let path = dir.join(format!(
+        "support-bundle-{y:04}{m:02}{d:02}-{hh:02}{mm:02}.md"
+    ));
     std::fs::write(&path, &md).map_err(|e| format!("写入失败: {e}"))?;
     Ok(path.to_string_lossy().into_owned())
 }
@@ -1103,7 +1182,8 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
     let sites = crate::sites::load_sites(&crate::mcp_data_dir().join("sites.json"));
     let groups = crate::settings::load_groups(&crate::mcp_data_dir());
     let env = get_env_info();
-    let hosts_raw = std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
+    let hosts_raw =
+        std::fs::read_to_string(crate::util::platform::hosts_path()).unwrap_or_default();
     let disk_free = disk_free_bytes("/");
     let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
     let certs_dir = crate::mcp_data_dir().join("sites").join("certs");
@@ -1214,13 +1294,16 @@ pub fn diff_checkup_reports(md_a: &str, md_b: &str) -> CheckupDiff {
 #[tauri::command(async)]
 pub fn checkup_diff_report(name_a: String, name_b: String) -> Result<CheckupDiff, String> {
     let ok = |n: &str| {
-        (n.starts_with("checkup-") || n.starts_with("auto-checkup-")) && n.ends_with(".md") && !n.contains('/')
+        (n.starts_with("checkup-") || n.starts_with("auto-checkup-"))
+            && n.ends_with(".md")
+            && !n.contains('/')
     };
     if !ok(&name_a) || !ok(&name_b) {
         return Err("非法报告名".into());
     }
     let dir = crate::mcp_data_dir().join("reports");
-    let read = |n: &str| std::fs::read_to_string(dir.join(n)).map_err(|e| format!("读取 {n} 失败: {e}"));
+    let read =
+        |n: &str| std::fs::read_to_string(dir.join(n)).map_err(|e| format!("读取 {n} 失败: {e}"));
     let md_a = read(&name_a)?;
     let md_b = read(&name_b)?;
     Ok(diff_checkup_reports(&md_a, &md_b))
@@ -1242,7 +1325,10 @@ pub fn selfheal_report_export() -> Result<String, String> {
     for e in &events {
         // timestamp_ms → yyyymm 与本月比对
         let (ey, em, _ed, _eh, _emi, _es) = ymd_hms(e.timestamp_ms / 1000);
-        if e.source == "watchdog" && e.action.contains("auto restart") && format!("{ey:04}-{em:02}") == month_prefix {
+        if e.source == "watchdog"
+            && e.action.contains("auto restart")
+            && format!("{ey:04}-{em:02}") == month_prefix
+        {
             count += 1;
             lines.push(format!(
                 "- {} · **{}** — {}（{}）\n",
@@ -1258,7 +1344,8 @@ pub fn selfheal_report_export() -> Result<String, String> {
     }
     lines.insert(1, format!("自动恢复 **{}** 次\n\n", count));
     let md = lines.join("");
-    let path = save_checkup_report_named(&format!("selfheal-{}", month_prefix.replace('-', "")), &md)?;
+    let path =
+        save_checkup_report_named(&format!("selfheal-{}", month_prefix.replace('-', "")), &md)?;
     Ok(path)
 }
 
@@ -1281,7 +1368,11 @@ fn fmt_ts_ms(ms: u64) -> String {
 /// brew 不存在或命令失败时静默跳过（与磁盘检查同级容错）
 /// 站点 SSL 证书文件缺失检查（M132）：ssl 启用且启用的站点，.pem/.key 必须存在
 /// 修复走 regen-cert（mkcert 重新生成）；certs_dir 传 None 时跳过（测试）
-fn check_site_certs(sites: &[Site], certs_dir: Option<&std::path::Path>, out: &mut Vec<DiagnosticIssue>) {
+fn check_site_certs(
+    sites: &[Site],
+    certs_dir: Option<&std::path::Path>,
+    out: &mut Vec<DiagnosticIssue>,
+) {
     let Some(dir) = certs_dir else {
         return;
     };
@@ -1340,7 +1431,6 @@ fn check_outdated_services(catalog: &[CatalogGroup], out: &mut Vec<DiagnosticIss
     }
 }
 
-
 /// 导出文件列表（M84）：reports/ 全部导出产物
 #[tauri::command(async)]
 pub fn reports_list() -> Vec<ReportEntry> {
@@ -1369,7 +1459,6 @@ pub fn reports_delete(paths: Vec<String>) -> Result<u32, String> {
     }
     Ok(n)
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -1541,10 +1630,7 @@ mod tests {
 
     #[test]
     fn test_group_missing_member() {
-        let catalog = [group(
-            "g",
-            json!([svc_json("mysql", false, false, vec![])]),
-        )];
+        let catalog = [group("g", json!([svc_json("mysql", false, false, vec![])]))];
         let groups = vec![ServiceGroup {
             id: "g1".into(),
             name: "dev".into(),
@@ -1608,11 +1694,26 @@ mod tests {
     fn test_check_path_duplicates() {
         let env = crate::envs::EnvInfo {
             path_dirs: vec![
-                crate::envs::PathDir { dir: "/opt/homebrew/bin".into(), exists: true },
-                crate::envs::PathDir { dir: "/opt/homebrew/bin".into(), exists: true },
-                crate::envs::PathDir { dir: "/usr/local/bin".into(), exists: true },
-                crate::envs::PathDir { dir: "/usr/local/bin".into(), exists: true },
-                crate::envs::PathDir { dir: "/usr/local/bin".into(), exists: true },
+                crate::envs::PathDir {
+                    dir: "/opt/homebrew/bin".into(),
+                    exists: true,
+                },
+                crate::envs::PathDir {
+                    dir: "/opt/homebrew/bin".into(),
+                    exists: true,
+                },
+                crate::envs::PathDir {
+                    dir: "/usr/local/bin".into(),
+                    exists: true,
+                },
+                crate::envs::PathDir {
+                    dir: "/usr/local/bin".into(),
+                    exists: true,
+                },
+                crate::envs::PathDir {
+                    dir: "/usr/local/bin".into(),
+                    exists: true,
+                },
             ],
             ..Default::default()
         };
@@ -1622,12 +1723,19 @@ mod tests {
             .iter()
             .find(|i| i.id == "path-duplicate")
             .expect("应有重复条目 issue");
-        assert!(dup.title.contains("2 个重复目录"), "3 次出现算 1 个重复: {}", dup.title);
+        assert!(
+            dup.title.contains("2 个重复目录"),
+            "3 次出现算 1 个重复: {}",
+            dup.title
+        );
         assert!(dup.detail.contains("/usr/local/bin"));
         assert!(dup.detail.contains("/opt/homebrew/bin"));
         // 无重复 → 无该 issue
         let env2 = crate::envs::EnvInfo {
-            path_dirs: vec![crate::envs::PathDir { dir: "/a".into(), exists: true }],
+            path_dirs: vec![crate::envs::PathDir {
+                dir: "/a".into(),
+                exists: true,
+            }],
             ..Default::default()
         };
         let mut out2 = vec![];
@@ -1639,14 +1747,20 @@ mod tests {
     fn test_check_override_paths() {
         let mut overrides = std::collections::HashMap::new();
         let mut fields = std::collections::HashMap::new();
-        fields.insert("dataDir".to_string(), "/tmp/stackdeck-diag-test-exists".to_string());
+        fields.insert(
+            "dataDir".to_string(),
+            "/tmp/stackdeck-diag-test-exists".to_string(),
+        );
         overrides.insert("minio".to_string(), fields);
         std::fs::create_dir_all("/tmp/stackdeck-diag-test-exists").unwrap();
         let mut out = vec![];
         check_override_paths(&overrides, &mut out);
         assert!(out.is_empty()); // 存在 → 无问题
         let mut fields2 = std::collections::HashMap::new();
-        fields2.insert("logFile".to_string(), "~/stackdeck-diag-test-missing.log".to_string());
+        fields2.insert(
+            "logFile".to_string(),
+            "~/stackdeck-diag-test-missing.log".to_string(),
+        );
         overrides.insert("redis".to_string(), fields2);
         check_override_paths(&overrides, &mut out);
         assert_eq!(out.len(), 1);
@@ -1767,7 +1881,11 @@ mod tests {
     fn test_prune_prefixed() {
         let dir = std::env::temp_dir().join(format!("stackdeck-autock-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        for n in ["auto-checkup-20260101.md", "auto-checkup-20260102.md", "auto-checkup-20260103.md"] {
+        for n in [
+            "auto-checkup-20260101.md",
+            "auto-checkup-20260102.md",
+            "auto-checkup-20260103.md",
+        ] {
             std::fs::write(dir.join(n), "x").unwrap();
         }
         std::fs::write(dir.join("checkup-20260104-120000.md"), "x").unwrap(); // 手动报告不动
@@ -1797,7 +1915,10 @@ mod tests {
         let md = auto_report_markdown(&report);
         assert!(md.contains("80 / 100"));
         assert!(md.contains("[warn] 标题"));
-        let empty = DiagnosticReport { score: 100, issues: vec![] };
+        let empty = DiagnosticReport {
+            score: 100,
+            issues: vec![],
+        };
         assert!(auto_report_markdown(&empty).contains("未发现问题"));
     }
 
@@ -1810,15 +1931,22 @@ mod tests {
 
     #[test]
     fn test_parse_brewfile_and_diff() {
-        let old = parse_brewfile("# comment\nbrew \"ffmpeg\"\nbrew \"redis\"\ncask \"iterm2\"\ntap \"minio/aistor\"\n");
+        let old = parse_brewfile(
+            "# comment\nbrew \"ffmpeg\"\nbrew \"redis\"\ncask \"iterm2\"\ntap \"minio/aistor\"\n",
+        );
         assert_eq!(old.len(), 4);
         assert!(old.contains(&("brew".into(), "ffmpeg".into())));
         assert!(old.contains(&("tap".into(), "minio/aistor".into())));
-        let new = parse_brewfile("brew \"ffmpeg\", args: [\"with-foo\"]\nbrew \"nginx\"\ncask \"iterm2\"\n");
+        let new = parse_brewfile(
+            "brew \"ffmpeg\", args: [\"with-foo\"]\nbrew \"nginx\"\ncask \"iterm2\"\n",
+        );
         assert_eq!(new.len(), 3);
         let (added, removed) = diff_brew_snapshots(&old, &new);
         assert_eq!(added, vec!["brew:nginx".to_string()]);
-        assert_eq!(removed, vec!["brew:redis".to_string(), "tap:minio/aistor".to_string()]);
+        assert_eq!(
+            removed,
+            vec!["brew:redis".to_string(), "tap:minio/aistor".to_string()]
+        );
         // 空输入
         assert!(parse_brewfile("").is_empty());
         assert!(parse_brewfile("# only comment").is_empty());
@@ -1826,7 +1954,10 @@ mod tests {
 
     #[test]
     fn test_parse_score_line() {
-        assert_eq!(parse_score_line("# StackDeck 自动体检\n\n健康分：**100 / 100**\n"), Some(100));
+        assert_eq!(
+            parse_score_line("# StackDeck 自动体检\n\n健康分：**100 / 100**\n"),
+            Some(100)
+        );
         assert_eq!(parse_score_line("健康分：**87 / 100**"), Some(87));
         assert_eq!(parse_score_line("没有分数"), None);
         assert_eq!(parse_score_line(""), None);
@@ -1854,7 +1985,11 @@ mod tests {
                 listening_ports: vec![],
                 port_processes: pps,
                 configs: vec![],
-                logs: vec![PathInfo { path: String::new(), is_dir: false, exists: false }],
+                logs: vec![PathInfo {
+                    path: String::new(),
+                    is_dir: false,
+                    exists: false,
+                }],
                 binaries: vec![],
                 web_url: None,
                 custom: false,
@@ -1862,17 +1997,35 @@ mod tests {
             }],
         };
         // 归属未知 → 1 条 info
-        let catalog = [mk("redis", vec![PortProcess { port: 9002, process: String::new() }])];
+        let catalog = [mk(
+            "redis",
+            vec![PortProcess {
+                port: 9002,
+                process: String::new(),
+            }],
+        )];
         let mut out = vec![];
         check_port_attribution(&catalog, &overrides, &mut out);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].id, "port-attribution-redis-9002");
         // 归属明确 / 非登记端口 → 0
-        let catalog2 = [mk("redis", vec![PortProcess { port: 9002, process: "redis-server".into() }])];
+        let catalog2 = [mk(
+            "redis",
+            vec![PortProcess {
+                port: 9002,
+                process: "redis-server".into(),
+            }],
+        )];
         let mut out2 = vec![];
         check_port_attribution(&catalog2, &overrides, &mut out2);
         assert!(out2.is_empty());
-        let catalog3 = [mk("redis", vec![PortProcess { port: 7777, process: String::new() }])];
+        let catalog3 = [mk(
+            "redis",
+            vec![PortProcess {
+                port: 7777,
+                process: String::new(),
+            }],
+        )];
         let mut out3 = vec![];
         check_port_attribution(&catalog3, &overrides, &mut out3);
         assert!(out3.is_empty());
@@ -1887,7 +2040,10 @@ mod tests {
         std::fs::write(dir.join("sub/b.txt"), "01234567890123456789").unwrap(); // 20B
         assert_eq!(dir_size(&dir), 30);
         // 不存在的目录 → 0
-        assert_eq!(dir_size(&std::env::temp_dir().join("stackdeck-dirsize-none")), 0);
+        assert_eq!(
+            dir_size(&std::env::temp_dir().join("stackdeck-dirsize-none")),
+            0
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1906,30 +2062,34 @@ mod tests {
             is_dir: false,
             exists,
         };
-        let mk_svc = |id: &str, logs: Vec<crate::services::PathInfo>| crate::services::ServiceInfo {
-            id: id.into(),
-            group: "g".into(),
-            kind: "service".into(),
-            brew_name: None,
-            installed: true,
-            version: None,
-            brew_state: "started".into(),
-            running: true,
-            ports: vec![],
-            listening_ports: vec![],
-            port_processes: vec![],
-            configs: vec![],
-            logs,
-            binaries: vec![],
-            web_url: None,
-            custom: false,
-            error: None,
-        };
+        let mk_svc =
+            |id: &str, logs: Vec<crate::services::PathInfo>| crate::services::ServiceInfo {
+                id: id.into(),
+                group: "g".into(),
+                kind: "service".into(),
+                brew_name: None,
+                installed: true,
+                version: None,
+                brew_state: "started".into(),
+                running: true,
+                ports: vec![],
+                listening_ports: vec![],
+                port_processes: vec![],
+                configs: vec![],
+                logs,
+                binaries: vec![],
+                web_url: None,
+                custom: false,
+                error: None,
+            };
         let catalog = [crate::services::CatalogGroup {
             key: "g".into(),
             services: vec![
                 mk_svc("big", vec![mk_log(big.to_string_lossy().as_ref(), true)]),
-                mk_svc("small", vec![mk_log(small.to_string_lossy().as_ref(), true)]),
+                mk_svc(
+                    "small",
+                    vec![mk_log(small.to_string_lossy().as_ref(), true)],
+                ),
                 mk_svc("missing", vec![mk_log("/no/such.log", false)]),
             ],
         }];
@@ -2071,7 +2231,14 @@ pub(crate) fn ymd_hms(ts: u64) -> (i64, i64, i64, u32, u32, u32) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    (y, m, d, (secs / 3600) as u32, ((secs % 3600) / 60) as u32, (secs % 60) as u32)
+    (
+        y,
+        m,
+        d,
+        (secs / 3600) as u32,
+        ((secs % 3600) / 60) as u32,
+        (secs % 60) as u32,
+    )
 }
 
 /// 自动体检报告 Markdown（后端精简版：健康分 + 问题清单 + 生成时间）
@@ -2102,7 +2269,9 @@ pub fn auto_report_markdown(report: &DiagnosticReport) -> String {
 
 /// 滚动清理（通用）：只保留最近 limit 份 `<prefix>*<ext>`（文件名排序取最新，返回删除数）
 pub fn prune_prefixed(dir: &std::path::Path, prefix: &str, ext: &str, limit: usize) -> usize {
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     let mut names: Vec<String> = rd
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
@@ -2171,7 +2340,12 @@ pub fn brew_snapshot_daily() -> Result<Option<(String, String)>, String> {
                 p.file_name()
                     .and_then(|n| n.to_str())
                     .map(|n| {
-                        let today = format!("Brewfile-{:04}{:02}{:02}", ymd_hms(ts).0, ymd_hms(ts).1, ymd_hms(ts).2);
+                        let today = format!(
+                            "Brewfile-{:04}{:02}{:02}",
+                            ymd_hms(ts).0,
+                            ymd_hms(ts).1,
+                            ymd_hms(ts).2
+                        );
                         n.starts_with("Brewfile-") && n != today.as_str()
                     })
                     .unwrap_or(false)
@@ -2185,7 +2359,8 @@ pub fn brew_snapshot_daily() -> Result<Option<(String, String)>, String> {
             std::fs::read_to_string(&prev),
             std::fs::read_to_string(&path),
         ) {
-            let (added, removed) = diff_brew_snapshots(&parse_brewfile(&old_text), &parse_brewfile(&new_text));
+            let (added, removed) =
+                diff_brew_snapshots(&parse_brewfile(&old_text), &parse_brewfile(&new_text));
             if !added.is_empty() || !removed.is_empty() {
                 change = format!("+{} -{}", added.len(), removed.len());
             }
@@ -2260,8 +2435,16 @@ pub fn auto_checkup_daily() -> Result<Option<(String, u32, usize)>, String> {
     let md = auto_report_markdown(&report);
     std::fs::write(&path, &md).map_err(|e| format!("写入失败: {e}"))?;
     prune_auto_checkups(&dir, 10);
-    let errors = report.issues.iter().filter(|i| i.severity == "error").count();
-    Ok(Some((path.to_string_lossy().into_owned(), report.score, errors)))
+    let errors = report
+        .issues
+        .iter()
+        .filter(|i| i.severity == "error")
+        .count();
+    Ok(Some((
+        path.to_string_lossy().into_owned(),
+        report.score,
+        errors,
+    )))
 }
 
 // ---------------------------------------------------------------------------
@@ -2281,9 +2464,15 @@ pub struct ReportEntry {
 /// 列出 reports/ 下的体检报告（mtime 倒序，名称倒序破平）
 /// CLN-1：生成类报告名判定（用户手动导出的 crontab-/export 等不参与自动清理）
 pub fn is_cleanable_report(name: &str) -> bool {
-    ["checkup-", "auto-checkup-", "weekly-", "selfheal-", "bundle-"]
-        .iter()
-        .any(|p| name.starts_with(p))
+    [
+        "checkup-",
+        "auto-checkup-",
+        "weekly-",
+        "selfheal-",
+        "bundle-",
+    ]
+    .iter()
+    .any(|p| name.starts_with(p))
 }
 
 /// CLN-1：清理 N 天前的生成类报告（天数下限 7 防误删；返回删除份数与释放字节）
@@ -2300,7 +2489,9 @@ pub fn cleanup_old_reports(days: Option<u32>) -> Result<serde_json::Value, Strin
     let mut freed: u64 = 0;
     if let Ok(rd) = std::fs::read_dir(&dir) {
         for e in rd.flatten() {
-            let Some(name) = e.file_name().into_string().ok() else { continue };
+            let Some(name) = e.file_name().into_string().ok() else {
+                continue;
+            };
             if !is_cleanable_report(&name) {
                 continue;
             }
@@ -2324,12 +2515,16 @@ pub fn cleanup_old_reports(days: Option<u32>) -> Result<serde_json::Value, Strin
 }
 
 pub fn list_reports_in(dir: &std::path::Path) -> Vec<ReportEntry> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
     let mut out: Vec<ReportEntry> = rd
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            if !(name.starts_with("checkup-") || name.starts_with("auto-checkup-")) || !name.ends_with(".md") {
+            if !(name.starts_with("checkup-") || name.starts_with("auto-checkup-"))
+                || !name.ends_with(".md")
+            {
                 return None;
             }
             let md = e.metadata().ok()?;
@@ -2376,7 +2571,9 @@ pub fn parse_score_line(text: &str) -> Option<u32> {
 
 /// 历史健康分（按日期升序，最近 14 份）
 pub fn parse_checkup_scores(dir: &std::path::Path) -> Vec<CheckupScore> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
     let mut files: Vec<String> = rd
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
@@ -2392,7 +2589,9 @@ pub fn parse_checkup_scores(dir: &std::path::Path) -> Vec<CheckupScore> {
         else {
             continue;
         };
-        let Ok(text) = std::fs::read_to_string(dir.join(&name)) else { continue };
+        let Ok(text) = std::fs::read_to_string(dir.join(&name)) else {
+            continue;
+        };
         if let Some(score) = parse_score_line(&text) {
             out.push(CheckupScore { date, score });
         }
@@ -2490,7 +2689,11 @@ mod bundle_tests {
         assert!(v.get("generatedAt").is_some());
         assert!(v.get("os").is_some());
         assert!(v.get("checkup").and_then(|c| c.get("score")).is_some());
-        assert!(v.get("services").and_then(|s| s.as_array()).map(|a| !a.is_empty()).unwrap_or(false));
+        assert!(v
+            .get("services")
+            .and_then(|s| s.as_array())
+            .map(|a| !a.is_empty())
+            .unwrap_or(false));
         assert!(v.get("recentEvents").is_some());
         let _ = std::fs::remove_file(&path);
     }

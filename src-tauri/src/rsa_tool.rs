@@ -7,11 +7,11 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use rsa::pkcs1::DecodeRsaPrivateKey as _;
+use rsa::pkcs1v15::{Signature, SigningKey, VerifyingKey};
+use rsa::pkcs8::DecodePublicKey as _;
 use rsa::pkcs8::EncodePrivateKey as _;
 use rsa::pkcs8::EncodePublicKey as _;
 use rsa::pkcs8::LineEnding;
-use rsa::pkcs8::DecodePublicKey as _;
-use rsa::pkcs1v15::{Signature, SigningKey, VerifyingKey};
 use rsa::signature::{SignatureEncoding, Signer, Verifier};
 use rsa::{RsaPrivateKey, RsaPublicKey};
 use sha2::Sha256;
@@ -62,7 +62,8 @@ pub fn encrypt(text: &str, public_pem: &str) -> Result<String, String> {
 /// 私钥解密（base64 密文）→ 明文
 pub fn decrypt(cipher_b64: &str, private_pem: &str) -> Result<String, String> {
     let priv_key = parse_private_key(private_pem)?;
-    let data = B64.decode(cipher_b64.trim())
+    let data = B64
+        .decode(cipher_b64.trim())
         .map_err(|e| format!("base64 解码失败: {e}"))?;
     let pt = priv_key
         .decrypt(rsa::Pkcs1v15Encrypt, &data)
@@ -82,10 +83,11 @@ pub fn sign(text: &str, private_pem: &str) -> Result<String, String> {
 /// 公钥验签 → 是否有效
 pub fn verify(text: &str, signature_b64: &str, public_pem: &str) -> Result<bool, String> {
     let pub_key = parse_public_key(public_pem)?;
-    let sig_bytes = B64.decode(signature_b64.trim())
+    let sig_bytes = B64
+        .decode(signature_b64.trim())
         .map_err(|e| format!("签名 base64 解码失败: {e}"))?;
-    let sig = Signature::try_from(sig_bytes.as_slice())
-        .map_err(|e| format!("签名格式非法: {e}"))?;
+    let sig =
+        Signature::try_from(sig_bytes.as_slice()).map_err(|e| format!("签名格式非法: {e}"))?;
     let verifying = VerifyingKey::<Sha256>::new(pub_key);
     Ok(verifying.verify(text.as_bytes(), &sig).is_ok())
 }

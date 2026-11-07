@@ -50,7 +50,9 @@ fn walk(
     entries: &mut usize,
     top: &mut Vec<BigFile>,
 ) -> (u64, bool) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return (0, false) };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return (0, false);
+    };
     let mut total = 0u64;
     let mut truncated = false;
     for e in rd.flatten() {
@@ -114,7 +116,6 @@ pub fn overview() -> DiskOverview {
     }
 }
 
-
 // ---------- 安全清理（F12）：移到废纸篓 ----------
 
 /// 路径白名单校验（纯函数）：必须在候选缓存目录之内（且不是目录本身）
@@ -164,13 +165,15 @@ pub fn disk_trash(paths: Vec<String>) -> Result<(u64, Vec<String>), String> {
             failed.push(format!("{p}（不在缓存白名单内）"));
             continue;
         }
-        let meta = std::fs::metadata(p).map(|m| {
-            if m.is_dir() {
-                crate::diagnostics::dir_size(&std::path::PathBuf::from(p))
-            } else {
-                m.len()
-            }
-        }).unwrap_or(0);
+        let meta = std::fs::metadata(p)
+            .map(|m| {
+                if m.is_dir() {
+                    crate::diagnostics::dir_size(&std::path::PathBuf::from(p))
+                } else {
+                    m.len()
+                }
+            })
+            .unwrap_or(0);
         let out = trash_one(p).map_err(|e| format!("执行失败: {e}"))?;
         if out.status.success() {
             freed += meta;
@@ -200,7 +203,9 @@ mod tests {
     #[test]
     fn test_trash_whitelist() {
         let (root, _) = candidate_dirs()[0].clone();
-        assert!(is_under_candidates(&format!("{root}/Homebrew/api/x.tar.gz")));
+        assert!(is_under_candidates(&format!(
+            "{root}/Homebrew/api/x.tar.gz"
+        )));
         assert!(!is_under_candidates(&root)); // 目录本身
         assert!(!is_under_candidates("/etc/passwd"));
         assert!(!is_under_candidates(&format!("{}-evil/x", root))); // 前缀相近不同目录
@@ -210,9 +215,21 @@ mod tests {
 
     #[test]
     fn test_merge_top() {
-        let a = BigFile { path: "/a".into(), size: 100, class: "caches".into() };
-        let b = BigFile { path: "/b".into(), size: 300, class: "logs".into() };
-        let c = BigFile { path: "/c".into(), size: 200, class: "npm".into() };
+        let a = BigFile {
+            path: "/a".into(),
+            size: 100,
+            class: "caches".into(),
+        };
+        let b = BigFile {
+            path: "/b".into(),
+            size: 300,
+            class: "logs".into(),
+        };
+        let c = BigFile {
+            path: "/c".into(),
+            size: 200,
+            class: "npm".into(),
+        };
         let top = merge_top(vec![a.clone(), b.clone(), c.clone()], 2);
         assert_eq!(top.len(), 2);
         assert_eq!(top[0].path, "/b");

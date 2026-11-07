@@ -107,7 +107,10 @@ pub fn pkcs7_unpad(data: &[u8]) -> Result<&[u8], String> {
     if pad == 0 || pad > 16 || data.len() < pad {
         return Err("PKCS7 填充非法".into());
     }
-    if data[data.len() - pad..].iter().any(|b| (*b as usize) != pad) {
+    if data[data.len() - pad..]
+        .iter()
+        .any(|b| (*b as usize) != pad)
+    {
         return Err("PKCS7 填充非法".into());
     }
     Ok(&data[..data.len() - pad])
@@ -134,7 +137,8 @@ pub fn cbc_encrypt(text: &str, key_hex: &str, iv_hex: &str) -> Result<String, St
 /// CBC 解密：密文自带 IV 时优先，否则用显式 IV
 pub fn cbc_decrypt(cipher_b64: &str, key_hex: &str, iv_hex: &str) -> Result<String, String> {
     let key = parse_key(key_hex)?;
-    let data = B64.decode(cipher_b64.trim())
+    let data = B64
+        .decode(cipher_b64.trim())
         .map_err(|e| format!("base64 解码失败: {e}"))?;
     if data.len() < 32 || (data.len() - 16) % 16 != 0 {
         return Err("密文长度不合法（需 IV + 整块密文）".into());
@@ -173,7 +177,8 @@ pub fn ecb_encrypt(text: &str, key_hex: &str) -> Result<String, String> {
 /// ECB 解密
 pub fn ecb_decrypt(cipher_b64: &str, key_hex: &str) -> Result<String, String> {
     let key = parse_key(key_hex)?;
-    let mut data = B64.decode(cipher_b64.trim())
+    let mut data = B64
+        .decode(cipher_b64.trim())
         .map_err(|e| format!("base64 解码失败: {e}"))?;
     if data.is_empty() || !data.len().is_multiple_of(16) {
         return Err("密文长度必须是 16 的倍数".into());
@@ -214,7 +219,11 @@ mod tests {
             for (b, p) in chunk.iter_mut().zip(prev.iter()) {
                 *b ^= p;
             }
-            encrypt_block(&parse_key(key).unwrap(), GenericArray::from_mut_slice(chunk)).unwrap();
+            encrypt_block(
+                &parse_key(key).unwrap(),
+                GenericArray::from_mut_slice(chunk),
+            )
+            .unwrap();
             prev.copy_from_slice(chunk);
         }
         assert_eq!(encode_hex(&data), expect);
@@ -290,7 +299,11 @@ pub fn aes_cbc_encrypt(text: String, key_hex: String, iv_hex: String) -> Result<
 }
 
 #[tauri::command(async)]
-pub fn aes_cbc_decrypt(cipher_b64: String, key_hex: String, iv_hex: String) -> Result<String, String> {
+pub fn aes_cbc_decrypt(
+    cipher_b64: String,
+    key_hex: String,
+    iv_hex: String,
+) -> Result<String, String> {
     cbc_decrypt(&cipher_b64, &key_hex, &iv_hex)
 }
 

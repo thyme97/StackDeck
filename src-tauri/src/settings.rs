@@ -29,8 +29,8 @@ pub struct ServiceGroup {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
-    pub theme: String,   // dark | light | system
-    pub locale: String,  // zh | en
+    pub theme: String,  // dark | light | system
+    pub locale: String, // zh | en
     pub refresh_sec: u32,
     /// 应用级环境变量覆盖：注入到项目 dev server 启动进程（不动 shell profile）
     pub env_overrides: std::collections::HashMap<String, String>,
@@ -67,7 +67,8 @@ pub struct Settings {
     pub share_dir: String,
     /// 服务自定义覆盖（id → 字段名 → 值；schema 见 catalog::override_schema）
     #[serde(default)]
-    pub service_overrides: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    pub service_overrides:
+        std::collections::HashMap<String, std::collections::HashMap<String, String>>,
     /// 服务备注（id → 文本；详情信息 tab 编辑）
     #[serde(default)]
     pub service_notes: std::collections::HashMap<String, String>,
@@ -185,7 +186,12 @@ pub fn init(app: &AppHandle) -> SettingsState {
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
     // 旧版本用「空数组 = 全部显示」，统一迁移为 None，避免升级后全隐藏
-    if value.enabled_services.as_ref().map(|v| v.is_empty()).unwrap_or(false) {
+    if value
+        .enabled_services
+        .as_ref()
+        .map(|v| v.is_empty())
+        .unwrap_or(false)
+    {
         value.enabled_services = None;
     }
     SettingsState {
@@ -294,7 +300,9 @@ pub fn list_backups() -> Vec<BackupEntry> {
 }
 
 pub fn list_backups_in(dir: &std::path::Path) -> Vec<BackupEntry> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
     let mut out: Vec<BackupEntry> = rd
         .flatten()
         .filter_map(|e| {
@@ -326,9 +334,7 @@ pub fn list_backups_in(dir: &std::path::Path) -> Vec<BackupEntry> {
 pub fn delete_backup(path: String) -> Result<usize, String> {
     let dir = backups_dir();
     let p = std::path::Path::new(&path);
-    let canonical = p
-        .canonicalize()
-        .map_err(|e| format!("文件不存在: {e}"))?;
+    let canonical = p.canonicalize().map_err(|e| format!("文件不存在: {e}"))?;
     let dir_canonical = std::fs::create_dir_all(&dir)
         .map(|_| dir.canonicalize().unwrap_or(dir.clone()))
         .map_err(|e| e.to_string())?;
@@ -565,9 +571,7 @@ pub fn merge_ports(def_ports: &[u16], extra: &[u16]) -> Vec<u16> {
 
 /// 服务排序纯函数：按 order 索引排，未列出的保尾随原相对顺序（单测）
 pub fn order_services<'a>(mut list: Vec<&'a str>, order: &[String]) -> Vec<&'a str> {
-    list.sort_by_key(|id| {
-        order.iter().position(|o| o == id).unwrap_or(usize::MAX)
-    });
+    list.sort_by_key(|id| order.iter().position(|o| o == id).unwrap_or(usize::MAX));
     list
 }
 
@@ -687,7 +691,16 @@ pub fn load_notify(dir: &std::path::Path) -> (String, String) {
     std::fs::read_to_string(dir.join("settings.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
-        .map(|s| (s.notify_webhook, if s.notify_webhook_kind.is_empty() { "feishu".into() } else { s.notify_webhook_kind }))
+        .map(|s| {
+            (
+                s.notify_webhook,
+                if s.notify_webhook_kind.is_empty() {
+                    "feishu".into()
+                } else {
+                    s.notify_webhook_kind
+                },
+            )
+        })
         .unwrap_or_default()
 }
 
@@ -725,7 +738,11 @@ pub fn finish_first_run(theme: String, locale: String) -> Result<(), String> {
     if p.exists() {
         return Ok(()); // 已有设置不动
     }
-    let s = Settings { theme, locale, ..Settings::default() };
+    let s = Settings {
+        theme,
+        locale,
+        ..Settings::default()
+    };
     let json = serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?;
     std::fs::write(&p, json).map_err(|e| format!("写入失败: {e}"))
 }
@@ -823,12 +840,7 @@ pub fn parse_bundle(text: &str) -> Result<ExportBundle, String> {
 /// 导出设置+站点到 dest（JSON）
 #[tauri::command(async)]
 pub fn settings_export(dest: String, app: AppHandle) -> Result<String, String> {
-    let settings = app
-        .state::<SettingsState>()
-        .value
-        .lock()
-        .unwrap()
-        .clone();
+    let settings = app.state::<SettingsState>().value.lock().unwrap().clone();
     let sites = crate::sites::load_sites(&app.state::<crate::sites::SitesState>().path);
     let projects = crate::projects::load_projects_for(&app);
     let hosts_profiles = crate::hostprofile::list_profile_contents();
@@ -892,7 +904,11 @@ mod tests {
     #[test]
     fn test_trim_res() {
         let mut v: Vec<ResEntry> = (0..150)
-            .map(|i| ResEntry { ts: i as u64, cpu: i as f32, mb: 1.0 })
+            .map(|i| ResEntry {
+                ts: i as u64,
+                cpu: i as f32,
+                mb: 1.0,
+            })
             .collect();
         trim_res(&mut v);
         assert_eq!(v.len(), RES_CAP);
@@ -923,7 +939,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("stackdeck-metrics-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let mut list: Vec<MetricsSample> = (0..130)
-            .map(|i| MetricsSample { ts_ms: i as u64 * 60000, cpu: Some(12.5), mem: 60.0 + i as f64 / 10.0, load1: Some(2.0 + i as f64 / 50.0), net_rx: None, net_tx: None, io_kb: None })
+            .map(|i| MetricsSample {
+                ts_ms: i as u64 * 60000,
+                cpu: Some(12.5),
+                mem: 60.0 + i as f64 / 10.0,
+                load1: Some(2.0 + i as f64 / 50.0),
+                net_rx: None,
+                net_tx: None,
+                io_kb: None,
+            })
             .collect();
         save_metrics_to(&dir, &mut list);
         let back = load_metrics_from(&dir);
@@ -943,7 +967,13 @@ mod tests {
         };
         let csv = events_to_csv(&[
             ev(1_767_225_600_123, "mysql", "start", "manual", true),
-            ev(1_767_225_601_000, "nginx", "配置变更 a, b.conf", "watch", false),
+            ev(
+                1_767_225_601_000,
+                "nginx",
+                "配置变更 a, b.conf",
+                "watch",
+                false,
+            ),
         ]);
         let lines: Vec<&str> = csv.trim().lines().collect();
         assert_eq!(lines[0], "time,service,action,source,ok");
@@ -998,7 +1028,10 @@ mod tests {
             service_order: vec!["redis".into(), "mysql".into()],
             share_dir: "/tmp/share".into(),
             service_overrides: std::collections::HashMap::new(),
-            service_notes: std::collections::HashMap::from([("redis".to_string(), "主缓存".to_string())]),
+            service_notes: std::collections::HashMap::from([(
+                "redis".to_string(),
+                "主缓存".to_string(),
+            )]),
             log_alert_enabled: true,
             onboarded: true,
             db_backup_enabled: false,
@@ -1026,12 +1059,17 @@ mod tests {
         assert!(back.watch_config_changes);
         assert_eq!(back.service_order, vec!["redis", "mysql"]);
         assert_eq!(back.share_dir, "/tmp/share");
-        assert_eq!(back.service_notes.get("redis").map(String::as_str), Some("主缓存"));
+        assert_eq!(
+            back.service_notes.get("redis").map(String::as_str),
+            Some("主缓存")
+        );
         assert_eq!(back.notify_webhook_kind, "feishu");
         assert_eq!(back.custom_services.len(), 1);
         assert_eq!(back.custom_services[0].id, "myapp");
         // 新字段缺省反序列化：auto_start_group=false, ui_scale=standard
-        let legacy: Settings = serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}").unwrap();
+        let legacy: Settings =
+            serde_json::from_str("{\"theme\":\"dark\",\"locale\":\"zh\",\"refresh_sec\":5}")
+                .unwrap();
         assert!(!legacy.auto_start_group);
         assert_eq!(legacy.ui_scale, "standard");
     }
@@ -1097,7 +1135,8 @@ mod tests {
         assert_eq!(back.sites.len(), 1);
         assert_eq!(back.sites[0].domain, "a.test");
         // 旧格式（缺新字段）也能吃（serde default）
-        let legacy = parse_bundle(r#"{"app":"StackDeck","version":1,"settings":{},"sites":[]}"#).unwrap();
+        let legacy =
+            parse_bundle(r#"{"app":"StackDeck","version":1,"settings":{},"sites":[]}"#).unwrap();
         assert_eq!(legacy.settings.refresh_sec, 5);
         // 非本应用文件拒绝
         assert!(parse_bundle(r#"{"app":"Other","version":1,"settings":{},"sites":[]}"#).is_err());

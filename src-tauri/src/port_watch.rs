@@ -47,10 +47,7 @@ pub fn spawn_watcher() {
             }
             let (added, removed) = diff_ports(&last, &cur);
             for p in added {
-                if last_notified
-                    .get(&p)
-                    .is_some_and(|t| t.elapsed() < DEDUP)
-                {
+                if last_notified.get(&p).is_some_and(|t| t.elapsed() < DEDUP) {
                     continue;
                 }
                 last_notified.insert(p, Instant::now());
@@ -58,17 +55,26 @@ pub fn spawn_watcher() {
                     .get(&p)
                     .map(|(cmd, pid)| format!("{} (pid {})", cmd, pid))
                     .unwrap_or_default();
-                crate::settings::record_service_event(&dir, "ports", &format!("listen +{p} {who}"), "port_watch", true);
+                crate::settings::record_service_event(
+                    &dir,
+                    "ports",
+                    &format!("listen +{p} {who}"),
+                    "port_watch",
+                    true,
+                );
             }
             for p in removed {
-                if last_notified
-                    .get(&p)
-                    .is_some_and(|t| t.elapsed() < DEDUP)
-                {
+                if last_notified.get(&p).is_some_and(|t| t.elapsed() < DEDUP) {
                     continue;
                 }
                 last_notified.insert(p, Instant::now());
-                crate::settings::record_service_event(&dir, "ports", &format!("listen -{p}"), "port_watch", true);
+                crate::settings::record_service_event(
+                    &dir,
+                    "ports",
+                    &format!("listen -{p}"),
+                    "port_watch",
+                    true,
+                );
             }
             last = cur;
             if last_notified.len() > 512 {
@@ -91,8 +97,16 @@ mod tests {
 
     #[test]
     fn test_diff_ports() {
-        let old = m(&[(80, "nginx", 100), (3000, "node", 200), (5432, "postgres", 300)]);
-        let new = m(&[(80, "nginx", 100), (3306, "mysqld", 400), (5432, "postgres", 300)]);
+        let old = m(&[
+            (80, "nginx", 100),
+            (3000, "node", 200),
+            (5432, "postgres", 300),
+        ]);
+        let new = m(&[
+            (80, "nginx", 100),
+            (3306, "mysqld", 400),
+            (5432, "postgres", 300),
+        ]);
         let (added, removed) = diff_ports(&old, &new);
         assert_eq!(added, vec![3306]);
         assert_eq!(removed, vec![3000]);

@@ -223,10 +223,11 @@ pub fn php_tuning_get() -> Result<Vec<TuningEntry>, String> {
     let Some((bin, loaded_ini, scan_dir)) = php_runtime() else {
         return Err("未找到 php，请先安装并启动 PHP 服务".into());
     };
-    let managed: Vec<(String, String)> = tuning_ini_path(loaded_ini.as_deref(), scan_dir.as_deref())
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|c| parse_managed_kv(&c))
-        .unwrap_or_default();
+    let managed: Vec<(String, String)> =
+        tuning_ini_path(loaded_ini.as_deref(), scan_dir.as_deref())
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|c| parse_managed_kv(&c))
+            .unwrap_or_default();
     let mut out = vec![];
     for (key, hint) in TUNING_KEYS {
         let value = run_php(&bin, &["-r", &format!("echo (string) ini_get(\"{key}\");")])
@@ -269,7 +270,9 @@ pub fn php_tuning_set(values: std::collections::HashMap<String, String>) -> Resu
             continue; // 空 = 移除该键
         }
         if !valid_tuning_value(k, v) {
-            return Err(format!("{k} 的值不合法: {v}（字节类如 256M，时间类为秒数，均可 -1）"));
+            return Err(format!(
+                "{k} 的值不合法: {v}（字节类如 256M，时间类为秒数，均可 -1）"
+            ));
         }
         kept.retain(|(ek, _)| ek != k);
         kept.push((k.clone(), v.to_string()));
@@ -299,7 +302,8 @@ pub fn parse_so_files(names: &[String]) -> Vec<String> {
     list
 }
 
-const MANAGED_HEADER: &str = "#; Managed by StackDeck — 此文件由 StackDeck 扩展管理维护，请勿手工编辑\n";
+const MANAGED_HEADER: &str =
+    "#; Managed by StackDeck — 此文件由 StackDeck 扩展管理维护，请勿手工编辑\n";
 
 /// 生成开启后的托管 ini 内容：末尾追加 `extension=<name>.so`（已存在则原样返回）
 pub fn managed_enable(content: &str, name: &str) -> String {
@@ -422,7 +426,10 @@ pub fn collect_report() -> PhpExtReport {
     }
 
     let managed_path = managed_ini_path(scan_dir.as_deref(), loaded_ini.as_deref());
-    let managed_content = managed_path.as_deref().and_then(read_text).unwrap_or_default();
+    let managed_content = managed_path
+        .as_deref()
+        .and_then(read_text)
+        .unwrap_or_default();
     let managed_enabled: Vec<String> = parse_ini_extensions(&managed_content)
         .iter()
         .map(|r| r.name.clone())
@@ -480,7 +487,11 @@ pub fn toggle(name: &str, enable: bool) -> Result<(bool, String), String> {
     if !report.php_found {
         return Err("未找到 PHP，请先安装".into());
     }
-    let Some(managed) = report.managed_path.strip_prefix("").filter(|s| !s.is_empty()) else {
+    let Some(managed) = report
+        .managed_path
+        .strip_prefix("")
+        .filter(|s| !s.is_empty())
+    else {
         return Err("无法定位 ini 扫描目录（conf.d）".into());
     };
     let path = Path::new(managed);
@@ -495,10 +506,7 @@ pub fn toggle(name: &str, enable: bool) -> Result<(bool, String), String> {
     }
     std::fs::write(path, new_content).map_err(|e| format!("写入失败: {e}"))?;
     if enable {
-        let loaded = report
-            .loaded
-            .iter()
-            .any(|m| module_matches(m, name));
+        let loaded = report.loaded.iter().any(|m| module_matches(m, name));
         let note = if loaded {
             format!("{name} 已在托管 ini 中（此前已加载）")
         } else {
@@ -508,10 +516,9 @@ pub fn toggle(name: &str, enable: bool) -> Result<(bool, String), String> {
         };
         Ok((true, note))
     } else {
-        let elsewhere = report
-            .ini_sources
-            .iter()
-            .any(|(n, f)| normalize_ext(n) == normalize_ext(name) && !f.ends_with("stackdeck-extensions.ini"));
+        let elsewhere = report.ini_sources.iter().any(|(n, f)| {
+            normalize_ext(n) == normalize_ext(name) && !f.ends_with("stackdeck-extensions.ini")
+        });
         let note = if elsewhere {
             format!("{name} 已从托管 ini 移除，但 php.ini/conf.d 其他文件仍在启用它，请手动处理")
         } else {
@@ -557,7 +564,10 @@ mod tests {
     fn test_parse_modules() {
         let out = "[PHP Modules]\nbcmath\nCalendar\ncurl\n\n[Zend Modules]\nZend OPcache\nXdebug\n";
         let m = parse_modules(out);
-        assert_eq!(m, vec!["bcmath", "Calendar", "curl", "Zend OPcache", "Xdebug"]);
+        assert_eq!(
+            m,
+            vec!["bcmath", "Calendar", "curl", "Zend OPcache", "Xdebug"]
+        );
         // 空输出与重复
         assert!(parse_modules("").is_empty());
         assert_eq!(parse_modules("a\na\n"), vec!["a"]);

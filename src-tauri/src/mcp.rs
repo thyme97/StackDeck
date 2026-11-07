@@ -32,7 +32,11 @@ pub fn handle_message(line: &str) -> Option<String> {
     let id = v.get("id").cloned().unwrap_or(Value::Null);
     // id 为 Null 的请求视为通知（MCP 规范：notification 无 id）
     let is_notification = v.get("id").is_none();
-    let method = v.get("method").and_then(|m| m.as_str()).unwrap_or("").to_string();
+    let method = v
+        .get("method")
+        .and_then(|m| m.as_str())
+        .unwrap_or("")
+        .to_string();
 
     if method.starts_with("notifications/") || is_notification {
         return None;
@@ -460,8 +464,16 @@ fn s3_args(args: &Value) -> Result<(u16, String, String), String> {
     if port == 0 || port > 65535 {
         return Err("port 必填（1-65535）".into());
     }
-    let access = args.get("access").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let secret = args.get("secret").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let access = args
+        .get("access")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let secret = args
+        .get("secret")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     if access.is_empty() || secret.is_empty() {
         return Err("access/secret 必填".into());
     }
@@ -538,9 +550,9 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
         "stackdeck_get_sysinfo" => Ok(text_content(
             serde_json::to_value(crate::sysinfo::get_sysinfo()).unwrap_or_default(),
         )),
-        "stackdeck_autostart_list" => {
-            Ok(text_content(json!({ "items": crate::launchd_list::launch_agents() })))
-        }
+        "stackdeck_autostart_list" => Ok(text_content(
+            json!({ "items": crate::launchd_list::launch_agents() }),
+        )),
         "stackdeck_cleanup_old_reports" => {
             let days = args.get("days").and_then(|v| v.as_u64()).map(|v| v as u32);
             match crate::diagnostics::cleanup_old_reports(days) {
@@ -605,7 +617,10 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
         }
         "stackdeck_scan_projects" => {
             let state = crate::projects::new_with_path(crate::mcp_projects_path());
-            let root = args.get("root").and_then(|r| r.as_str()).map(|s| s.to_string());
+            let root = args
+                .get("root")
+                .and_then(|r| r.as_str())
+                .map(|s| s.to_string());
             match crate::projects::scan_projects_inner(&state, root) {
                 Ok(list) => Ok(text_content(json!({ "projects": list }))),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
@@ -613,9 +628,7 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
         }
         "stackdeck_read_hosts" => {
             let hf = crate::hosts::read_hosts();
-            Ok(text_content(
-                serde_json::to_value(&hf).unwrap_or_default(),
-            ))
+            Ok(text_content(serde_json::to_value(&hf).unwrap_or_default()))
         }
         "stackdeck_get_env_info" => Ok(text_content(
             serde_json::to_value(crate::envs::get_env_info()).unwrap_or_default(),
@@ -649,11 +662,10 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 return Err((-32602, "id 与 action 必填".into()));
             }
             let groups = crate::settings::load_groups(&crate::mcp_data_dir());
-            let Some(group) = groups
-                .iter()
-                .find(|g| g.id == key || g.name == key)
-            else {
-                return Ok(text_content(json!({ "ok": false, "error": format!("分组不存在: {key}") })));
+            let Some(group) = groups.iter().find(|g| g.id == key || g.name == key) else {
+                return Ok(text_content(
+                    json!({ "ok": false, "error": format!("分组不存在: {key}") }),
+                ));
             };
             let mut results = vec![];
             for sid in &group.services {
@@ -684,7 +696,9 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             };
             let p = std::path::Path::new(path);
             if !p.is_file() {
-                return Ok(text_content(json!({ "ok": false, "error": format!("不是文件: {path}") })));
+                return Ok(text_content(
+                    json!({ "ok": false, "error": format!("不是文件: {path}") }),
+                ));
             }
             match p.metadata() {
                 Ok(m) if m.len() > 512 * 1024 => Ok(text_content(json!({
@@ -692,8 +706,12 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                     "error": format!("文件过大（{} KB，上限 512KB）", m.len() / 1024)
                 }))),
                 Ok(_) => match std::fs::read_to_string(p) {
-                    Ok(content) => Ok(text_content(json!({ "ok": true, "path": path, "content": content }))),
-                    Err(_) => Ok(text_content(json!({ "ok": false, "error": "不是可读文本文件（二进制？）" }))),
+                    Ok(content) => Ok(text_content(
+                        json!({ "ok": true, "path": path, "content": content }),
+                    )),
+                    Err(_) => Ok(text_content(
+                        json!({ "ok": false, "error": "不是可读文本文件（二进制？）" }),
+                    )),
                 },
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e.to_string() }))),
             }
@@ -702,13 +720,19 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             let paths: Vec<String> = args
                 .get("paths")
                 .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
                 .unwrap_or_default();
             if paths.is_empty() {
                 return Err((-32602, "paths 必填".into()));
             }
             let infos = crate::projects::projects_git_status(paths);
-            Ok(text_content(serde_json::to_value(&infos).unwrap_or_default()))
+            Ok(text_content(
+                serde_json::to_value(&infos).unwrap_or_default(),
+            ))
         }
         "stackdeck_service_info" => {
             let Some(id) = args.get("id").and_then(|v| v.as_str()) else {
@@ -722,7 +746,9 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                     }
                 }
             }
-            Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
+            Ok(text_content(
+                json!({ "ok": false, "error": format!("未知服务: {id}") }),
+            ))
         }
         "stackdeck_db_tables" => {
             let Some(service_id) = args.get("serviceId").and_then(|v| v.as_str()) else {
@@ -756,7 +782,10 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             if port == 0 {
                 return Err((-32602, "port 必填".into()));
             }
-            let filter = args.get("filter").and_then(|v| v.as_str()).map(String::from);
+            let filter = args
+                .get("filter")
+                .and_then(|v| v.as_str())
+                .map(String::from);
             match crate::db_browser::table_count(service_id, port, name, table, filter.as_deref()) {
                 Ok(n) => Ok(text_content(json!({
                     "serviceId": service_id, "database": name, "table": table, "count": n
@@ -780,8 +809,19 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as u32;
             let offset = args.get("offset").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let filter = args.get("filter").and_then(|v| v.as_str()).map(String::from);
-            match crate::db_browser::table_rows(service_id, port, name, table, limit, offset, filter.as_deref()) {
+            let filter = args
+                .get("filter")
+                .and_then(|v| v.as_str())
+                .map(String::from);
+            match crate::db_browser::table_rows(
+                service_id,
+                port,
+                name,
+                table,
+                limit,
+                offset,
+                filter.as_deref(),
+            ) {
                 Ok(t) => Ok(text_content(json!({
                     "serviceId": service_id, "database": name, "table": table,
                     "columns": t.columns, "rows": t.rows, "returned": t.rows.len()
@@ -815,13 +855,19 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             let Some(id) = args.get("id").and_then(|v| v.as_str()) else {
                 return Err((-32602, "id 必填".into()));
             };
-            let n = args.get("lines").and_then(|v| v.as_u64()).unwrap_or(50).clamp(1, 200) as u32;
+            let n = args
+                .get("lines")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(50)
+                .clamp(1, 200) as u32;
             let state = crate::services::AppState::default();
             for g in crate::services::build_catalog(&state) {
                 for svc in g.services {
                     if svc.id == id {
                         let Some(log) = svc.logs.iter().find(|l| l.exists) else {
-                            return Ok(text_content(json!({ "ok": false, "error": format!("服务 {id} 没有已存在的日志文件（脚本启动实例可先在服务「自定义」登记日志路径）") })));
+                            return Ok(text_content(
+                                json!({ "ok": false, "error": format!("服务 {id} 没有已存在的日志文件（脚本启动实例可先在服务「自定义」登记日志路径）") }),
+                            ));
                         };
                         return match crate::files::tail_file(log.path.clone(), Some(n)) {
                             Ok(text) => Ok(text_content(json!({
@@ -832,11 +878,15 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                     }
                 }
             }
-            Ok(text_content(json!({ "ok": false, "error": format!("未知服务: {id}") })))
+            Ok(text_content(
+                json!({ "ok": false, "error": format!("未知服务: {id}") }),
+            ))
         }
         "stackdeck_backups_list" => {
             let list = crate::settings::list_backups_in(&crate::settings::backups_dir());
-            Ok(text_content(json!({ "count": list.len(), "backups": list })))
+            Ok(text_content(
+                json!({ "count": list.len(), "backups": list }),
+            ))
         }
         "stackdeck_sqlite_backup" => {
             let Some(path) = args.get("path").and_then(|v| v.as_str()) else {
@@ -847,7 +897,9 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 _ => {
                     let dir = crate::mcp_data_dir().join("backups");
                     if let Err(e) = std::fs::create_dir_all(&dir) {
-                        return Ok(text_content(json!({ "ok": false, "error": format!("创建备份目录失败: {e}") })));
+                        return Ok(text_content(
+                            json!({ "ok": false, "error": format!("创建备份目录失败: {e}") }),
+                        ));
                     }
                     let base = std::path::Path::new(path)
                         .file_stem()
@@ -865,7 +917,9 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 }
             };
             match crate::sqlite_tool::backup_db(path, &dest) {
-                Ok(msg) => Ok(text_content(json!({ "ok": true, "path": path, "dest": dest, "message": msg }))),
+                Ok(msg) => Ok(text_content(
+                    json!({ "ok": true, "path": path, "dest": dest, "message": msg }),
+                )),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
         }
@@ -886,34 +940,42 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                     // 自动命名：应用数据 backups/<db>-<yyyymmdd-hhmmss>.sql
                     let dir = crate::mcp_data_dir().join("backups");
                     if let Err(e) = std::fs::create_dir_all(&dir) {
-                        return Ok(text_content(json!({ "ok": false, "error": format!("创建备份目录失败: {e}") })));
+                        return Ok(text_content(
+                            json!({ "ok": false, "error": format!("创建备份目录失败: {e}") }),
+                        ));
                     }
                     let ts = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map(|d| d.as_secs())
                         .unwrap_or(0);
                     let (y, m, d, h, mi, sc) = crate::diagnostics::ymd_hms(ts);
-                    dir.join(format!("{name}-{y:04}{m:02}{d:02}-{h:02}{mi:02}{sc:02}.sql"))
-                        .to_string_lossy()
-                        .into_owned()
+                    dir.join(format!(
+                        "{name}-{y:04}{m:02}{d:02}-{h:02}{mi:02}{sc:02}.sql"
+                    ))
+                    .to_string_lossy()
+                    .into_owned()
                 }
             };
             match crate::db_browser::backup_database(service_id, port, name, &dest) {
-                Ok(msg) => Ok(text_content(json!({ "ok": true, "serviceId": service_id, "database": name, "dest": dest, "message": msg }))),
+                Ok(msg) => Ok(text_content(
+                    json!({ "ok": true, "serviceId": service_id, "database": name, "dest": dest, "message": msg }),
+                )),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
         }
-        "stackdeck_brew_outdated" => {
-            match crate::brew_maintain::brew_outdated() {
-                Ok(pkgs) => Ok(text_content(json!({
-                    "count": pkgs.len(),
-                    "outdated": pkgs
-                }))),
-                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
-            }
-        }
+        "stackdeck_brew_outdated" => match crate::brew_maintain::brew_outdated() {
+            Ok(pkgs) => Ok(text_content(json!({
+                "count": pkgs.len(),
+                "outdated": pkgs
+            }))),
+            Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+        },
         "stackdeck_events" => {
-            let n = args.get("count").and_then(|v| v.as_u64()).unwrap_or(20).clamp(1, 200) as usize;
+            let n = args
+                .get("count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20)
+                .clamp(1, 200) as usize;
             let events = crate::settings::load_service_events(&crate::mcp_data_dir(), n);
             Ok(text_content(json!({
                 "count": events.len(),
@@ -935,12 +997,18 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             let exprs: Vec<String> = args
                 .get("exprs")
                 .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
                 .unwrap_or_default();
             if exprs.is_empty() {
                 return Err((-32602, "exprs 必填".into()));
             }
-            Ok(text_content(json!({ "next": crate::crontab::cron_next_batch(exprs) })))
+            Ok(text_content(
+                json!({ "next": crate::crontab::cron_next_batch(exprs) }),
+            ))
         }
         "stackdeck_cron_describe" => {
             let expr = args.get("expr").and_then(|v| v.as_str()).unwrap_or("");
@@ -952,18 +1020,14 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Err((-32000, e)),
             }
         }
-        "stackdeck_docker_ps" => {
-            match crate::docker_cli::list_containers() {
-                Ok(list) => Ok(text_content(json!({ "containers": list }))),
-                Err(e) => Err((-32000, e)),
-            }
-        }
-        "stackdeck_compose_projects" => {
-            match crate::docker_cli::compose_projects() {
-                Ok(list) => Ok(text_content(json!({ "projects": list }))),
-                Err(e) => Err((-32000, e)),
-            }
-        }
+        "stackdeck_docker_ps" => match crate::docker_cli::list_containers() {
+            Ok(list) => Ok(text_content(json!({ "containers": list }))),
+            Err(e) => Err((-32000, e)),
+        },
+        "stackdeck_compose_projects" => match crate::docker_cli::compose_projects() {
+            Ok(list) => Ok(text_content(json!({ "projects": list }))),
+            Err(e) => Err((-32000, e)),
+        },
         "stackdeck_compose_logs" => {
             let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let cfg = args.get("config_files").and_then(|v| v.as_str());
@@ -1019,8 +1083,12 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
             let prefix = args.get("prefix").and_then(|v| v.as_str()).unwrap_or("");
             let max_keys = args.get("maxKeys").and_then(|v| v.as_u64()).unwrap_or(50) as u32;
-            match crate::s3_browser::list_objects(port, &access, &secret, bucket, prefix, "", max_keys) {
-                Ok(page) => Ok(text_content(json!({ "items": page.items, "truncated": page.truncated }))),
+            match crate::s3_browser::list_objects(
+                port, &access, &secret, bucket, prefix, "", max_keys,
+            ) {
+                Ok(page) => Ok(text_content(
+                    json!({ "items": page.items, "truncated": page.truncated }),
+                )),
                 Err(e) => Err((-32000, e)),
             }
         }
@@ -1032,12 +1100,10 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Err((-32000, e)),
             }
         }
-        "stackdeck_diagnostics" => {
-            match crate::diagnostics::run_diagnostics() {
-                Ok(r) => Ok(text_content(serde_json::to_value(&r).unwrap_or_default())),
-                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
-            }
-        }
+        "stackdeck_diagnostics" => match crate::diagnostics::run_diagnostics() {
+            Ok(r) => Ok(text_content(serde_json::to_value(&r).unwrap_or_default())),
+            Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+        },
         "stackdeck_service_resources" => {
             let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
             if id.is_empty() {
@@ -1081,14 +1147,20 @@ mod tests {
 
     #[test]
     fn test_call_cron_describe() {
-        let r = msg(r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"stackdeck_cron_describe","arguments":{"expr":"30 2 * * *"}}}"#);
+        let r = msg(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"stackdeck_cron_describe","arguments":{"expr":"30 2 * * *"}}}"#,
+        );
         let text = r["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("每天 02:30"));
-        let r2 = msg(r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"stackdeck_cron_next","arguments":{"expr":"* * * * *","count":2}}}"#);
+        let r2 = msg(
+            r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"stackdeck_cron_next","arguments":{"expr":"* * * * *","count":2}}}"#,
+        );
         let t2 = r2["result"]["content"][0]["text"].as_str().unwrap();
         assert!(t2.contains("next"));
         // 非法表达式 → -32000
-        let r3 = msg(r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"stackdeck_cron_describe","arguments":{"expr":"bad"}}}"#);
+        let r3 = msg(
+            r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"stackdeck_cron_describe","arguments":{"expr":"bad"}}}"#,
+        );
         assert_eq!(r3["error"]["code"], -32000);
     }
 
@@ -1097,10 +1169,7 @@ mod tests {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
         assert_eq!(tools.len(), 46);
-        let names: Vec<&str> = tools
-            .iter()
-            .map(|t| t["name"].as_str().unwrap())
-            .collect();
+        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(names.contains(&"stackdeck_service_action"));
         assert!(names.contains(&"stackdeck_kill_port"));
         assert!(names.contains(&"stackdeck_db_tables"));
@@ -1118,7 +1187,9 @@ mod tests {
 
     #[test]
     fn test_notification_returns_none() {
-        assert!(handle_message(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+        assert!(
+            handle_message(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none()
+        );
         assert!(handle_message("   \n").is_none());
         // 无 id 的请求也按通知处理
         assert!(handle_message(r#"{"jsonrpc":"2.0","method":"ping"}"#).is_none());
@@ -1138,12 +1209,16 @@ mod tests {
         let text = r["result"]["content"][0]["text"].as_str().unwrap();
         let v: Value = serde_json::from_str(text).unwrap();
         assert_eq!(v["ok"], true);
-        assert!(v["content"].as_str().unwrap().contains("stackdeck_read_file"));
+        assert!(v["content"]
+            .as_str()
+            .unwrap()
+            .contains("stackdeck_read_file"));
         // 不存在的文件
         let r = msg(
             r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"stackdeck_read_file","arguments":{"path":"/no/such/file.xyz"}}}"#,
         );
-        let v: Value = serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        let v: Value =
+            serde_json::from_str(r["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(v["ok"], false);
     }
 
@@ -1170,8 +1245,11 @@ mod tests {
     #[test]
     fn test_tools_smoke_all() {
         // F30：全工具 smoke（动态枚举 tool_defs）。
-                let defs = tool_defs();
-        let names: Vec<String> = defs.iter().map(|d| d["name"].as_str().unwrap().to_string()).collect();
+        let defs = tool_defs();
+        let names: Vec<String> = defs
+            .iter()
+            .map(|d| d["name"].as_str().unwrap().to_string())
+            .collect();
         // 真调外部子进程/网络的工具只断言已注册（慢，单独 #[ignore] full 版覆盖）
         const SLOW: &[&str] = &[
             "stackdeck_docker_ps",
@@ -1196,19 +1274,37 @@ mod tests {
         ];
         // 最小参数样例（覆盖有 required 参数的工具，其余空参——缺参返回 -32602 也证明分发正常）
         let mut args: Vec<(&str, Value)> = vec![
-            ("stackdeck_service_action", json!({"id":"nginx","action":"restart"})),
+            (
+                "stackdeck_service_action",
+                json!({"id":"nginx","action":"restart"}),
+            ),
             ("stackdeck_probe_port", json!({"port": 1})),
             ("stackdeck_list_versions", json!({"id":"nginx"})),
             ("stackdeck_service_resources", json!({"id":"nginx"})),
             ("stackdeck_cron_next", json!({"expr":"* * * * *"})),
             ("stackdeck_cron_describe", json!({"expr":"* * * * *"})),
-            ("stackdeck_s3_buckets", json!({"port": 59999, "access":"x", "secret":"y"})),
-            ("stackdeck_s3_objects", json!({"port": 59999, "access":"x", "secret":"y", "bucket":"b"})),
-            ("stackdeck_checkup_diff_report", json!({"nameA":"auto-checkup-20990101.md","nameB":"auto-checkup-20990102.md"})),
+            (
+                "stackdeck_s3_buckets",
+                json!({"port": 59999, "access":"x", "secret":"y"}),
+            ),
+            (
+                "stackdeck_s3_objects",
+                json!({"port": 59999, "access":"x", "secret":"y", "bucket":"b"}),
+            ),
+            (
+                "stackdeck_checkup_diff_report",
+                json!({"nameA":"auto-checkup-20990101.md","nameB":"auto-checkup-20990102.md"}),
+            ),
             ("stackdeck_read_file", json!({"path":"/etc/hosts"})),
             ("stackdeck_project_git_status", json!({"paths":["/tmp"]})),
-            ("stackdeck_db_count", json!({"serviceId":"mysql","port":59999,"name":"d","table":"t"})),
-            ("stackdeck_write_file", json!({"path":"/tmp/stackdeck-smoke.txt","content":"x"})),
+            (
+                "stackdeck_db_count",
+                json!({"serviceId":"mysql","port":59999,"name":"d","table":"t"}),
+            ),
+            (
+                "stackdeck_write_file",
+                json!({"path":"/tmp/stackdeck-smoke.txt","content":"x"}),
+            ),
         ];
         for n in &names {
             if SLOW.contains(&n.as_str()) {
@@ -1223,7 +1319,10 @@ mod tests {
             let r = msg(&format!(
                 r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{a}}}}}"#
             ));
-            let unknown = r["error"]["message"].as_str().map(|m| m.contains("Unknown tool")).unwrap_or(false);
+            let unknown = r["error"]["message"]
+                .as_str()
+                .map(|m| m.contains("Unknown tool"))
+                .unwrap_or(false);
             assert!(!unknown, "{name}: Unknown tool（漏分发）");
             // 结构合法：result.content 或 error.code 存在
             assert!(
@@ -1234,7 +1333,13 @@ mod tests {
         // 全部工具断言 description/schema 齐全；SLOW 工具断言已注册（不真调）
         for d in &defs {
             let n = d["name"].as_str().unwrap();
-            assert!(d["description"].as_str().map(|x| !x.is_empty()).unwrap_or(false), "{n}: description 空");
+            assert!(
+                d["description"]
+                    .as_str()
+                    .map(|x| !x.is_empty())
+                    .unwrap_or(false),
+                "{n}: description 空"
+            );
             assert!(d["inputSchema"]["type"] == "object");
         }
         // SLOW 是跳过名单（可能包含历史名），不作注册断言

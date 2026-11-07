@@ -147,7 +147,11 @@ pub fn list_html(dir_url: &str, entries: &[(bool, String)]) -> String {
         let suffix = if *is_dir { "/" } else { "" };
         rows.push_str(&format!(
             r#"<li><a href="{dir}{name}{suffix}">{name}{suffix}</a></li>"#,
-            dir = if dir_url.ends_with('/') { dir_url.to_string() } else { format!("{dir_url}/") }
+            dir = if dir_url.ends_with('/') {
+                dir_url.to_string()
+            } else {
+                format!("{dir_url}/")
+            }
         ));
     }
     format!(
@@ -175,7 +179,12 @@ fn handle_conn(stream: TcpStream, root: &Path) {
         return;
     }
     let Some((_method, path)) = parse_request_line(line.trim()) else {
-        respond(&sock, "405 Method Not Allowed", "text/plain", b"GET only".to_vec());
+        respond(
+            &sock,
+            "405 Method Not Allowed",
+            "text/plain",
+            b"GET only".to_vec(),
+        );
         return;
     };
     // 读头部：捕获 Range，其余消费（防 keep-alive 残留）
@@ -207,17 +216,32 @@ fn handle_conn(stream: TcpStream, root: &Path) {
         let mut entries: Vec<(bool, String)> = rd
             .flatten()
             .take(500)
-            .map(|e| (e.path().is_dir(), e.file_name().to_string_lossy().into_owned()))
+            .map(|e| {
+                (
+                    e.path().is_dir(),
+                    e.file_name().to_string_lossy().into_owned(),
+                )
+            })
             .collect();
         entries.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         let url = format!("/{}", rel.join("/"));
-        respond(&sock, "200 OK", "text/html; charset=utf-8", list_html(&url, &entries).into_bytes());
+        respond(
+            &sock,
+            "200 OK",
+            "text/html; charset=utf-8",
+            list_html(&url, &entries).into_bytes(),
+        );
         return;
     }
     if target.is_file() {
         let Ok(meta) = target.metadata() else { return };
         if meta.len() > MAX_BODY {
-            respond(&sock, "413 Payload Too Large", "text/plain", b"file too large".to_vec());
+            respond(
+                &sock,
+                "413 Payload Too Large",
+                "text/plain",
+                b"file too large".to_vec(),
+            );
             return;
         }
         match std::fs::read(&target) {
@@ -225,7 +249,10 @@ fn handle_conn(stream: TcpStream, root: &Path) {
                 let ext = target.extension().and_then(|e| e.to_str()).unwrap_or("");
                 let ctype = mime_for(ext);
                 // Range：206 断点/流媒体（手机视频）
-                if let Some((start, end)) = range_header.as_deref().and_then(|h| parse_range(h, bytes.len() as u64)) {
+                if let Some((start, end)) = range_header
+                    .as_deref()
+                    .and_then(|h| parse_range(h, bytes.len() as u64))
+                {
                     let slice = bytes[start as usize..=(end as usize)].to_vec();
                     let head = format!(
                         "HTTP/1.1 206 Partial Content\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
@@ -278,21 +305,28 @@ use std::time::Duration;
 pub fn start(dir: &str, port: u16) -> Result<String, String> {
     let mut st = STATE.lock().unwrap();
     if st.as_ref().is_some_and(|s| s.running) {
-        return Err(format!("已在分享中（端口 {}），请先停止", st.as_ref().unwrap().port));
+        return Err(format!(
+            "已在分享中（端口 {}），请先停止",
+            st.as_ref().unwrap().port
+        ));
     }
     let root = PathBuf::from(dir);
     if !root.is_dir() {
         return Err(format!("目录不存在: {dir}"));
     }
-    let listener = TcpListener::bind(("0.0.0.0", port))
-        .map_err(|e| format!("端口 {port} 绑定失败: {e}"))?;
+    let listener =
+        TcpListener::bind(("0.0.0.0", port)).map_err(|e| format!("端口 {port} 绑定失败: {e}"))?;
     let actual_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
     FLAG.store(false, Ordering::Relaxed);
     let stop = std::sync::Arc::new(AtomicBool::new(false));
     STOP_FLAG.get_or_init(|| stop.clone());
     let root2 = root.clone();
     std::thread::spawn(move || serve_loop(listener, root2, stop));
-    *st = Some(ShareState { running: true, port: actual_port, dir: dir.to_string() });
+    *st = Some(ShareState {
+        running: true,
+        port: actual_port,
+        dir: dir.to_string(),
+    });
     Ok(format!("http://127.0.0.1:{actual_port}/"))
 }
 
@@ -317,7 +351,9 @@ pub fn stop() -> bool {
 pub fn status() -> serde_json::Value {
     let st = STATE.lock().unwrap();
     match st.as_ref() {
-        Some(s) if s.running => serde_json::json!({ "running": true, "port": s.port, "dir": s.dir }),
+        Some(s) if s.running => {
+            serde_json::json!({ "running": true, "port": s.port, "dir": s.dir })
+        }
         _ => serde_json::json!({ "running": false }),
     }
 }
@@ -351,13 +387,19 @@ mod tests {
 
     #[test]
     fn test_sanitize_rel() {
-        assert_eq!(sanitize_rel("/a/b/c.txt"), Some(vec!["a".into(), "b".into(), "c.txt".into()]));
+        assert_eq!(
+            sanitize_rel("/a/b/c.txt"),
+            Some(vec!["a".into(), "b".into(), "c.txt".into()])
+        );
         assert_eq!(sanitize_rel("/"), Some(vec![]));
         assert_eq!(sanitize_rel("/a/./b"), Some(vec!["a".into(), "b".into()]));
         assert_eq!(sanitize_rel("/a/../b"), None); // 穿越
         assert_eq!(sanitize_rel("/../etc/passwd"), None);
         assert_eq!(sanitize_rel("/a/b?x=1"), Some(vec!["a".into(), "b".into()])); // 去 query
-        assert_eq!(sanitize_rel("/%E4%B8%AD%E6%96%87.txt"), Some(vec!["中文.txt".into()]));
+        assert_eq!(
+            sanitize_rel("/%E4%B8%AD%E6%96%87.txt"),
+            Some(vec!["中文.txt".into()])
+        );
     }
 
     #[test]
@@ -365,8 +407,14 @@ mod tests {
         assert_eq!(mime_for("html"), "text/html; charset=utf-8");
         assert_eq!(mime_for("PNG"), "image/png");
         assert_eq!(mime_for("xyz"), "application/octet-stream");
-        assert_eq!(parse_request_line("GET /a HTTP/1.1"), Some(("GET".into(), "/a".into())));
-        assert_eq!(parse_request_line("HEAD /a HTTP/1.1"), Some(("HEAD".into(), "/a".into())));
+        assert_eq!(
+            parse_request_line("GET /a HTTP/1.1"),
+            Some(("GET".into(), "/a".into()))
+        );
+        assert_eq!(
+            parse_request_line("HEAD /a HTTP/1.1"),
+            Some(("HEAD".into(), "/a".into()))
+        );
         assert_eq!(parse_request_line("POST /a HTTP/1.1"), None);
         assert_eq!(parse_request_line("garbage"), None);
     }
@@ -400,7 +448,13 @@ mod tests {
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("hello.txt"), "hello share").unwrap();
         let url = start(dir.to_str().unwrap(), 0).unwrap(); // port 0 = 系统分配
-        let port: u16 = url.rsplit(':').next().unwrap().trim_end_matches('/').parse().unwrap();
+        let port: u16 = url
+            .rsplit(':')
+            .next()
+            .unwrap()
+            .trim_end_matches('/')
+            .parse()
+            .unwrap();
         // 真实请求
         let body = req_get(&format!("http://127.0.0.1:{port}/hello.txt"));
         assert_eq!(body, "hello share");
@@ -408,7 +462,16 @@ mod tests {
         assert!(listing.contains("hello.txt") && listing.contains("sub/"));
         // Range：前 5 字节 + 206 头
         let out = std::process::Command::new("/usr/bin/curl")
-            .args(["-sS", "--max-time", "3", "-H", "Range: bytes=0-4", "-D", "-", &format!("http://127.0.0.1:{port}/hello.txt")])
+            .args([
+                "-sS",
+                "--max-time",
+                "3",
+                "-H",
+                "Range: bytes=0-4",
+                "-D",
+                "-",
+                &format!("http://127.0.0.1:{port}/hello.txt"),
+            ])
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
@@ -438,12 +501,20 @@ pub fn lan_urls(port: u16) -> Vec<String> {
     let mut out = vec![format!("http://127.0.0.1:{port}/")];
     if let Ok(o) = std::process::Command::new("/sbin/ifconfig").output() {
         for line in String::from_utf8_lossy(&o.stdout).lines() {
-            let Some(idx) = line.find("inet ") else { continue };
-            let Some(ip) = line[idx + 5..].split_whitespace().next() else { continue };
+            let Some(idx) = line.find("inet ") else {
+                continue;
+            };
+            let Some(ip) = line[idx + 5..].split_whitespace().next() else {
+                continue;
+            };
             let private = ip.starts_with("192.168.")
                 || ip.starts_with("10.")
                 || (ip.starts_with("172.") && {
-                    let second: u8 = ip.split('.').nth(1).and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let second: u8 = ip
+                        .split('.')
+                        .nth(1)
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
                     (16..=31).contains(&second)
                 });
             if private && !out.iter().any(|u| u.contains(ip)) {

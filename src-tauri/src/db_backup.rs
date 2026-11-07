@@ -33,7 +33,12 @@ pub fn backup_once(family: &str, port: u16) -> Result<String, String> {
         ),
         "postgres" => (
             &["pg_dumpall"],
-            vec!["-h".into(), "127.0.0.1".into(), "-p".into(), port.to_string()],
+            vec![
+                "-h".into(),
+                "127.0.0.1".into(),
+                "-p".into(),
+                port.to_string(),
+            ],
         ),
         "mongo" => (
             &["mongodump"],
@@ -82,12 +87,15 @@ pub fn backup_once(family: &str, port: u16) -> Result<String, String> {
 
 /// 按文件名分组清理超限旧备份（纯目录操作；返回删除数）
 pub fn prune_in(dir: &Path, keep: u32) -> usize {
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     let mut files: Vec<(String, PathBuf)> = rd
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            if !(name.starts_with("db-") && (name.ends_with(".sql") || name.ends_with(".archive"))) {
+            if !(name.starts_with("db-") && (name.ends_with(".sql") || name.ends_with(".archive")))
+            {
                 return None;
             }
             Some((name, e.path()))
@@ -115,12 +123,15 @@ pub fn prune_in(dir: &Path, keep: u32) -> usize {
 
 /// 清理预览（M60）：超限文件数（只数不删）
 pub fn prune_preview_in(dir: &Path, keep: u32) -> usize {
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     let mut files: Vec<(String, PathBuf)> = rd
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            if !(name.starts_with("db-") && (name.ends_with(".sql") || name.ends_with(".archive"))) {
+            if !(name.starts_with("db-") && (name.ends_with(".sql") || name.ends_with(".archive")))
+            {
                 return None;
             }
             Some((name, e.path()))
@@ -160,11 +171,17 @@ pub fn targets() -> Vec<(String, String, u16)> {
         .filter(|s| s.running)
         .filter_map(|s| {
             if let Some(family) = crate::db::db_family(&s.id) {
-                return s.ports.first().map(|p| (s.id.clone(), family.to_string(), *p));
+                return s
+                    .ports
+                    .first()
+                    .map(|p| (s.id.clone(), family.to_string(), *p));
             }
             // M20：MongoDB 纳入定时备份
             if s.id == "mongodb" {
-                return s.ports.first().map(|p| (s.id.clone(), "mongo".to_string(), *p));
+                return s
+                    .ports
+                    .first()
+                    .map(|p| (s.id.clone(), "mongo".to_string(), *p));
             }
             None
         })
@@ -183,8 +200,16 @@ fn force_all() -> Vec<RunResult> {
     targets()
         .into_iter()
         .map(|(id, family, port)| match backup_once(&family, port) {
-            Ok(p) => RunResult { service: id, ok: true, message: p },
-            Err(e) => RunResult { service: id, ok: false, message: e },
+            Ok(p) => RunResult {
+                service: id,
+                ok: true,
+                message: p,
+            },
+            Err(e) => RunResult {
+                service: id,
+                ok: false,
+                message: e,
+            },
         })
         .collect()
 }
@@ -227,7 +252,9 @@ pub fn ensure_within(path: &Path, root: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() {
         return Err("路径必须是绝对路径".into());
     }
-    let canon = path.canonicalize().map_err(|e| format!("文件不存在: {e}"))?;
+    let canon = path
+        .canonicalize()
+        .map_err(|e| format!("文件不存在: {e}"))?;
     let root_canon = std::fs::create_dir_all(root)
         .map(|_| root.canonicalize().unwrap_or_else(|_| root.to_path_buf()))
         .map_err(|e| e.to_string())?;
@@ -302,7 +329,9 @@ pub fn restore_once(family: &str, port: u16, path: &Path) -> Result<String, Stri
     }
     Ok(format!(
         "已从 {} 恢复",
-        path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+        path.file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
     ))
 }
 
@@ -319,8 +348,20 @@ pub fn db_restore(family: String, port: u16, path: String) -> Result<String, Str
     let r = restore_once(&family, port, &canon);
     let dir = crate::mcp_data_dir();
     match &r {
-        Ok(m) => crate::settings::record_service_event(&dir, service, &format!("备份恢复 {m}"), "db-restore", true),
-        Err(e) => crate::settings::record_service_event(&dir, service, &format!("备份恢复失败：{e}"), "db-restore", false),
+        Ok(m) => crate::settings::record_service_event(
+            &dir,
+            service,
+            &format!("备份恢复 {m}"),
+            "db-restore",
+            true,
+        ),
+        Err(e) => crate::settings::record_service_event(
+            &dir,
+            service,
+            &format!("备份恢复失败：{e}"),
+            "db-restore",
+            false,
+        ),
     }
     r
 }
@@ -425,7 +466,8 @@ mod tests {
         let f = sub.join("db-mysql-20261103-030000.sql");
         std::fs::write(&f, "x").unwrap();
         assert!(ensure_within(&f, &root).is_ok());
-        let outside = std::env::temp_dir().join(format!("stackdeck-restore-out-{}.txt", std::process::id()));
+        let outside =
+            std::env::temp_dir().join(format!("stackdeck-restore-out-{}.txt", std::process::id()));
         std::fs::write(&outside, "x").unwrap();
         assert!(ensure_within(&outside, &root).is_err());
         assert!(ensure_within(Path::new("relative.sql"), &root).is_err());

@@ -173,7 +173,11 @@ pub fn wire_resolver(tld: &str) -> Result<String, String> {
         Ok(format!("/etc/resolver/{tld} 已写入"))
     } else {
         let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if msg.is_empty() { "授权失败".into() } else { msg })
+        Err(if msg.is_empty() {
+            "授权失败".into()
+        } else {
+            msg
+        })
     }
 }
 
@@ -195,7 +199,12 @@ mod tests {
 
     #[test]
     fn test_build_wildcard_conf() {
-        let domains: Vec<String> = vec!["test".into(), ".localhost".into(), "test".into(), "bad domain".into()];
+        let domains: Vec<String> = vec![
+            "test".into(),
+            ".localhost".into(),
+            "test".into(),
+            "bad domain".into(),
+        ];
         let conf = build_wildcard_conf(&domains);
         assert!(conf.contains("address=/.test/127.0.0.1"));
         assert!(conf.contains("address=/.localhost/127.0.0.1"));
@@ -206,7 +215,8 @@ mod tests {
 
     #[test]
     fn test_parse_wildcard_domains() {
-        let conf = "# comment\naddress=/.test/127.0.0.1\naddress=/localhost/127.0.0.1\nserver=8.8.8.8\n";
+        let conf =
+            "# comment\naddress=/.test/127.0.0.1\naddress=/localhost/127.0.0.1\nserver=8.8.8.8\n";
         assert_eq!(parse_wildcard_domains(conf), vec!["test", "localhost"]);
         assert!(parse_wildcard_domains("").is_empty());
     }

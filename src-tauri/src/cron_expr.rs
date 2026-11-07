@@ -72,7 +72,10 @@ pub fn parse_field(s: &str, min: u32, max: u32) -> Result<Vec<u32>, String> {
 pub fn parse_cron(expr: &str) -> Result<[Vec<u32>; 5], String> {
     let parts: Vec<&str> = expr.split_whitespace().collect();
     if parts.len() != 5 {
-        return Err(format!("需要 5 段（分 时 日 月 周），实际 {0} 段", parts.len()));
+        return Err(format!(
+            "需要 5 段（分 时 日 月 周），实际 {0} 段",
+            parts.len()
+        ));
     }
     Ok([
         parse_field(parts[0], 0, 59)?,
@@ -111,7 +114,8 @@ pub fn cron_next(expr: &str, now_ts: u64, count: u32) -> Result<Vec<u64>, String
             ts = days_from_civil(ny, nm, 1) as u64 * 86400;
             continue;
         }
-        if !f[1].contains(&((secs / 3600) as u32)) || !f[0].contains(&(((secs % 3600) / 60) as u32)) {
+        if !f[1].contains(&((secs / 3600) as u32)) || !f[0].contains(&(((secs % 3600) / 60) as u32))
+        {
             ts += 60;
             continue;
         }
@@ -119,11 +123,12 @@ pub fn cron_next(expr: &str, now_ts: u64, count: u32) -> Result<Vec<u64>, String
         let dow = ((days % 7 + 11) % 7) as u32;
         let dom_ok = f[2].contains(&d);
         let dow_ok = f[4].contains(&dow);
-        let day_match = if f[2] != (1..=31).collect::<Vec<u32>>() && f[4] != (0..=6).collect::<Vec<u32>>() {
-            dom_ok || dow_ok
-        } else {
-            dom_ok && dow_ok
-        };
+        let day_match =
+            if f[2] != (1..=31).collect::<Vec<u32>>() && f[4] != (0..=6).collect::<Vec<u32>>() {
+                dom_ok || dow_ok
+            } else {
+                dom_ok && dow_ok
+            };
         if day_match {
             out.push(ts);
         }
@@ -138,11 +143,17 @@ pub fn cron_next(expr: &str, now_ts: u64, count: u32) -> Result<Vec<u64>, String
 /// 中文人类可读描述（常用组合精确语，其余兜底字段列举）
 pub fn cron_describe(expr: &str) -> Result<String, String> {
     let f = parse_cron(expr)?;
-    let all = |v: &[u32], lo: u32, hi: u32| v.len() == (hi - lo + 1) as usize && v.first() == Some(&lo);
+    let all =
+        |v: &[u32], lo: u32, hi: u32| v.len() == (hi - lo + 1) as usize && v.first() == Some(&lo);
     let single = |v: &[u32]| if v.len() == 1 { Some(v[0]) } else { None };
     let hms = |m: u32, h: u32| format!("{h:02}:{m:02}");
     const WD: [&str; 7] = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    if all(&f[0], 0, 59) && all(&f[1], 0, 23) && all(&f[2], 1, 31) && all(&f[3], 1, 12) && all(&f[4], 0, 6) {
+    if all(&f[0], 0, 59)
+        && all(&f[1], 0, 23)
+        && all(&f[2], 1, 31)
+        && all(&f[3], 1, 12)
+        && all(&f[4], 0, 6)
+    {
         return Ok("每分钟".into());
     }
     let (m, h, d, mo, w) = (&f[0], &f[1], &f[2], &f[3], &f[4]);
@@ -168,11 +179,26 @@ pub fn cron_describe(expr: &str) -> Result<String, String> {
     }
     Ok(format!(
         "自定义：分[{}] 时[{}] 日[{}] 月[{}] 周[{}]",
-        f[0].iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
-        f[1].iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
-        f[2].iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
-        f[3].iter().map(|x| x.to_string()).collect::<Vec<_>>().join(","),
-        f[4].iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")
+        f[0].iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        f[1].iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        f[2].iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        f[3].iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        f[4].iter()
+            .map(|x| x.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
     ))
 }
 
@@ -210,10 +236,19 @@ mod tests {
     fn test_cron_next() {
         // 2026-11-01 00:00:00 UTC = 1793491200
         let now = 1793491200u64;
-        assert_eq!(cron_next("* * * * *", now, 3).unwrap(), vec![now + 60, now + 120, now + 180]);
-        assert_eq!(cron_next("30 2 * * *", now, 2).unwrap(), vec![now + 9000, now + 9000 + 86400]);
+        assert_eq!(
+            cron_next("* * * * *", now, 3).unwrap(),
+            vec![now + 60, now + 120, now + 180]
+        );
+        assert_eq!(
+            cron_next("30 2 * * *", now, 2).unwrap(),
+            vec![now + 9000, now + 9000 + 86400]
+        );
         // 周一 09:00（2026-11-02 是周一）
-        assert_eq!(cron_next("0 9 * * 1", now, 1).unwrap(), vec![now + 86400 + 32400]);
+        assert_eq!(
+            cron_next("0 9 * * 1", now, 1).unwrap(),
+            vec![now + 86400 + 32400]
+        );
         assert!(cron_next("0 0 31 2 *", now, 1).is_err());
         // 工作日 9-17 每 15 分钟
         let v = cron_next("*/15 9-17 * * 1-5", now, 1).unwrap();
@@ -230,7 +265,9 @@ mod tests {
         assert_eq!(cron_describe("5 * * * *").unwrap(), "每小时第 5 分");
         assert_eq!(cron_describe("0,30 * * * *").unwrap(), "每小时第 0,30 分");
         assert_eq!(cron_describe("0 9 * * *").unwrap(), "每天 09:00");
-        assert!(cron_describe("10-20 9 * * *").unwrap().starts_with("自定义"));
+        assert!(cron_describe("10-20 9 * * *")
+            .unwrap()
+            .starts_with("自定义"));
         assert!(cron_describe("* 4").is_err());
     }
 }

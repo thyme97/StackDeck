@@ -9,11 +9,10 @@ pub fn decode_luma(width: u32, height: u32, luma: Vec<u8>) -> Result<Vec<String>
         return Err("图片尺寸非法".into());
     }
     // rqrr 0.8：prepare_from_bitmap(x, y) -> bool，true = 黑色；阈值 128
-    let mut prepared = rqrr::PreparedImage::prepare_from_bitmap(
-        width as usize,
-        height as usize,
-        |x, y| luma[y * width as usize + x] < 128,
-    );
+    let mut prepared =
+        rqrr::PreparedImage::prepare_from_bitmap(width as usize, height as usize, |x, y| {
+            luma[y * width as usize + x] < 128
+        });
     let mut out = vec![];
     for grid in prepared.detect_grids() {
         match grid.decode() {

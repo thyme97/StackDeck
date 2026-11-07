@@ -14,12 +14,24 @@ fn run_mongosh(port: u16, script: &str) -> Result<String, String> {
     };
     let out = run_capture(
         &bin,
-        &["--quiet", "--host", "127.0.0.1", "--port", &port.to_string(), "--eval", script],
+        &[
+            "--quiet",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port.to_string(),
+            "--eval",
+            script,
+        ],
     )
     .map_err(|e| format!("mongosh 启动失败: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(if err.trim().is_empty() { "查询失败".into() } else { err.trim().to_string() });
+        return Err(if err.trim().is_empty() {
+            "查询失败".into()
+        } else {
+            err.trim().to_string()
+        });
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -78,7 +90,9 @@ pub fn list_collections(port: u16, db: &str) -> Result<Vec<String>, String> {
     }
     let out = run_mongosh(
         port,
-        &format!(r##"print('###' + JSON.stringify(db.getSiblingDB("{db}").getCollectionNames()))"##),
+        &format!(
+            r##"print('###' + JSON.stringify(db.getSiblingDB("{db}").getCollectionNames()))"##
+        ),
     )?;
     let json = extract_json_line(&out)?;
     serde_json::from_str(json).map_err(|e| format!("解析失败: {e}"))
@@ -91,7 +105,9 @@ pub fn collection_count(port: u16, db: &str, coll: &str) -> Result<u64, String> 
     }
     let out = run_mongosh(
         port,
-        &format!(r##"print('###' + JSON.stringify(db.getSiblingDB("{db}").getCollection("{coll}").countDocuments()))"##),
+        &format!(
+            r##"print('###' + JSON.stringify(db.getSiblingDB("{db}").getCollection("{coll}").countDocuments()))"##
+        ),
     )?;
     let json = extract_json_line(&out)?;
     json.parse::<u64>().map_err(|e| format!("解析失败: {e}"))
@@ -116,7 +132,8 @@ pub fn collection_docs(
         ),
     )?;
     let json = extract_json_line(&out)?;
-    let docs: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|e| format!("解析失败: {e}"))?;
+    let docs: Vec<serde_json::Value> =
+        serde_json::from_str(json).map_err(|e| format!("解析失败: {e}"))?;
     Ok(docs_to_table(&docs))
 }
 

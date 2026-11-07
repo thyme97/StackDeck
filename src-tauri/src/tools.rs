@@ -48,14 +48,12 @@ pub fn hmac_text(text: String, key: String, algo: String) -> Result<String, Stri
     let msg = text.as_bytes();
     let out = match algo.as_str() {
         "sha256" | "" => {
-            let mut mac =
-                Hmac::<sha2::Sha256>::new_from_slice(key).map_err(|e| e.to_string())?;
+            let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key).map_err(|e| e.to_string())?;
             mac.update(msg);
             hex_bytes(&mac.finalize().into_bytes())
         }
         "sha512" => {
-            let mut mac =
-                Hmac::<sha2::Sha512>::new_from_slice(key).map_err(|e| e.to_string())?;
+            let mut mac = Hmac::<sha2::Sha512>::new_from_slice(key).map_err(|e| e.to_string())?;
             mac.update(msg);
             hex_bytes(&mac.finalize().into_bytes())
         }
@@ -209,8 +207,8 @@ fn fake_name(rng: &mut impl Rng) -> String {
         "林", "何", "郭", "马", "罗",
     ];
     let given = [
-        "伟", "芳", "娜", "秀英", "敏", "静", "丽", "强", "磊", "军", "洋", "勇", "艳", "杰",
-        "娟", "涛", "明", "超", "秀兰", "霞",
+        "伟", "芳", "娜", "秀英", "敏", "静", "丽", "强", "磊", "军", "洋", "勇", "艳", "杰", "娟",
+        "涛", "明", "超", "秀兰", "霞",
     ];
     format!("{}{}", pick(rng, &surnames), pick(rng, &given))
 }
@@ -218,9 +216,7 @@ fn fake_name(rng: &mut impl Rng) -> String {
 fn fake_email(rng: &mut impl Rng) -> String {
     let domains = ["example.com", "test.local", "mail.dev", "demo.io"];
     let name: String = (0..8)
-        .map(|_| {
-            (b'a' + random_range(rng, 0, 26) as u8) as char
-        })
+        .map(|_| (b'a' + random_range(rng, 0, 26) as u8) as char)
         .collect();
     format!("{name}@{}", pick(rng, &domains))
 }
@@ -469,8 +465,16 @@ pub fn files_hash_batch(paths: Vec<String>, algo: String) -> Result<Vec<FileHash
     Ok(paths
         .iter()
         .map(|p| match file_digest(p, &algo) {
-            Ok(h) => FileHashEntry { path: p.clone(), hash: h, ok: true },
-            Err(e) => FileHashEntry { path: p.clone(), hash: format!("ERROR: {e}"), ok: false },
+            Ok(h) => FileHashEntry {
+                path: p.clone(),
+                hash: h,
+                ok: true,
+            },
+            Err(e) => FileHashEntry {
+                path: p.clone(),
+                hash: format!("ERROR: {e}"),
+                ok: false,
+            },
         })
         .collect())
 }
@@ -527,7 +531,11 @@ pub fn file_base64(path: String, data_uri: bool) -> Result<serde_json::Value, St
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn save_png_base64(app: tauri::AppHandle, data_url: String, default_name: String) -> Result<String, String> {
+pub async fn save_png_base64(
+    app: tauri::AppHandle,
+    data_url: String,
+    default_name: String,
+) -> Result<String, String> {
     use tauri_plugin_dialog::DialogExt;
     let b64 = data_url
         .split(",")
@@ -610,7 +618,12 @@ mod tests {
         assert_eq!(ids.len(), 20);
         for id in &ids {
             assert_eq!(id.len(), 18, "{id}");
-            assert_eq!(id_card_check_digit(&id[..17]), id.chars().last(), "校验位 {}", id);
+            assert_eq!(
+                id_card_check_digit(&id[..17]),
+                id.chars().last(),
+                "校验位 {}",
+                id
+            );
         }
         for phone in fake_data("phone".into(), 10).unwrap() {
             assert_eq!(phone.len(), 11);

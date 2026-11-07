@@ -7,7 +7,10 @@ use tauri::menu::{MenuBuilder, MenuItem, SubmenuBuilder};
 use tauri::Manager;
 
 /// 托盘展示的服务：与 catalog 自动同步，遵循可见性（None = 全部）与自定义排序
-fn tray_services(enabled: &Option<Vec<String>>, order: &[String]) -> Vec<&'static crate::catalog::ServiceDef> {
+fn tray_services(
+    enabled: &Option<Vec<String>>,
+    order: &[String],
+) -> Vec<&'static crate::catalog::ServiceDef> {
     let ids: Vec<&str> = crate::catalog::SERVICES
         .iter()
         .filter(|s| s.kind == crate::catalog::Kind::Service)
@@ -111,7 +114,13 @@ pub fn build_tray_menu(
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", label(locale, "open"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", label(locale, "quit"), true, None::<&str>)?;
-    let checkup = MenuItem::with_id(app, "checkup", label(locale, "checkupNow"), true, None::<&str>)?;
+    let checkup = MenuItem::with_id(
+        app,
+        "checkup",
+        label(locale, "checkupNow"),
+        true,
+        None::<&str>,
+    )?;
     let proxy_label = if proxy_on {
         label(locale, "proxyOn")
     } else if proxy_has_last {
@@ -120,12 +129,17 @@ pub fn build_tray_menu(
         label(locale, "proxySetup")
     };
     let proxy_item = MenuItem::with_id(app, "proxy:toggle", proxy_label, true, None::<&str>)?;
-    let mut builder = MenuBuilder::new(app).item(&open).item(&checkup).item(&proxy_item).separator();
+    let mut builder = MenuBuilder::new(app)
+        .item(&open)
+        .item(&checkup)
+        .item(&proxy_item)
+        .separator();
     // MAC-T2：最近剪贴板（前 3 条，点击复制回写）
     if !clips.is_empty() {
         let mut sub = SubmenuBuilder::new(app, label(locale, "recentClips"));
         for (i, c) in clips.iter().enumerate().take(3) {
-            let item = MenuItem::with_id(app, format!("clip:{i}"), clip_label(c), true, None::<&str>)?;
+            let item =
+                MenuItem::with_id(app, format!("clip:{i}"), clip_label(c), true, None::<&str>)?;
             sub = sub.item(&item);
         }
         let sm = sub.build()?;
@@ -135,7 +149,8 @@ pub fn build_tray_menu(
     if !bookmarks.is_empty() {
         let mut sub = SubmenuBuilder::new(app, label(locale, "bookmarks"));
         for (i, (blabel, _)) in bookmarks.iter().enumerate() {
-            let item = MenuItem::with_id(app, format!("bm:{i}"), blabel.clone(), true, None::<&str>)?;
+            let item =
+                MenuItem::with_id(app, format!("bm:{i}"), blabel.clone(), true, None::<&str>)?;
             sub = sub.item(&item);
         }
         let sm = sub.build()?;
@@ -165,7 +180,11 @@ pub fn build_tray_menu(
     }
     for def in tray_services(enabled, order) {
         let id = def.id;
-        let marker = if running.iter().any(|r| r == id) { "●" } else { "○" };
+        let marker = if running.iter().any(|r| r == id) {
+            "●"
+        } else {
+            "○"
+        };
         let mut sub = SubmenuBuilder::new(app, format!("{marker} {}", def.id));
         for action in ["start", "stop", "restart"] {
             let item = MenuItem::with_id(
@@ -207,7 +226,13 @@ pub fn update_tray_menu(app: tauri::AppHandle, running: Vec<String>) -> Result<(
     let projects = crate::projects::list_projects(&app.state::<crate::projects::ProjectsState>())
         .into_iter()
         .take(5)
-        .map(|p| (p.project.name.clone(), p.project.id.clone(), p.running.is_some()))
+        .map(|p| {
+            (
+                p.project.name.clone(),
+                p.project.id.clone(),
+                p.running.is_some(),
+            )
+        })
         .collect::<Vec<_>>();
     let menu = build_tray_menu(
         &app,

@@ -58,7 +58,12 @@ mod tests {
     fn test_roundtrip() {
         let dir = std::env::temp_dir().join(format!("stackdeck_wb_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let b = WindowBounds { x: 100, y: -50, width: 1440, height: 900 };
+        let b = WindowBounds {
+            x: 100,
+            y: -50,
+            width: 1440,
+            height: 900,
+        };
         save_bounds(&dir, &b).unwrap();
         let loaded = load_bounds(&dir).unwrap();
         assert_eq!(loaded, b);

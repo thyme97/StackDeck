@@ -31,8 +31,11 @@ pub fn valid_url(url: &str) -> bool {
 
 /// 头名/值合法性：禁 CR/LF/NUL，名 ≤128 值 ≤2048
 pub fn valid_header(name: &str, value: &str) -> bool {
-    let bad = |s: &str| s.is_empty() || s.len() > 4096 || s.chars().any(|c| c == '\r' || c == '\n' || c == '\0');
-    if bad(name) || value.len() > 4096 || value.chars().any(|c| c == '\r' || c == '\n' || c == '\0') {
+    let bad = |s: &str| {
+        s.is_empty() || s.len() > 4096 || s.chars().any(|c| c == '\r' || c == '\n' || c == '\0')
+    };
+    if bad(name) || value.len() > 4096 || value.chars().any(|c| c == '\r' || c == '\n' || c == '\0')
+    {
         return false;
     }
     // 头名 token 字符
@@ -90,7 +93,11 @@ fn split_headers_body(main: &str) -> (Vec<(String, String)>, String) {
     let mut rest = main;
     let mut headers = vec![];
     loop {
-        let sep = if rest.contains("\r\n\r\n") { "\r\n\r\n" } else { "\n\n" };
+        let sep = if rest.contains("\r\n\r\n") {
+            "\r\n\r\n"
+        } else {
+            "\n\n"
+        };
         match rest.find(sep) {
             Some(idx) => {
                 headers = parse_header_block(&rest[..idx]);
@@ -187,7 +194,11 @@ pub fn request(
         .map_err(|e| format!("curl 执行失败: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(if err.is_empty() { "请求失败".into() } else { err });
+        return Err(if err.is_empty() {
+            "请求失败".into()
+        } else {
+            err
+        });
     }
     let text = String::from_utf8_lossy(&out.stdout);
     parse_curl_output(&text)
@@ -216,7 +227,10 @@ mod tests {
         let r = parse_curl_output(raw).unwrap();
         assert_eq!(r.status, 200);
         assert_eq!(r.latency_ms, 123);
-        assert_eq!(r.headers[0], ("Content-Type".into(), "application/json".into()));
+        assert_eq!(
+            r.headers[0],
+            ("Content-Type".into(), "application/json".into())
+        );
         assert_eq!(r.body, "{\"ok\":true}");
     }
 
@@ -225,7 +239,10 @@ mod tests {
         let raw = "HTTP/1.1 302 Found\r\nLocation: /new\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nhello\n__STACKDECK_END__200|0.05";
         let r = parse_curl_output(raw).unwrap();
         assert_eq!(r.status, 200);
-        assert_eq!(r.headers, vec![("Content-Type".to_string(), "text/html".to_string())]);
+        assert_eq!(
+            r.headers,
+            vec![("Content-Type".to_string(), "text/html".to_string())]
+        );
         assert_eq!(r.body, "hello");
     }
 

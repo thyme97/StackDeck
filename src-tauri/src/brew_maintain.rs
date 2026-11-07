@@ -36,7 +36,11 @@ fn run(args: &[&str]) -> Result<String, String> {
         Ok(text)
     } else {
         let t = text.trim();
-        Err(if t.is_empty() { "命令执行失败".into() } else { t.to_string() })
+        Err(if t.is_empty() {
+            "命令执行失败".into()
+        } else {
+            t.to_string()
+        })
     }
 }
 
@@ -62,7 +66,11 @@ pub fn parse_outdated(text: &str) -> Vec<OutdatedFormula> {
                 .and_then(|v| v.as_str())
                 .unwrap_or("?")
                 .to_string();
-            Some(OutdatedFormula { name, installed, current })
+            Some(OutdatedFormula {
+                name,
+                installed,
+                current,
+            })
         })
         .collect()
 }
@@ -202,7 +210,9 @@ pub fn brew_uninstall(name: String) -> Result<String, String> {
         .flat_map(|g| g.services.iter().filter_map(|s| s.brew_name.clone()))
         .collect();
     if !allowed.iter().any(|a| a == &name) {
-        return Err(format!("「{name}」不在服务目录中，拒绝卸载（仅允许卸载 StackDeck 管理的服务）"));
+        return Err(format!(
+            "「{name}」不在服务目录中，拒绝卸载（仅允许卸载 StackDeck 管理的服务）"
+        ));
     }
     // 运行中服务由 brew 原生拒绝（uninstall 会报依赖/服务错误），这里不做重复判定
     run(&["uninstall", &name]).map(|s| s.trim().to_string())
@@ -226,7 +236,9 @@ pub fn brew_cleanup_run() -> Result<String, String> {
 #[tauri::command(async)]
 pub fn list_env_snapshots() -> Vec<String> {
     let dir = crate::mcp_data_dir().join("reports");
-    let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return vec![];
+    };
     let mut names: Vec<String> = rd
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
@@ -263,6 +275,9 @@ pub fn brew_restore(file: String) -> Result<String, String> {
     if out.status.success() {
         Ok(format!("恢复完成 ✓\n{}", tail[start..].join("\n")))
     } else {
-        Err(format!("恢复失败（部分包可能已装/名称变更）：\n{}", tail[start..].join("\n")))
+        Err(format!(
+            "恢复失败（部分包可能已装/名称变更）：\n{}",
+            tail[start..].join("\n")
+        ))
     }
 }

@@ -130,7 +130,10 @@ fn cron_snapshots_dir() -> std::path::PathBuf {
 
 /// 快照文件名白名单：cron-<unix秒>.txt
 pub fn valid_snapshot_name(name: &str) -> bool {
-    let Some(rest) = name.strip_prefix("cron-").and_then(|r| r.strip_suffix(".txt")) else {
+    let Some(rest) = name
+        .strip_prefix("cron-")
+        .and_then(|r| r.strip_suffix(".txt"))
+    else {
         return false;
     };
     !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
@@ -215,7 +218,8 @@ pub fn cron_snapshot_content(name: String) -> Result<String, String> {
     if !valid_snapshot_name(&name) {
         return Err(format!("非法快照名: {name}"));
     }
-    std::fs::read_to_string(cron_snapshots_dir().join(&name)).map_err(|e| format!("读取快照失败: {e}"))
+    std::fs::read_to_string(cron_snapshots_dir().join(&name))
+        .map_err(|e| format!("读取快照失败: {e}"))
 }
 
 /// 恢复快照（H12）：当前 crontab 会先被快照（恢复本身可再撤销），随后走 save_crontab 通道写入
@@ -272,7 +276,9 @@ pub fn cron_next_batch(exprs: Vec<String>) -> Vec<Option<u64>> {
                 return None;
             }
             let five = fields[..5].join(" ");
-            crate::cron_expr::cron_next(&five, now, 1).ok().and_then(|v| v.first().copied())
+            crate::cron_expr::cron_next(&five, now, 1)
+                .ok()
+                .and_then(|v| v.first().copied())
         })
         .collect()
 }
@@ -345,7 +351,9 @@ mod tests {
     fn test_is_user_task() {
         assert!(is_user_task("\\AMDInstallLauncher"));
         assert!(is_user_task("\\StackDeckNightlyBackup"));
-        assert!(!is_user_task("\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan"));
+        assert!(!is_user_task(
+            "\\Microsoft\\Windows\\UpdateOrchestrator\\Schedule Scan"
+        ));
         assert!(!is_user_task("\\MICROSOFT\\Windows\\X")); // 大小写不敏感
     }
 
@@ -372,12 +380,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for i in 0..7 {
-            std::fs::write(dir.join(format!("cron-{:013}.txt", 1762060800 + i)), format!("content {i}")).unwrap();
+            std::fs::write(
+                dir.join(format!("cron-{:013}.txt", 1762060800 + i)),
+                format!("content {i}"),
+            )
+            .unwrap();
         }
         std::fs::write(dir.join("other.txt"), "x").unwrap();
         let removed = crate::diagnostics::prune_prefixed(&dir, "cron-", ".txt", 5);
         assert_eq!(removed, 2);
-        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap()
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|n| valid_snapshot_name(n))
@@ -402,12 +415,18 @@ mod tests {
     #[test]
     fn test_describe_cron_fallback() {
         let d = describe_cron_expr("30 8 15 6 *");
-        assert!(d.contains("日:15") && d.contains("月:6") && d.contains("时:8"), "{d}");
+        assert!(
+            d.contains("日:15") && d.contains("月:6") && d.contains("时:8"),
+            "{d}"
+        );
         // 带命令的 crontab 行（>5 字段）正常解析表达式部分
         let d = describe_cron_expr("*/1 * * * * /Users/t/sync.sh >> /tmp/s.log 2>&1");
         assert_eq!(d, "每分钟", "{d}");
         // 特例 + 命令
-        assert_eq!(describe_cron_expr("0 2 * * * /clean-logs.sh # 每日备份"), "每天 02:00");
+        assert_eq!(
+            describe_cron_expr("0 2 * * * /clean-logs.sh # 每日备份"),
+            "每天 02:00"
+        );
         // 字段数不足返回空
         assert_eq!(describe_cron_expr("* * * *"), "");
         assert_eq!(describe_cron_expr(""), "");
@@ -419,4 +438,3 @@ mod tests {
         assert!(std::path::Path::new("/usr/bin/crontab").exists());
     }
 }
-

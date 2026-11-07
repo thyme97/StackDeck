@@ -30,7 +30,9 @@ pub fn plist_get_string(text: &str, key: &str) -> Option<String> {
 #[cfg_attr(target_os = "windows", allow(dead_code))]
 pub fn plist_get_bool(text: &str, key: &str) -> bool {
     let needle = format!("<key>{key}</key>");
-    let Some(pos) = text.find(&needle) else { return false };
+    let Some(pos) = text.find(&needle) else {
+        return false;
+    };
     let rest = &text[pos + needle.len()..];
     // true/真值：紧跟 <true/>；false：紧跟 <false/>；其余（dict 等复杂值）视为 true（KeepAlive dict 常见）
     let seg = rest.trim_start();
@@ -82,18 +84,20 @@ pub fn parse_launchctl_list(text: &str) -> Vec<(String, Option<u64>, Option<i64>
             if label.is_empty() {
                 return None;
             }
-            Some((
-                label,
-                pid.parse::<u64>().ok(),
-                exit.parse::<i64>().ok(),
-            ))
+            Some((label, pid.parse::<u64>().ok(), exit.parse::<i64>().ok()))
         })
         .collect()
 }
 
 #[cfg_attr(target_os = "windows", allow(dead_code))]
-fn scan_dir(dir: &str, scope: &str, ctl: &[(String, Option<u64>, Option<i64>)]) -> Vec<LaunchAgentInfo> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+fn scan_dir(
+    dir: &str,
+    scope: &str,
+    ctl: &[(String, Option<u64>, Option<i64>)],
+) -> Vec<LaunchAgentInfo> {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
     let mut out: Vec<LaunchAgentInfo> = rd
         .flatten()
         .filter_map(|e| {
@@ -102,7 +106,8 @@ fn scan_dir(dir: &str, scope: &str, ctl: &[(String, Option<u64>, Option<i64>)]) 
                 return None;
             }
             let text = std::fs::read_to_string(e.path()).ok()?;
-            let label = plist_get_string(&text, "Label").unwrap_or_else(|| name.trim_end_matches(".plist").to_string());
+            let label = plist_get_string(&text, "Label")
+                .unwrap_or_else(|| name.trim_end_matches(".plist").to_string());
             let (running_pid, last_exit) = ctl
                 .iter()
                 .find(|(l, _, _)| *l == label)
@@ -175,7 +180,10 @@ mod tests {
 
     #[test]
     fn test_plist_extract() {
-        assert_eq!(plist_get_string(SAMPLE, "Label").as_deref(), Some("com.example.worker"));
+        assert_eq!(
+            plist_get_string(SAMPLE, "Label").as_deref(),
+            Some("com.example.worker")
+        );
         assert_eq!(plist_program(SAMPLE), "/opt/homebrew/bin/node");
         assert!(plist_get_bool(SAMPLE, "RunAtLoad"));
         assert!(plist_get_bool(SAMPLE, "KeepAlive")); // dict 复杂值视为 true
@@ -201,7 +209,9 @@ mod tests {
 pub fn parse_reg_run(text: &str) -> Vec<(String, String)> {
     let mut out = vec![];
     for line in text.lines() {
-        let Some(tpos) = line.find("REG_") else { continue };
+        let Some(tpos) = line.find("REG_") else {
+            continue;
+        };
         let name = line[..tpos].trim().to_string();
         if name.is_empty() {
             continue; // 键路径头行 / (默认) 空名行
@@ -248,7 +258,10 @@ fn reg_run_entries(key: &str, scope: &str) -> Vec<LaunchAgentInfo> {
 /// WIN-W4b：开机自启 = HKCU（user）+ HKLM（system）注册表 Run 键
 #[cfg(windows)]
 pub fn list_agents_win() -> Vec<LaunchAgentInfo> {
-    let mut out = reg_run_entries(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "user");
+    let mut out = reg_run_entries(
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+        "user",
+    );
     out.extend(reg_run_entries(
         r"HKLM\Software\Microsoft\Windows\CurrentVersion\Run",
         "system",

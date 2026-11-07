@@ -68,23 +68,38 @@ pub fn diff_lines(a: &str, b: &str) -> Result<(Vec<DiffLine>, DiffStats), String
     let (mut i, mut j) = (0, 0);
     while i < n && j < m {
         if la[i] == lb[j] {
-            out.push(DiffLine { tag: DiffTag::Same, text: la[i].to_string() });
+            out.push(DiffLine {
+                tag: DiffTag::Same,
+                text: la[i].to_string(),
+            });
             i += 1;
             j += 1;
         } else if dp[idx(i + 1, j)] >= dp[idx(i, j + 1)] {
-            out.push(DiffLine { tag: DiffTag::Del, text: la[i].to_string() });
+            out.push(DiffLine {
+                tag: DiffTag::Del,
+                text: la[i].to_string(),
+            });
             i += 1;
         } else {
-            out.push(DiffLine { tag: DiffTag::Add, text: lb[j].to_string() });
+            out.push(DiffLine {
+                tag: DiffTag::Add,
+                text: lb[j].to_string(),
+            });
             j += 1;
         }
     }
     while i < n {
-        out.push(DiffLine { tag: DiffTag::Del, text: la[i].to_string() });
+        out.push(DiffLine {
+            tag: DiffTag::Del,
+            text: la[i].to_string(),
+        });
         i += 1;
     }
     while j < m {
-        out.push(DiffLine { tag: DiffTag::Add, text: lb[j].to_string() });
+        out.push(DiffLine {
+            tag: DiffTag::Add,
+            text: lb[j].to_string(),
+        });
         j += 1;
     }
     let stats = DiffStats {
@@ -106,9 +121,15 @@ mod tests {
         let (lines, st) = diff_lines(a, b).unwrap();
         // 首行 same，line2 del，changed add，line3 same，line4 add
         assert_eq!(lines[0].tag, DiffTag::Same);
-        assert!(lines.iter().any(|l| l.tag == DiffTag::Del && l.text == "line2"));
-        assert!(lines.iter().any(|l| l.tag == DiffTag::Add && l.text == "changed"));
-        assert!(lines.iter().any(|l| l.tag == DiffTag::Add && l.text == "line4"));
+        assert!(lines
+            .iter()
+            .any(|l| l.tag == DiffTag::Del && l.text == "line2"));
+        assert!(lines
+            .iter()
+            .any(|l| l.tag == DiffTag::Add && l.text == "changed"));
+        assert!(lines
+            .iter()
+            .any(|l| l.tag == DiffTag::Add && l.text == "line4"));
         assert_eq!(st.added, 2);
         assert_eq!(st.removed, 1);
         assert_eq!(st.same, 2);

@@ -78,9 +78,10 @@ pub fn parse_netstat_ano(text: &str) -> Vec<PortEntry> {
             continue;
         }
         // 本地地址 0.0.0.0:135 / [::]:445 → 取最后一个 ':' 后的端口
-        let Some((host, port)) = cols[1].rsplit_once(':').and_then(|(h, p)| {
-            p.parse::<u16>().ok().map(|p| (h.to_string(), p))
-        }) else {
+        let Some((host, port)) = cols[1]
+            .rsplit_once(':')
+            .and_then(|(h, p)| p.parse::<u16>().ok().map(|p| (h.to_string(), p)))
+        else {
             continue;
         };
         let pid: u32 = cols[4].parse().unwrap_or(0);
@@ -158,7 +159,10 @@ fn win_entries() -> Vec<PortEntry> {
         return vec![];
     };
     let mut entries = parse_netstat_ano(&String::from_utf8_lossy(&o.stdout));
-    if let Ok(t) = Command::new("tasklist").args(["/FO", "CSV", "/NH"]).output() {
+    if let Ok(t) = Command::new("tasklist")
+        .args(["/FO", "CSV", "/NH"])
+        .output()
+    {
         let names = parse_tasklist_csv(&String::from_utf8_lossy(&t.stdout));
         for e in &mut entries {
             if let Some(n) = names.get(&e.pid) {

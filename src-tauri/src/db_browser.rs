@@ -110,7 +110,12 @@ fn guard_table(table: &str) -> Result<(), String> {
 }
 
 /// 表结构：列 (name, type, notnull, pk)——mysql DESCRIBE / pg information_schema
-pub fn table_schema(service_id: &str, port: u16, db: &str, table: &str) -> Result<Vec<(String, String, bool, bool)>, String> {
+pub fn table_schema(
+    service_id: &str,
+    port: u16,
+    db: &str,
+    table: &str,
+) -> Result<Vec<(String, String, bool, bool)>, String> {
     guard_table_or_db(db)?;
     guard_table(table)?;
     match family_ok(service_id)? {
@@ -118,8 +123,7 @@ pub fn table_schema(service_id: &str, port: u16, db: &str, table: &str) -> Resul
             let out = mysql_db_run(port, db, &format!("DESCRIBE {}", mysql_ident(table)))?;
             let t = parse_tsv_table(&out);
             // DESCRIBE 列序：Field Type Null Key Default Extra
-            Ok(t
-                .rows
+            Ok(t.rows
                 .iter()
                 .filter_map(|r| {
                     let field = r.first()?.clone();
@@ -144,8 +148,7 @@ pub fn table_schema(service_id: &str, port: u16, db: &str, table: &str) -> Resul
                  ORDER BY a.attnum"
             );
             let t = pg_csv(port, db, &sql)?;
-            Ok(t
-                .rows
+            Ok(t.rows
                 .iter()
                 .filter_map(|r| {
                     let field = r.first()?.clone();
@@ -165,7 +168,11 @@ pub fn tables(service_id: &str, port: u16, db: &str) -> Result<Vec<String>, Stri
     match family_ok(service_id)? {
         "mysql" => {
             let out = mysql_db_run(port, db, "SHOW TABLES")?;
-            Ok(out.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+            Ok(out
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect())
         }
         _ => pg_tables(port, db),
     }
@@ -188,8 +195,11 @@ pub fn table_count(
     };
     match family {
         "mysql" => {
-            let out =
-                mysql_db_run(port, db, &format!("SELECT COUNT(*) FROM {}{}", mysql_ident(table), where_sql))?;
+            let out = mysql_db_run(
+                port,
+                db,
+                &format!("SELECT COUNT(*) FROM {}{}", mysql_ident(table), where_sql),
+            )?;
             out.lines()
                 .next()
                 .and_then(|l| l.trim().parse().ok())
@@ -222,7 +232,11 @@ pub fn table_rows(
             let out = mysql_db_run(
                 port,
                 db,
-                &format!("SELECT * FROM {}{} LIMIT {limit} OFFSET {offset}", mysql_ident(table), where_sql),
+                &format!(
+                    "SELECT * FROM {}{} LIMIT {limit} OFFSET {offset}",
+                    mysql_ident(table),
+                    where_sql
+                ),
             )?;
             Ok(parse_tsv_table(&out))
         }
@@ -264,7 +278,13 @@ fn where_clause_for(family: &str, cols: &[String], filter: &str) -> Result<Strin
 }
 
 /// 行过滤 WHERE（M128）：列名取自 table_schema（一次额外 DESCRIBE/information_schema 开销）
-fn build_rows_where(service_id: &str, port: u16, db: &str, table: &str, filter: &str) -> Result<String, String> {
+fn build_rows_where(
+    service_id: &str,
+    port: u16,
+    db: &str,
+    table: &str,
+    filter: &str,
+) -> Result<String, String> {
     let family = family_ok(service_id)?;
     let cols = table_schema(service_id, port, db, table)?
         .into_iter()
@@ -338,7 +358,10 @@ fn pg_csv(port: u16, db: &str, sql: &str) -> Result<TableRows, String> {
     let out = crate::db::pg_run(port, &["--csv", "-d", db, "-c", sql])?;
     let mut rows = parse_csv_line_stream(&out);
     if rows.is_empty() {
-        return Ok(TableRows { columns: vec![], rows: vec![] });
+        return Ok(TableRows {
+            columns: vec![],
+            rows: vec![],
+        });
     }
     let columns = rows.remove(0);
     Ok(TableRows { columns, rows })
@@ -354,7 +377,11 @@ fn pg_tables(port: u16, db: &str) -> Result<Vec<String>, String> {
 }
 
 fn pg_table_count(port: u16, db: &str, table: &str, where_sql: &str) -> Result<u64, String> {
-    let t = pg_csv(port, db, &format!("SELECT COUNT(*) FROM \"{table}\"{where_sql}"))?;
+    let t = pg_csv(
+        port,
+        db,
+        &format!("SELECT COUNT(*) FROM \"{table}\"{where_sql}"),
+    )?;
     t.rows
         .first()
         .and_then(|r| r.first())
@@ -441,7 +468,12 @@ fn pg_backup(port: u16, db: &str, dest: &str) -> Result<String, String> {
 }
 
 /// 备份数据库到 dest（mysql/mariadb/postgresql）
-pub fn backup_database(service_id: &str, port: u16, name: &str, dest: &str) -> Result<String, String> {
+pub fn backup_database(
+    service_id: &str,
+    port: u16,
+    name: &str,
+    dest: &str,
+) -> Result<String, String> {
     guard_table_or_db(name)?;
     match family_ok(service_id)? {
         "mysql" => mysql_backup(port, name, dest),
@@ -490,9 +522,7 @@ pub fn is_readonly_sql(sql: &str) -> bool {
         return false;
     }
     let lower = inner.to_ascii_lowercase();
-    !(lower.contains("into outfile")
-        || lower.contains("into dumpfile")
-        || lower.contains("into @"))
+    !(lower.contains("into outfile") || lower.contains("into dumpfile") || lower.contains("into @"))
 }
 
 /// 执行只读 SQL（mysql --batch TSV / pg --csv，列名+行）
@@ -596,9 +626,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("stackdeck-dump-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let ok_dest = dir.join("ok.sql");
-        let msg = dump_to_file("/bin/echo", &["hello-dump".to_string()], &ok_dest.to_string_lossy()).unwrap();
+        let msg = dump_to_file(
+            "/bin/echo",
+            &["hello-dump".to_string()],
+            &ok_dest.to_string_lossy(),
+        )
+        .unwrap();
         assert!(msg.contains("字节"));
-        assert!(std::fs::read_to_string(&ok_dest).unwrap().contains("hello-dump"));
+        assert!(std::fs::read_to_string(&ok_dest)
+            .unwrap()
+            .contains("hello-dump"));
         // 非零退出 → Err 且无残留半成品
         let bad_dest = dir.join("bad.sql");
         assert!(dump_to_file("/usr/bin/false", &[], &bad_dest.to_string_lossy()).is_err());
@@ -703,7 +740,15 @@ pub fn db_table_rows(
     offset: u32,
     filter: Option<String>,
 ) -> Result<TableRows, String> {
-    table_rows(&service_id, port, &name, &table, limit, offset, filter.as_deref())
+    table_rows(
+        &service_id,
+        port,
+        &name,
+        &table,
+        limit,
+        offset,
+        filter.as_deref(),
+    )
 }
 
 #[tauri::command(async)]
@@ -718,7 +763,12 @@ pub fn db_table_schema(
 
 /// 一键备份数据库到 dest（含事件时间线记录）
 #[tauri::command(async)]
-pub fn db_backup(service_id: String, port: u16, name: String, dest: String) -> Result<String, String> {
+pub fn db_backup(
+    service_id: String,
+    port: u16,
+    name: String,
+    dest: String,
+) -> Result<String, String> {
     let r = backup_database(&service_id, port, &name, &dest);
     crate::settings::record_service_event(
         &crate::mcp_data_dir(),
@@ -732,14 +782,22 @@ pub fn db_backup(service_id: String, port: u16, name: String, dest: String) -> R
 
 /// 执行只读 SQL（SELECT/SHOW/DESCRIBE/EXPLAIN 白名单）
 #[tauri::command(async)]
-pub fn db_query(service_id: String, port: u16, name: String, sql: String) -> Result<TableRows, String> {
+pub fn db_query(
+    service_id: String,
+    port: u16,
+    name: String,
+    sql: String,
+) -> Result<TableRows, String> {
     query_sql(&service_id, port, &name, &sql)
 }
 
-
 /// 表数据导出落盘（M71）：前端生成 CSV/JSON 内容 → 落盘 reports/ → 返回完整路径
 #[tauri::command(async)]
-pub fn db_table_rows_export(content: String, ext: String, prefix: Option<String>) -> Result<String, String> {
+pub fn db_table_rows_export(
+    content: String,
+    ext: String,
+    prefix: Option<String>,
+) -> Result<String, String> {
     let ext = match ext.as_str() {
         "csv" | "json" | "txt" => ext.to_string(),
         _ => return Err("ext 仅支持 csv/json/txt".into()),
@@ -748,7 +806,13 @@ pub fn db_table_rows_export(content: String, ext: String, prefix: Option<String>
         return Err("导出内容为空".into());
     }
     let prefix = match prefix {
-        Some(p) if p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && !p.is_empty() => p,
+        Some(p)
+            if p.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                && !p.is_empty() =>
+        {
+            p
+        }
         _ => "db-rows".into(),
     };
     let dir = crate::mcp_data_dir().join("reports");
@@ -758,7 +822,9 @@ pub fn db_table_rows_export(content: String, ext: String, prefix: Option<String>
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let (y, m, d, hh, mi, ss) = crate::diagnostics::ymd_hms(ts);
-    let path = dir.join(format!("{prefix}-{y:04}{m:02}{d:02}-{hh:02}{mi:02}{ss:02}.{ext}"));
+    let path = dir.join(format!(
+        "{prefix}-{y:04}{m:02}{d:02}-{hh:02}{mi:02}{ss:02}.{ext}"
+    ));
     std::fs::write(&path, &content).map_err(|e| format!("写入失败: {e}"))?;
     Ok(path.to_string_lossy().into_owned())
 }

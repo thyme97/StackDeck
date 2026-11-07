@@ -69,7 +69,14 @@ pub fn list_certs() -> Vec<CertEntry> {
         let checkend = |path: &str, secs: u32| -> bool {
             // exit code != 0 = 在 secs 秒内到期
             std::process::Command::new(openssl_bin())
-                .args(["x509", "-in", path, "-noout", "-checkend", &secs.to_string()])
+                .args([
+                    "x509",
+                    "-in",
+                    path,
+                    "-noout",
+                    "-checkend",
+                    &secs.to_string(),
+                ])
                 .output()
                 .map(|o| !o.status.success())
                 .unwrap_or(false)
@@ -97,7 +104,10 @@ mod tests {
             parse_end_date("notAfter=Aug 24 12:00:00 2028 GMT\n"),
             "Aug 24 12:00:00 2028 GMT"
         );
-        assert_eq!(parse_end_date("notAfter=Jun  1 00:00:00 2027 GMT"), "Jun  1 00:00:00 2027 GMT");
+        assert_eq!(
+            parse_end_date("notAfter=Jun  1 00:00:00 2027 GMT"),
+            "Jun  1 00:00:00 2027 GMT"
+        );
         assert_eq!(parse_end_date(""), "");
         assert_eq!(parse_end_date("something else"), "");
     }

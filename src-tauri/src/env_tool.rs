@@ -23,23 +23,47 @@ pub struct EnvEntry {
 pub fn parse_line(raw: &str) -> EnvEntry {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return EnvEntry { kind: "blank".into(), key: String::new(), value: String::new(), comment: None, secret: false };
+        return EnvEntry {
+            kind: "blank".into(),
+            key: String::new(),
+            value: String::new(),
+            comment: None,
+            secret: false,
+        };
     }
     if trimmed.starts_with('#') {
-        return EnvEntry { kind: "comment".into(), key: String::new(), value: trimmed.to_string(), comment: None, secret: false };
+        return EnvEntry {
+            kind: "comment".into(),
+            key: String::new(),
+            value: trimmed.to_string(),
+            comment: None,
+            secret: false,
+        };
     }
     // 去掉可选 export 前缀
     let body = trimmed.strip_prefix("export ").unwrap_or(trimmed);
     let Some(eq) = body.find('=') else {
         // 无 = 的行按注释处理（异常行原样保留）
-        return EnvEntry { kind: "comment".into(), key: String::new(), value: trimmed.to_string(), comment: None, secret: false };
+        return EnvEntry {
+            kind: "comment".into(),
+            key: String::new(),
+            value: trimmed.to_string(),
+            comment: None,
+            secret: false,
+        };
     };
     let key = body[..eq].trim().to_string();
     let secret = is_secret_key(&key);
     let rest = body[eq + 1..].trim();
     // 行尾注释：# 在引号之外（简单策略：值本身含 # 且被引号包裹时不算注释）
     let (value, comment) = split_inline_comment(rest);
-    EnvEntry { kind: "entry".into(), key, value, comment, secret }
+    EnvEntry {
+        kind: "entry".into(),
+        key,
+        value,
+        comment,
+        secret,
+    }
 }
 
 /// 值 + 行尾注释拆分（引号内的 # 不是注释）
@@ -78,7 +102,11 @@ pub fn update_values(content: &str, updates: &[(String, String)]) -> String {
         let e = parse_line(line);
         if e.kind == "entry" {
             if let Some((_, v)) = updates.iter().find(|(k, _)| *k == e.key) {
-                let inline = e.comment.as_ref().map(|c| format!(" {c}")).unwrap_or_default();
+                let inline = e
+                    .comment
+                    .as_ref()
+                    .map(|c| format!(" {c}"))
+                    .unwrap_or_default();
                 out.push_str(&format!("{}={}{}\n", e.key, v, inline));
                 continue;
             }
@@ -123,9 +151,17 @@ pub fn append_entries(content: &str, new: &[(String, String)]) -> String {
 /// 键是否疑似敏感（前端默认掩码提示同一套规则）
 pub fn is_secret_key(key: &str) -> bool {
     let u = key.to_uppercase();
-    ["PASSWORD", "SECRET", "TOKEN", "API_KEY", "APP_KEY", "PRIVATE", "CREDENTIAL"]
-        .iter()
-        .any(|w| u.contains(w))
+    [
+        "PASSWORD",
+        "SECRET",
+        "TOKEN",
+        "API_KEY",
+        "APP_KEY",
+        "PRIVATE",
+        "CREDENTIAL",
+    ]
+    .iter()
+    .any(|w| u.contains(w))
 }
 
 fn write_with_backup(path: &str, content: &str) -> Result<(), String> {
@@ -171,7 +207,10 @@ mod tests {
     fn test_update_preserves_comments_and_order() {
         let src = "# db\nHOST=127.0.0.1\n\n# api\nTOKEN=abc # rotate\n";
         let out = update_values(src, &[("TOKEN".into(), "xyz".into())]);
-        assert!(out.contains("# db\nHOST=127.0.0.1\n\n# api\nTOKEN=xyz # rotate\n"), "{out}");
+        assert!(
+            out.contains("# db\nHOST=127.0.0.1\n\n# api\nTOKEN=xyz # rotate\n"),
+            "{out}"
+        );
         // 原样往返：无关内容不变
         let out2 = update_values(src, &[("NOPE".into(), "1".into())]);
         assert_eq!(out2, src);
@@ -182,7 +221,10 @@ mod tests {
 
     #[test]
     fn test_append_entries() {
-        let out = append_entries("A=1\n", &[("A".into(), "9".into()), ("B".into(), "2".into())]);
+        let out = append_entries(
+            "A=1\n",
+            &[("A".into(), "9".into()), ("B".into(), "2".into())],
+        );
         assert!(out.contains("A=1\n\nB=2\n"), "{out}");
         assert!(!out.contains("A=9"));
         let out2 = append_entries("", &[("K".into(), "v".into())]);
@@ -207,7 +249,10 @@ mod tests {
         let content = std::fs::read_to_string(&path).unwrap();
         let updated = update_values(&content, &[("B".into(), "three".into())]);
         write_with_backup(&path, &updated).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "A=1\n# keep\nB=three\n");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "A=1\n# keep\nB=three\n"
+        );
         assert!(dir.join(".env.stackdeck-bak").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }

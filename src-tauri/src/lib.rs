@@ -1,66 +1,68 @@
 //! StackDeck 应用入口：窗口、托盘、命令注册。
 
+mod aesmodes;
+mod brew_maintain;
 mod catalog;
 mod certs;
 mod clipboard_watch;
-mod aesmodes;
+mod config_check;
+mod config_watch;
+mod cron_expr;
 mod crontab;
 mod data;
 mod db;
-mod db_reset;
-mod diagnostics;
-mod devcache;
-mod log_alert;
 mod db_backup;
+mod db_browser;
+mod db_reset;
+mod devcache;
+mod diagnostics;
+mod diff_tool;
+mod disk_scan;
 mod dnsmasq;
-mod qr_tool;
-mod redis_browser;
-mod rsa_tool;
+mod docker_cli;
+mod env_tool;
 mod envs;
 mod files;
 mod hostprofile;
 mod hosts;
+mod http_tool;
+mod httpshare;
+mod jwt_tool;
+mod launchd_list;
+mod log_alert;
 pub mod mcp;
-mod national;
 mod mock_server;
 mod mongo_browser;
+mod national;
 mod netproxy;
-mod s3_browser;
-mod notify;
 mod netutil;
+mod notify;
 mod php_ext;
 mod port_watch;
 mod ports;
 mod probe;
 mod projects;
+mod qr_tool;
+mod redis_browser;
+mod rsa_tool;
+mod s3_browser;
 mod services;
 mod settings;
-mod svcport;
 mod sites;
 mod sqlite_tool;
-mod tray;
-mod env_tool;
-mod brew_maintain;
-mod http_tool;
-mod jwt_tool;
-mod launchd_list;
-mod config_check;
-mod config_watch;
-mod diff_tool;
-mod disk_scan;
-mod docker_cli;
-mod cron_expr;
-mod db_browser;
-mod yamltoml_tool;
-mod httpshare;
+mod svcport;
 mod sysinfo;
 mod tools;
+mod tray;
 mod util;
 mod window_bounds;
+mod yamltoml_tool;
 
 /// MCP 数据目录与 GUI 共用（macOS: ~/Library/Application Support/com.stackdeck.app）
 pub fn mcp_data_dir() -> std::path::PathBuf {
-    dirs::data_dir().unwrap_or_else(|| std::path::PathBuf::from(".")).join("com.stackdeck.app")
+    dirs::data_dir()
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("com.stackdeck.app")
 }
 
 pub fn mcp_sites_path() -> Option<std::path::PathBuf> {
@@ -81,7 +83,18 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let locale = settings::load_locale(&data_dir);
     let enabled = tray::read_enabled_pub(&data_dir);
     let (proxy_on, proxy_has_last) = crate::netproxy::tray_proxy_state();
-    let menu = tray::build_tray_menu(app, &[], &locale, &enabled, &[], proxy_on, proxy_has_last, &[], &[], &[])?;
+    let menu = tray::build_tray_menu(
+        app,
+        &[],
+        &locale,
+        &enabled,
+        &[],
+        proxy_on,
+        proxy_has_last,
+        &[],
+        &[],
+        &[],
+    )?;
 
     TrayIconBuilder::with_id("main-tray")
         .icon(app.default_window_icon().expect("missing app icon").clone())
@@ -100,14 +113,35 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                         let dir = crate::projects::app_data_dir(&app);
                         match crate::diagnostics::run_diagnostics() {
                             Ok(report) => {
-                                crate::settings::record_service_event(&dir, "checkup", "托盘立即体检", "manual", true);
-                                let errors = report.issues.iter().filter(|i| i.severity == "error").count() as u32;
+                                crate::settings::record_service_event(
+                                    &dir,
+                                    "checkup",
+                                    "托盘立即体检",
+                                    "manual",
+                                    true,
+                                );
+                                let errors = report
+                                    .issues
+                                    .iter()
+                                    .filter(|i| i.severity == "error")
+                                    .count() as u32;
                                 let text = format!("健康分 {}，{} 个 error", report.score, errors);
-                                let _ = crate::notify::system_notify(&app, "StackDeck 立即体检", &text, false);
-                                let _ = crate::notify::notify_async(&dir, "StackDeck 立即体检", &text);
+                                let _ = crate::notify::system_notify(
+                                    &app,
+                                    "StackDeck 立即体检",
+                                    &text,
+                                    false,
+                                );
+                                let _ =
+                                    crate::notify::notify_async(&dir, "StackDeck 立即体检", &text);
                             }
                             Err(e) => {
-                                let _ = crate::notify::system_notify(&app, "StackDeck 体检失败", &e, false);
+                                let _ = crate::notify::system_notify(
+                                    &app,
+                                    "StackDeck 体检失败",
+                                    &e,
+                                    false,
+                                );
                                 let _ = crate::notify::notify_async(&dir, "StackDeck 体检失败", &e);
                             }
                         }
@@ -134,14 +168,18 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                     // MAC-T3：项目 dev server 启停（start_project_inner 独立进程组，非阻塞）
                     let rest = arm_id.trim_start_matches("prj:").to_string();
                     let mut parts = rest.splitn(2, ':');
-                    let (verb, id) = (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string());
+                    let (verb, id) = (
+                        parts.next().unwrap_or("").to_string(),
+                        parts.next().unwrap_or("").to_string(),
+                    );
                     if !id.is_empty() {
                         let app = app.clone();
                         std::thread::spawn(move || {
                             let state = app.state::<crate::projects::ProjectsState>();
                             let dir = crate::projects::app_data_dir(&app);
                             let r = match verb.as_str() {
-                                "start" => crate::projects::start_project_inner(&state, &dir, &id).map(|_| ()),
+                                "start" => crate::projects::start_project_inner(&state, &dir, &id)
+                                    .map(|_| ()),
                                 "stop" => crate::projects::stop_inner(&state, &id).map(|_| ()),
                                 _ => Ok(()),
                             };
@@ -155,11 +193,14 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                         let app = app.clone();
                         std::thread::spawn(move || {
                             let dir = crate::projects::app_data_dir(&app);
-                            let list: Vec<crate::settings::Bookmark> = std::fs::read_to_string(dir.join("settings.json"))
-                                .ok()
-                                .and_then(|s| serde_json::from_str::<crate::settings::Settings>(&s).ok())
-                                .map(|s| s.bookmarks)
-                                .unwrap_or_default();
+                            let list: Vec<crate::settings::Bookmark> =
+                                std::fs::read_to_string(dir.join("settings.json"))
+                                    .ok()
+                                    .and_then(|s| {
+                                        serde_json::from_str::<crate::settings::Settings>(&s).ok()
+                                    })
+                                    .map(|s| s.bookmarks)
+                                    .unwrap_or_default();
                             if let Some(b) = list.get(idx) {
                                 let _ = crate::services::open_url(b.url.clone());
                             }

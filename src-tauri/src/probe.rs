@@ -22,7 +22,11 @@ fn tcp_probe(port: u16) -> (bool, u64, Option<String>) {
     let start = Instant::now();
     match TcpStream::connect_timeout(&addr, Duration::from_millis(1500)) {
         Ok(_) => (true, start.elapsed().as_millis() as u64, None),
-        Err(e) => (false, start.elapsed().as_millis() as u64, Some(e.to_string())),
+        Err(e) => (
+            false,
+            start.elapsed().as_millis() as u64,
+            Some(e.to_string()),
+        ),
     }
 }
 

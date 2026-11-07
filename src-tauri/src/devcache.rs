@@ -140,7 +140,10 @@ pub fn clean(name: &str) -> Result<String, String> {
         .map_err(|e| format!("执行失败: {e}"))?;
     let echo = format!("$ {} {}", bin, args.join(" "));
     if out.status.success() {
-        Ok(format!("{echo}\n{}", String::from_utf8_lossy(&out.stdout).trim()))
+        Ok(format!(
+            "{echo}\n{}",
+            String::from_utf8_lossy(&out.stdout).trim()
+        ))
     } else {
         Err(format!(
             "{echo}\n✕ {}",
@@ -188,7 +191,10 @@ mod tests {
             assert!(win.starts_with("AppData/Local/"), "{rel} → {win}");
         }
         assert_eq!(rel_path_for(true, ".npm"), "AppData/Local/npm-cache");
-        assert_eq!(rel_path_for(true, "Library/Caches/pip"), "AppData/Local/pip/cache");
+        assert_eq!(
+            rel_path_for(true, "Library/Caches/pip"),
+            "AppData/Local/pip/cache"
+        );
         // 未知 rel 透传（宽容兜底）
         assert_eq!(rel_path_for(true, "custom/dir"), "custom/dir");
     }

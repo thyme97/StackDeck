@@ -25,7 +25,9 @@ pub fn check_config(id: &str) -> Result<CheckResult, String> {
         .map(|p| p.to_string_lossy().into_owned())
         .or_else(|| {
             let fallback = format!("/opt/homebrew/opt/{id}/bin/{bin}");
-            std::path::Path::new(&fallback).is_file().then_some(fallback)
+            std::path::Path::new(&fallback)
+                .is_file()
+                .then_some(fallback)
         })
         .ok_or_else(|| format!("未找到 {bin}，无法校验"))?;
     let mut argv: Vec<String> = vec![path.clone()];
@@ -52,8 +54,14 @@ mod tests {
     #[test]
     fn test_check_cmd_mapping() {
         assert_eq!(check_cmd("nginx"), Some(("nginx", vec!["-t"])));
-        assert_eq!(check_cmd("mysql"), Some(("mysqld", vec!["--validate-config"])));
-        assert_eq!(check_cmd("mariadb"), Some(("mysqld", vec!["--validate-config"])));
+        assert_eq!(
+            check_cmd("mysql"),
+            Some(("mysqld", vec!["--validate-config"]))
+        );
+        assert_eq!(
+            check_cmd("mariadb"),
+            Some(("mysqld", vec!["--validate-config"]))
+        );
         assert_eq!(check_cmd("redis"), None);
         assert_eq!(check_cmd(""), None);
     }

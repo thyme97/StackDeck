@@ -57,7 +57,12 @@ pub fn parse_mock_request(raw: &str) -> Option<MockRequest> {
     let mut it = req_line.split_whitespace();
     let method = it.next()?.to_string();
     let path = it.next()?.to_string();
-    if method.is_empty() || path.is_empty() || !method.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+    if method.is_empty()
+        || path.is_empty()
+        || !method
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    {
         return None;
     }
     let mut headers = vec![];
@@ -112,7 +117,8 @@ fn read_request(stream: &mut std::net::TcpStream) -> Option<String> {
                         .split("\r\n")
                         .find_map(|l| {
                             let (k, v) = l.split_once(':')?;
-                            k.trim().eq_ignore_ascii_case("content-length")
+                            k.trim()
+                                .eq_ignore_ascii_case("content-length")
                                 .then(|| v.trim().parse().ok())
                         })
                         .flatten()
@@ -190,12 +196,17 @@ pub fn mock_server_start(port: u16, status: u16, body: String) -> Result<String,
         return Err(format!("端口 {port} 的 Mock 已在运行"));
     }
     // bind 在 spawn 前完成（消除竞态：连接到达时 serve 线程必然已在监听）
-    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|_| format!("端口 {port} 已被占用"))?;
+    let listener =
+        TcpListener::bind(("127.0.0.1", port)).map_err(|_| format!("端口 {port} 已被占用"))?;
     let state = Arc::new(MockState {
         stop: Arc::new(AtomicBool::new(false)),
         requests: Arc::new(Mutex::new(vec![])),
         status: if status == 0 { 200 } else { status },
-        body: if body.is_empty() { "{\"ok\":true}".into() } else { body },
+        body: if body.is_empty() {
+            "{\"ok\":true}".into()
+        } else {
+            body
+        },
         rules: Arc::new(Mutex::new(vec![])),
     });
     let cloned = state.clone();
@@ -256,7 +267,6 @@ pub fn mock_server_clear(port: u16) -> Result<(), String> {
         .ok_or_else(|| format!("端口 {port} 没有运行中的 Mock"))
 }
 
-
 // ---------- 路径规则响应（F23） ----------
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -267,7 +277,11 @@ pub struct MockRule {
 }
 
 pub fn mock_rules(port: u16) -> Option<Arc<Mutex<Vec<MockRule>>>> {
-    mocks().lock().unwrap().get(&port).map(|st| st.rules.clone())
+    mocks()
+        .lock()
+        .unwrap()
+        .get(&port)
+        .map(|st| st.rules.clone())
 }
 
 /// 规则匹配（纯函数）：首个 prefix 命中的 (status, body)；无命中返回 None
@@ -288,7 +302,11 @@ pub fn mock_rule_add(port: u16, prefix: String, status: u16, body: String) -> Re
     if r.iter().any(|x| x.prefix == prefix) {
         return Err(format!("前缀 {prefix} 已有规则"));
     }
-    r.push(MockRule { prefix, status: if status == 0 { 200 } else { status }, body });
+    r.push(MockRule {
+        prefix,
+        status: if status == 0 { 200 } else { status },
+        body,
+    });
     Ok(())
 }
 
@@ -318,13 +336,31 @@ mod tests {
     #[test]
     fn test_match_rule() {
         let rules = vec![
-            MockRule { prefix: "/api/v1".into(), status: 201, body: "{\"v1\":true}".into() },
-            MockRule { prefix: "/api".into(), status: 202, body: "fallback".into() },
+            MockRule {
+                prefix: "/api/v1".into(),
+                status: 201,
+                body: "{\"v1\":true}".into(),
+            },
+            MockRule {
+                prefix: "/api".into(),
+                status: 202,
+                body: "fallback".into(),
+            },
         ];
-        assert_eq!(match_rule(&rules, "/api/v1/users"), Some((201, "{\"v1\":true}".into())));
-        assert_eq!(match_rule(&rules, "/api/other"), Some((202, "fallback".into())));
+        assert_eq!(
+            match_rule(&rules, "/api/v1/users"),
+            Some((201, "{\"v1\":true}".into()))
+        );
+        assert_eq!(
+            match_rule(&rules, "/api/other"),
+            Some((202, "fallback".into()))
+        );
         assert_eq!(match_rule(&rules, "/health"), None);
-        let r2 = vec![MockRule { prefix: "".into(), status: 200, body: "x".into() }];
+        let r2 = vec![MockRule {
+            prefix: "".into(),
+            status: 200,
+            body: "x".into(),
+        }];
         assert_eq!(match_rule(&r2, "/anything"), None);
     }
 
@@ -334,7 +370,9 @@ mod tests {
         let (m, p, h, b) = parse_mock_request(raw).unwrap();
         assert_eq!(m, "POST");
         assert_eq!(p, "/webhook");
-        assert!(h.iter().any(|(k, v)| k == "Content-Type" && v == "application/json"));
+        assert!(h
+            .iter()
+            .any(|(k, v)| k == "Content-Type" && v == "application/json"));
         assert_eq!(b, "{\"event\":\"x\"}");
         // 头不完整
         assert!(parse_mock_request("GET / HTTP/1.1\r\n").is_none());
@@ -365,7 +403,8 @@ mod tests {
         // 发一个请求
         use std::io::Write as _;
         let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-        c.write_all(b"POST /cb HTTP/1.1\r\nHost: t\r\nContent-Length: 5\r\n\r\nhello").unwrap();
+        c.write_all(b"POST /cb HTTP/1.1\r\nHost: t\r\nContent-Length: 5\r\n\r\nhello")
+            .unwrap();
         let mut resp = String::new();
         let _ = c.set_read_timeout(Some(Duration::from_secs(3)));
         let _ = c.read_to_string(&mut resp);

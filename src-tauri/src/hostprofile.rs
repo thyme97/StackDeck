@@ -16,8 +16,14 @@ pub struct HostsProfile {
 pub fn valid_profile_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 32
-        && name.chars().next().map(|c| c.is_ascii_alphanumeric() || c == '_').unwrap_or(false)
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        && name
+            .chars()
+            .next()
+            .map(|c| c.is_ascii_alphanumeric() || c == '_')
+            .unwrap_or(false)
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 fn profiles_dir() -> std::path::PathBuf {
@@ -46,9 +52,18 @@ pub fn list_profiles() -> Vec<HostsProfile> {
                 .ok()?
                 .as_millis() as u64;
             let entry_count = std::fs::read_to_string(e.path())
-                .map(|c| crate::hosts::parse_hosts(&c).iter().filter(|x| x.enabled).count())
+                .map(|c| {
+                    crate::hosts::parse_hosts(&c)
+                        .iter()
+                        .filter(|x| x.enabled)
+                        .count()
+                })
                 .unwrap_or(0);
-            Some(HostsProfile { name, saved_at_ms, entry_count })
+            Some(HostsProfile {
+                name,
+                saved_at_ms,
+                entry_count,
+            })
         })
         .collect();
     out.sort_by_key(|p| std::cmp::Reverse(p.saved_at_ms));
@@ -77,7 +92,9 @@ pub fn save_profile_content(name: &str, content: &str) -> Result<(), String> {
 
 pub fn save_profile(name: &str) -> Result<HostsProfile, String> {
     if !valid_profile_name(name) {
-        return Err(format!("非法方案名: {name}（字母/数字/下划线/连字符，≤32）"));
+        return Err(format!(
+            "非法方案名: {name}（字母/数字/下划线/连字符，≤32）"
+        ));
     }
     let raw = crate::hosts::read_hosts().raw;
     let dir = profiles_dir();
@@ -146,7 +163,9 @@ pub fn hosts_profile_delete(name: String) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn hosts_profile_import(name: String, content: String) -> Result<HostsProfile, String> {
     if !valid_profile_name(&name) {
-        return Err(format!("非法方案名: {name}（字母/数字/下划线/连字符，≤32）"));
+        return Err(format!(
+            "非法方案名: {name}（字母/数字/下划线/连字符，≤32）"
+        ));
     }
     if content.trim().is_empty() {
         return Err("剪贴板内容为空".into());

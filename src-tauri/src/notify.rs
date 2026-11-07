@@ -44,7 +44,11 @@ pub fn notify_custom(kind: String, title: String, text: String) -> Result<String
             return Ok("filtered".into());
         }
     }
-    let k = if kind.trim().is_empty() { default_kind } else { kind };
+    let k = if kind.trim().is_empty() {
+        default_kind
+    } else {
+        kind
+    };
     post_webhook(&url, &k, &title, &text)?;
     Ok("sent".into())
 }
@@ -57,7 +61,12 @@ pub fn webhook_test() -> Result<String, String> {
     if url.is_empty() {
         return Err("未配置 webhook URL——请先填写并保存".into());
     }
-    post_webhook(&url, &kind, "StackDeck 测试消息", "这是一条测试推送：webhook 配置正常 ✅")?;
+    post_webhook(
+        &url,
+        &kind,
+        "StackDeck 测试消息",
+        "这是一条测试推送：webhook 配置正常 ✅",
+    )?;
     Ok(kind)
 }
 
@@ -129,11 +138,15 @@ mod tests {
     }
 }
 
-
 /// 桌面系统通知统一入口（desktop_notify 命令与托盘立即体检共用）：
 /// desktop_notify 开关 + QUIET-1 勿扰时段（23:00–08:00 桌面静音，时间线/webhook 照常）收口；
 /// force=true 绕过两者（设置页测试通知用）
-pub fn system_notify(app: &tauri::AppHandle, title: &str, text: &str, force: bool) -> Result<(), String> {
+pub fn system_notify(
+    app: &tauri::AppHandle,
+    title: &str,
+    text: &str,
+    force: bool,
+) -> Result<(), String> {
     use chrono::Timelike;
     use tauri_plugin_notification::NotificationExt;
     let dir = crate::projects::app_data_dir(app);
@@ -163,6 +176,11 @@ pub fn in_quiet_hours(hour: u32) -> bool {
 
 /// 桌面系统通知（M82）：受设置 desktop_notify 开关控制；插件渲染原生通知
 #[tauri::command(async)]
-pub fn desktop_notify(app: tauri::AppHandle, title: String, text: String, force: Option<bool>) -> Result<(), String> {
+pub fn desktop_notify(
+    app: tauri::AppHandle,
+    title: String,
+    text: String,
+    force: Option<bool>,
+) -> Result<(), String> {
     system_notify(&app, &title, &text, force.unwrap_or(false))
 }

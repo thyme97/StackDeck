@@ -40,7 +40,9 @@ fn list_dir(path: &str) -> Vec<PathInfo> {
 /// 常用 shell 配置文件清单（F4）：存在才返回（名称, 绝对路径）
 #[tauri::command(async)]
 pub fn shell_profiles() -> Vec<(String, String)> {
-    let Some(home) = dirs::home_dir() else { return vec![] };
+    let Some(home) = dirs::home_dir() else {
+        return vec![];
+    };
     [
         (".zshrc", "zshrc"),
         (".zprofile", "zprofile"),
@@ -54,7 +56,8 @@ pub fn shell_profiles() -> Vec<(String, String)> {
     .iter()
     .filter_map(|(rel, label)| {
         let p = home.join(rel);
-        p.is_file().then(|| (label.to_string(), p.to_string_lossy().into_owned()))
+        p.is_file()
+            .then(|| (label.to_string(), p.to_string_lossy().into_owned()))
     })
     .collect()
 }
@@ -86,8 +89,7 @@ pub fn read_path(path: String) -> Result<ReadResult, String> {
         f.read_exact(&mut buf).map_err(|e| e.to_string())?;
         String::from_utf8_lossy(&buf).into_owned()
     } else {
-        std::fs::read_to_string(p)
-            .map_err(|e| format!("读取失败（二进制文件？）: {e}"))?
+        std::fs::read_to_string(p).map_err(|e| format!("读取失败（二进制文件？）: {e}"))?
     };
     Ok(ReadResult {
         path,
@@ -100,7 +102,8 @@ pub fn read_path(path: String) -> Result<ReadResult, String> {
 
 /// 读取日志尾部（默认 300 行）
 #[tauri::command(async)]
-pub fn tail_file(path: String, lines: Option<u32>) -> Result<String, String> {    let n = lines.unwrap_or(300).max(1) as usize;
+pub fn tail_file(path: String, lines: Option<u32>) -> Result<String, String> {
+    let n = lines.unwrap_or(300).max(1) as usize;
     use std::io::Read;
     let f = std::fs::File::open(&path).map_err(|e| format!("打开失败: {e}"))?;
     let cap = 512 * 1024;
@@ -110,11 +113,7 @@ pub fn tail_file(path: String, lines: Option<u32>) -> Result<String, String> {  
     let text = String::from_utf8_lossy(&buf);
     let total = text.lines().count();
     let start = total.saturating_sub(n);
-    Ok(text
-        .lines()
-        .skip(start)
-        .collect::<Vec<_>>()
-        .join("\n"))
+    Ok(text.lines().skip(start).collect::<Vec<_>>().join("\n"))
 }
 
 /// macOS Quick Look 预览（qlmanage -p，后台启动不阻塞）
@@ -174,7 +173,11 @@ pub fn reveal_path(path: String) -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     {
         let p = Path::new(&path);
-        let target = if p.is_file() { p.parent().unwrap_or(p) } else { p };
+        let target = if p.is_file() {
+            p.parent().unwrap_or(p)
+        } else {
+            p
+        };
         std::process::Command::new("/usr/bin/open")
             .args(["-R", path.as_str()])
             .output()
@@ -192,7 +195,9 @@ pub fn reveal_path(path: String) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn open_text(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    return crate::util::open_with_system(&path).map(|_| ()).map_err(|e| e.to_string());
+    return crate::util::open_with_system(&path)
+        .map(|_| ())
+        .map_err(|e| e.to_string());
     #[cfg(not(target_os = "windows"))]
     {
         std::process::Command::new("/usr/bin/open")
@@ -260,7 +265,10 @@ mod tests {
         std::fs::write(&src, "worker_processes 1;").unwrap();
         let backup = backup_file(src.to_string_lossy().into_owned()).unwrap();
         assert!(backup.ends_with("nginx.conf.stackdeck.bak"));
-        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "worker_processes 1;");
+        assert_eq!(
+            std::fs::read_to_string(&backup).unwrap(),
+            "worker_processes 1;"
+        );
         assert!(backup_file(dir.join("missing.conf").to_string_lossy().into_owned()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

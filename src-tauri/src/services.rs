@@ -214,7 +214,9 @@ fn detect_version(def: &ServiceDef) -> Option<String> {
         return None; // 走 brew 版本回退
     }
     for bin in def.binaries {
-        let Some(path) = find_binary(bin, false) else { continue };
+        let Some(path) = find_binary(bin, false) else {
+            continue;
+        };
         if let Ok(out) = run_capture(path.to_string_lossy().as_ref(), def.version_args) {
             let text = format!(
                 "{}{}",
@@ -257,7 +259,11 @@ fn expand_paths(patterns: &[&str], limit: usize, include_missing: bool) -> Vec<P
             let is_dir = p.is_dir();
             let exists = p.exists();
             if exists || include_missing {
-                out.push(PathInfo { path: expanded, is_dir, exists });
+                out.push(PathInfo {
+                    path: expanded,
+                    is_dir,
+                    exists,
+                });
             }
         }
     }
@@ -331,15 +337,18 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
     for def in SERVICES {
         // 以 brew 安装记录为准：binaries 可能是其它服务安装的（如 mariadb 目录里的 mysql 客户端），
         // 用它做"已安装"判定会把 mariadb 误判为已装
-        let installed = resolve_brew_name(def, &brew_installed)
-            .is_some_and(|n| brew_installed.contains_key(n));
+        let installed =
+            resolve_brew_name(def, &brew_installed).is_some_and(|n| brew_installed.contains_key(n));
         let brew_name = resolve_brew_name(def, &brew_installed);
         let brew_state = if brew.is_none() {
             "no_brew"
         } else if !installed {
             "not_installed"
         } else {
-            match brew_services.get(brew_name.unwrap_or(def.id)).map(|s| s.as_str()) {
+            match brew_services
+                .get(brew_name.unwrap_or(def.id))
+                .map(|s| s.as_str())
+            {
                 Some("started") => "started",
                 Some("error") => "error",
                 Some("stopped") => "stopped",
@@ -441,9 +450,10 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             port_processes: ports_list
                 .iter()
                 .filter_map(|p| {
-                    listen
-                        .get(p)
-                        .map(|(name, _)| PortProcess { port: *p, process: name.clone() })
+                    listen.get(p).map(|(name, _)| PortProcess {
+                        port: *p,
+                        process: name.clone(),
+                    })
                 })
                 .collect(),
             configs: expand_paths(def.configs, 12, installed),
@@ -471,9 +481,15 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                     .map(|f| f.kind);
                 let Some(kind) = kind else { continue };
                 let expanded = crate::util::expand_home(value);
-                let (is_dir, exists) =
-                    (std::path::Path::new(&expanded).is_dir(), std::path::Path::new(&expanded).exists());
-                let entry = PathInfo { path: expanded, is_dir, exists };
+                let (is_dir, exists) = (
+                    std::path::Path::new(&expanded).is_dir(),
+                    std::path::Path::new(&expanded).exists(),
+                );
+                let entry = PathInfo {
+                    path: expanded,
+                    is_dir,
+                    exists,
+                };
                 let list = match kind {
                     crate::catalog::OverrideKind::ConfigPath => &mut info.configs,
                     crate::catalog::OverrideKind::LogPath => &mut info.logs,
@@ -496,17 +512,27 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
         // （脚本常自定义 DATA_DIR/日志，预设路径都是"未创建"，真实目录在这里补齐）
         if def.id == "minio" || def.id == "rustfs" {
             if let Some(pid) = detected_pid {
-                if let Ok(out) = run_capture("/bin/ps", &["-o", "command=", "-p", &pid.to_string()]) {
-                    let (data, certs) = parse_minio_cmd(String::from_utf8_lossy(&out.stdout).trim());
+                if let Ok(out) = run_capture("/bin/ps", &["-o", "command=", "-p", &pid.to_string()])
+                {
+                    let (data, certs) =
+                        parse_minio_cmd(String::from_utf8_lossy(&out.stdout).trim());
                     let mut runtime: Vec<PathInfo> = vec![];
                     if let Some(d) = data {
                         if std::path::Path::new(&d).is_dir() {
-                            runtime.push(PathInfo { path: d, is_dir: true, exists: true });
+                            runtime.push(PathInfo {
+                                path: d,
+                                is_dir: true,
+                                exists: true,
+                            });
                         }
                     }
                     if let Some(c) = certs {
                         if std::path::Path::new(&c).is_dir() {
-                            runtime.push(PathInfo { path: c, is_dir: true, exists: true });
+                            runtime.push(PathInfo {
+                                path: c,
+                                is_dir: true,
+                                exists: true,
+                            });
                         }
                     }
                     for p in runtime {
@@ -517,7 +543,6 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                 }
             }
         }
-
 
         match groups.iter_mut().find(|g| g.key == def.group.key()) {
             Some(g) => g.services.push(info),
@@ -536,20 +561,38 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
         }
         let bin_path = if c.binary.starts_with('/') {
             let p = std::path::PathBuf::from(&c.binary);
-            if p.is_file() { Some(p) } else { None }
+            if p.is_file() {
+                Some(p)
+            } else {
+                None
+            }
         } else {
             find_binary(&c.binary, false)
         };
         let installed = bin_path.is_some();
-        let proc_name = if c.process.is_empty() { c.binary.clone() } else { c.process.clone() };
+        let proc_name = if c.process.is_empty() {
+            c.binary.clone()
+        } else {
+            c.process.clone()
+        };
         let running = installed
             && run_capture("/usr/bin/pgrep", &["-x", &proc_name])
                 .map(|o| !String::from_utf8_lossy(&o.stdout).trim().is_empty())
                 .unwrap_or(false);
-        let listening: Vec<u16> = c.ports.iter().filter(|p| listen.contains_key(p)).copied().collect();
+        let listening: Vec<u16> = c
+            .ports
+            .iter()
+            .filter(|p| listen.contains_key(p))
+            .copied()
+            .collect();
         let port_processes: Vec<PortProcess> = listening
             .iter()
-            .filter_map(|p| listen.get(p).map(|(n, _)| PortProcess { port: *p, process: n.clone() }))
+            .filter_map(|p| {
+                listen.get(p).map(|(n, _)| PortProcess {
+                    port: *p,
+                    process: n.clone(),
+                })
+            })
             .collect();
         let version = bin_path.as_ref().and_then(|bp| {
             run_capture(bp.to_string_lossy().as_ref(), &["--version"])
@@ -570,14 +613,37 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             brew_name: None,
             installed,
             version,
-            brew_state: if installed { "unknown".into() } else { "not_installed".into() },
+            brew_state: if installed {
+                "unknown".into()
+            } else {
+                "not_installed".into()
+            },
             running,
             ports: c.ports.clone(),
             listening_ports: listening,
             port_processes,
-            configs: if c.data_dir.is_empty() { vec![] } else { vec![PathInfo { path: c.data_dir.clone(), is_dir: true, exists: exists_dir }] },
-            logs: if c.log_file.is_empty() { vec![] } else { vec![PathInfo { path: c.log_file.clone(), is_dir: false, exists: exists_log }] },
-            binaries: bin_path.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+            configs: if c.data_dir.is_empty() {
+                vec![]
+            } else {
+                vec![PathInfo {
+                    path: c.data_dir.clone(),
+                    is_dir: true,
+                    exists: exists_dir,
+                }]
+            },
+            logs: if c.log_file.is_empty() {
+                vec![]
+            } else {
+                vec![PathInfo {
+                    path: c.log_file.clone(),
+                    is_dir: false,
+                    exists: exists_log,
+                }]
+            },
+            binaries: bin_path
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
             web_url: None,
             custom: true,
             error: None,
@@ -718,9 +784,15 @@ pub fn parse_perf_rows(text: &str) -> Vec<(u32, String, f32, f32)> {
         if name == "_Total" || name == "Idle" {
             continue;
         }
-        let Ok(pid) = pid.parse::<u32>() else { continue };
-        let pct: f32 = col("PercentProcessorTime").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-        let ws: f32 = col("WorkingSet").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        let Ok(pid) = pid.parse::<u32>() else {
+            continue;
+        };
+        let pct: f32 = col("PercentProcessorTime")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
+        let ws: f32 = col("WorkingSet")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
         out.push((pid, name, pct, ws / 1024.0 / 1024.0));
     }
     out
@@ -850,13 +922,19 @@ pub fn parse_process_creation(text: &str) -> Vec<(u32, u64)> {
         let (Some(pid), Some(created)) = (col("ProcessId"), col("CreationDate")) else {
             continue;
         };
-        let Ok(pid) = pid.parse::<u32>() else { continue };
+        let Ok(pid) = pid.parse::<u32>() else {
+            continue;
+        };
         if created.len() < 14 {
             continue;
         }
         let num = |a: usize, b: usize| created[a..b].parse::<u64>().ok();
-        let (Some(y), Some(mo), Some(d)) = (num(0, 4), num(4, 6), num(6, 8)) else { continue };
-        let (Some(hh), Some(mi), Some(ss)) = (num(8, 10), num(10, 12), num(12, 14)) else { continue };
+        let (Some(y), Some(mo), Some(d)) = (num(0, 4), num(4, 6), num(6, 8)) else {
+            continue;
+        };
+        let (Some(hh), Some(mi), Some(ss)) = (num(8, 10), num(10, 12), num(12, 14)) else {
+            continue;
+        };
         let yy = if mo <= 2 { y as i64 - 1 } else { y as i64 };
         let era = if yy >= 0 { yy } else { yy - 399 } / 400;
         let yoe = yy - era * 400;
@@ -954,7 +1032,9 @@ pub fn sample_running_resources(groups: &[CatalogGroup]) -> Vec<(String, f32, f3
             if !svc.running {
                 continue;
             }
-            let Some(def) = crate::catalog::find(&svc.id) else { continue };
+            let Some(def) = crate::catalog::find(&svc.id) else {
+                continue;
+            };
             let u = collect_usage(def);
             out.push((svc.id.clone(), u.cpu, u.mem_mb));
         }
@@ -969,7 +1049,9 @@ pub fn open_url(url: String) -> Result<(), String> {
         return Err("仅支持 http/https 地址".into());
     }
     #[cfg(target_os = "windows")]
-    return crate::util::open_with_system(&url).map(|_| ()).map_err(|e| e.to_string());
+    return crate::util::open_with_system(&url)
+        .map(|_| ())
+        .map_err(|e| e.to_string());
     #[cfg(not(target_os = "windows"))]
     {
         std::process::Command::new("/usr/bin/open")
@@ -1021,8 +1103,8 @@ impl ServiceBackend for BrewBackend {
         };
 
         // 单次 brew services list 同时解析出已安装服务的 formula 名（省去 brew list 预检查）
-        let out =
-            run_capture(brew.to_string_lossy().as_ref(), &["services", "list"]).map_err(|e| e.to_string())?;
+        let out = run_capture(brew.to_string_lossy().as_ref(), &["services", "list"])
+            .map_err(|e| e.to_string())?;
         let services = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
         let Some(name) = def.brew.iter().copied().find(|c| services.contains_key(*c)) else {
             return Err(format!(
@@ -1081,7 +1163,9 @@ impl ServiceBackend for ScmBackend {
             .unwrap_or(def.id);
         let first = run_sc(&["query", name]).unwrap_or_default();
         if first.contains("1060") {
-            return Err(format!("SCM 服务 {name} 未安装（请先经 scoop/winget/安装器安装）"));
+            return Err(format!(
+                "SCM 服务 {name} 未安装（请先经 scoop/winget/安装器安装）"
+            ));
         }
         let state = || parse_sc_query(&first);
         let mut log: Vec<String> = vec![];
@@ -1102,7 +1186,10 @@ impl ServiceBackend for ScmBackend {
                     Some(4) => Ok((want_running, log.join("\n"))),
                     Some(1) => Ok((!want_running, log.join("\n"))),
                     Some(_) => Ok((false, log.join("\n"))),
-                    None => Ok((false, format!("sc query {} 无响应:\n{}", name, log.join("\n")))),
+                    None => Ok((
+                        false,
+                        format!("sc query {} 无响应:\n{}", name, log.join("\n")),
+                    )),
                 }
             }
             other => Err(format!("SCM 后端不支持动词: {other}")),
@@ -1130,7 +1217,11 @@ fn enrich_with_log_tail(id: &str, err: &str) -> String {
     let Some(def) = catalog::find(id) else {
         return err.to_string();
     };
-    let Some(log) = def.logs.iter().find(|p| std::path::Path::new(**p).is_file()) else {
+    let Some(log) = def
+        .logs
+        .iter()
+        .find(|p| std::path::Path::new(**p).is_file())
+    else {
         return err.to_string();
     };
     match crate::files::tail_file((*log).to_string(), Some(10)) {
@@ -1294,7 +1385,11 @@ pub async fn install_service(
                 false
             }
         };
-        let done_line = if ok { "== 安装完成 ==".to_string() } else { "== 安装失败 ==".to_string() };
+        let done_line = if ok {
+            "== 安装完成 ==".to_string()
+        } else {
+            "== 安装失败 ==".to_string()
+        };
         let _ = app2.emit(
             "install://progress",
             InstallProgress {
@@ -1362,7 +1457,10 @@ fn in_family(def: &ServiceDef, formula: &str) -> bool {
 
 /// 列出该服务家族的全部已知版本（brew 候选 + 本机已装的 base@x 形态）
 #[tauri::command(async)]
-pub fn list_versions(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<VersionInfo>, String> {
+pub fn list_versions(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<Vec<VersionInfo>, String> {
     let probed = state.versions.lock().unwrap().get(&id).cloned();
     list_versions_inner(&id, probed)
 }
@@ -1383,10 +1481,11 @@ pub fn list_versions_inner(id: &str, probed: Option<String>) -> Result<Vec<Versi
     Ok(names
         .into_iter()
         .map(|n| {
-            let inst = installed
-                .get(&n)
-                .cloned()
-                .or_else(|| if n == base { probed.clone() } else { None });
+            let inst =
+                installed
+                    .get(&n)
+                    .cloned()
+                    .or_else(|| if n == base { probed.clone() } else { None });
             VersionInfo {
                 running: services.get(&n).map(|s| s == "started").unwrap_or(false),
                 installed: inst.is_some(),
@@ -1512,7 +1611,11 @@ pub fn process_detail(id: &str) -> Result<Vec<ProcDetail>, String> {
         for (pid, image, _) in crate::ports::parse_tasklist_rows(&table) {
             let base = image.strip_suffix(".exe").unwrap_or(&image);
             if def.processes.iter().any(|pr| base.eq_ignore_ascii_case(pr)) {
-                out.push(ProcDetail { pid, command: image, open_files: 0 });
+                out.push(ProcDetail {
+                    pid,
+                    command: image,
+                    open_files: 0,
+                });
             }
         }
         return Ok(out);
@@ -1546,7 +1649,11 @@ pub fn process_detail(id: &str) -> Result<Vec<ProcDetail>, String> {
             let open_files = run_capture("/usr/sbin/lsof", &["-p", &pid_s])
                 .map(|o| count_open_files(&String::from_utf8_lossy(&o.stdout)))
                 .unwrap_or(0);
-            out.push(ProcDetail { pid, command, open_files });
+            out.push(ProcDetail {
+                pid,
+                command,
+                open_files,
+            });
         }
         Ok(out)
     }
@@ -1564,7 +1671,11 @@ mod scm_tests {
     #[test]
     fn test_win_scm_name_mapping() {
         assert_eq!(crate::catalog::win_scm_name("mysql"), Some("MySQL80"));
-        assert_eq!(crate::catalog::win_scm_name("nginx"), None, "无 SCM 服务的项回退 brew 名");
+        assert_eq!(
+            crate::catalog::win_scm_name("nginx"),
+            None,
+            "无 SCM 服务的项回退 brew 名"
+        );
     }
 
     #[test]
@@ -1583,10 +1694,19 @@ mod tests {
 
     #[test]
     fn test_proc_detail_parsers() {
-        assert_eq!(parse_ps_command("nginx: master process nginx -g daemon off;\n"), "nginx: master process nginx -g daemon off;");
+        assert_eq!(
+            parse_ps_command("nginx: master process nginx -g daemon off;\n"),
+            "nginx: master process nginx -g daemon off;"
+        );
         assert_eq!(parse_ps_command(""), "");
-        assert_eq!(parse_ps_command("  /opt/homebrew/bin/redis-server *:6379\n"), "/opt/homebrew/bin/redis-server *:6379");
-        assert_eq!(count_open_files("COMMAND PID USER\nnginx 100 root\nnginx 100 root\n"), 3);
+        assert_eq!(
+            parse_ps_command("  /opt/homebrew/bin/redis-server *:6379\n"),
+            "/opt/homebrew/bin/redis-server *:6379"
+        );
+        assert_eq!(
+            count_open_files("COMMAND PID USER\nnginx 100 root\nnginx 100 root\n"),
+            3
+        );
         assert_eq!(count_open_files(""), 0);
     }
 
@@ -1594,7 +1714,10 @@ mod tests {
     fn test_build_install_script() {
         let s = build_install_script("/opt/homebrew/bin/brew", "php@8.3");
         // exec + 2>&1 合并流（单管道读取防死锁）+ 参数 shell 转义
-        assert!(s.starts_with("exec '/opt/homebrew/bin/brew' install 'php@8.3' 2>&1"), "{s}");
+        assert!(
+            s.starts_with("exec '/opt/homebrew/bin/brew' install 'php@8.3' 2>&1"),
+            "{s}"
+        );
         // 带空格/特殊字符的路径被正确转义
         let s2 = build_install_script("/my brew/brew", "x");
         assert!(s2.contains("'"), "{s2}");
@@ -1625,8 +1748,14 @@ mod tests {
 
     #[test]
     fn test_build_win_install_script() {
-        assert_eq!(build_win_install_script("mysql"), "scoop install 'mysql' 2>&1");
-        assert_eq!(build_win_install_script("php@8.3"), "scoop install 'php@8.3' 2>&1");
+        assert_eq!(
+            build_win_install_script("mysql"),
+            "scoop install 'mysql' 2>&1"
+        );
+        assert_eq!(
+            build_win_install_script("php@8.3"),
+            "scoop install 'php@8.3' 2>&1"
+        );
     }
 
     #[test]
@@ -1661,7 +1790,9 @@ mod tests {
     #[test]
     fn test_parse_lsof_empty() {
         assert!(parse_lsof_listen("").is_empty());
-        assert!(parse_lsof_listen("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n").is_empty());
+        assert!(
+            parse_lsof_listen("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n").is_empty()
+        );
     }
 
     #[test]
@@ -1689,7 +1820,11 @@ mod tests {
                 .configs
                 .iter()
                 .any(|c| c.exists && c.is_dir && c.path.contains("MinIO/data"));
-            assert!(has_runtime, "运行中 minio 应带出真实数据目录: {:?}", minio.configs);
+            assert!(
+                has_runtime,
+                "运行中 minio 应带出真实数据目录: {:?}",
+                minio.configs
+            );
         }
     }
 
@@ -1703,7 +1838,10 @@ mod tests {
         // 脚本形态：目录紧跟 server，flag 带独立值
         let cmd2 = "/opt/homebrew/bin/minio server /Volumes/DiskA/Data/ObjectStorage/MinIO/data --console-address :9001 --license /Users/thyme/soft/minio/minio.license";
         let (data2, certs2) = parse_minio_cmd(cmd2);
-        assert_eq!(data2.as_deref(), Some("/Volumes/DiskA/Data/ObjectStorage/MinIO/data"));
+        assert_eq!(
+            data2.as_deref(),
+            Some("/Volumes/DiskA/Data/ObjectStorage/MinIO/data")
+        );
         assert_eq!(certs2, None);
         // 独立 --certs-dir 值不被误认为数据目录
         let (data3, certs3) = parse_minio_cmd("minio server --certs-dir /etc/certs /data/x");

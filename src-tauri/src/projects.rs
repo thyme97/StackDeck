@@ -136,7 +136,10 @@ pub fn detect_project(dir: &Path) -> Option<(String, String, Option<String>)> {
             .and_then(|v| v.get("scripts").cloned())
             .and_then(|scripts| {
                 let has = |k: &str| {
-                    scripts.get(k).and_then(|s| s.as_str()).is_some_and(|s| !s.is_empty())
+                    scripts
+                        .get(k)
+                        .and_then(|s| s.as_str())
+                        .is_some_and(|s| !s.is_empty())
                 };
                 if has("dev") {
                     Some("npm run dev")
@@ -182,13 +185,21 @@ pub fn scan_dirs(root: &Path) -> Vec<(String, PathBuf, String, String, Option<St
     let mut entries: Vec<PathBuf> = rd
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.is_dir() && !p.file_name().map(|n| n.to_string_lossy().starts_with('.')).unwrap_or(true))
+        .filter(|p| {
+            p.is_dir()
+                && !p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().starts_with('.'))
+                    .unwrap_or(true)
+        })
         .collect();
     entries.sort();
     for dir in entries {
         if let Some((kind, cmd, framework)) = detect_project(&dir) {
             out.push((
-                dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                dir.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
                 dir.clone(),
                 kind,
                 cmd,
@@ -201,13 +212,21 @@ pub fn scan_dirs(root: &Path) -> Vec<(String, PathBuf, String, String, Option<St
             let mut subs: Vec<PathBuf> = sub
                 .flatten()
                 .map(|e| e.path())
-                .filter(|p| p.is_dir() && !p.file_name().map(|n| n.to_string_lossy().starts_with('.')).unwrap_or(true))
+                .filter(|p| {
+                    p.is_dir()
+                        && !p
+                            .file_name()
+                            .map(|n| n.to_string_lossy().starts_with('.'))
+                            .unwrap_or(true)
+                })
                 .collect();
             subs.sort();
             for sdir in subs {
                 if let Some((kind, cmd, framework)) = detect_project(&sdir) {
                     out.push((
-                        sdir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        sdir.file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
                         sdir.clone(),
                         kind,
                         cmd,
@@ -245,7 +264,10 @@ pub fn list_projects(state: &ProjectsState) -> Vec<ProjectWithState> {
         .into_iter()
         .map(|p| {
             let running = running.get(&p.id).cloned().filter(|r| pid_alive(r.pid));
-            ProjectWithState { project: p, running }
+            ProjectWithState {
+                project: p,
+                running,
+            }
         })
         .collect()
 }
@@ -295,7 +317,10 @@ pub fn scan_projects_inner(
         .into_iter()
         .map(|p| {
             let running = running.get(&p.id).cloned().filter(|r| pid_alive(r.pid));
-            ProjectWithState { project: p, running }
+            ProjectWithState {
+                project: p,
+                running,
+            }
         })
         .collect())
 }
@@ -477,22 +502,28 @@ pub fn start_project_inner(
     }
     let log_path = logs_dir(data_dir).join(format!("{id}.log"));
     // 追加分隔线，区分多次启动
-    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&log_path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&log_path)
+    {
         use std::io::Write;
         let ts = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        let _ = writeln!(f, "\n===== StackDeck 启动 @ {ts} :: {} =====", project.command);
+        let _ = writeln!(
+            f,
+            "\n===== StackDeck 启动 @ {ts} :: {} =====",
+            project.command
+        );
     }
     let log_file = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
         .open(&log_path)
         .map_err(|e| e.to_string())?;
-    let log_file_err = log_file
-        .try_clone()
-        .map_err(|e| e.to_string())?;
+    let log_file_err = log_file.try_clone().map_err(|e| e.to_string())?;
 
     // unix：sh -lc + process_group(0)（sh 成为组长，之后 kill(-pgid) 终止整棵树）
     // Windows（WIN 报告 r1 修复）：cmd /C + CREATE_NEW_PROCESS_GROUP；清理由 kill_tree→taskkill /T
@@ -506,8 +537,7 @@ pub fn start_project_inner(
     cmd.args(["-lc", &project.command])
         .current_dir(&project.path)
         .process_group(0);
-    cmd.stdout(log_file)
-        .stderr(log_file_err);
+    cmd.stdout(log_file).stderr(log_file_err);
     for v in crate::envs::load_overrides(data_dir) {
         cmd.env(&v.key, &v.value);
     }
@@ -577,11 +607,7 @@ pub fn kill_all(state: &ProjectsState) {
 
 /// 项目日志尾部（固定路径，停止后仍可读）
 #[tauri::command(async)]
-pub fn project_log(
-    app: AppHandle,
-    id: String,
-    lines: Option<u32>,
-) -> Result<String, String> {
+pub fn project_log(app: AppHandle, id: String, lines: Option<u32>) -> Result<String, String> {
     project_log_inner(&app_data_dir(&app), &id, lines)
 }
 
@@ -694,23 +720,26 @@ pub fn project_quick_create(kind: String, name: String, parent: String) -> Resul
         std::fs::create_dir_all(&target).map_err(|e| format!("创建失败: {e}"))?;
         std::fs::write(
             target.join("index.php"),
-            format!("<?php
+            format!(
+                "<?php
 // Created by StackDeck quick-create
 echo 'Hello from {n}';
-"),
+"
+            ),
         )
         .map_err(|e| format!("写入失败: {e}"))?;
         return Ok(target.to_string_lossy().into_owned());
     }
     let (bins, args) = create_plan(&kind, n)?;
-    let Some(bin) = bins
-        .iter()
-        .find_map(|b| crate::util::find_binary(b, false))
-    else {
+    let Some(bin) = bins.iter().find_map(|b| crate::util::find_binary(b, false)) else {
         return Err(format!(
             "未找到 {}（{}）",
             bins[0],
-            if kind == "wp" { "brew install wp-cli" } else { "brew install composer" }
+            if kind == "wp" {
+                "brew install wp-cli"
+            } else {
+                "brew install composer"
+            }
         ));
     };
     let out = std::process::Command::new(bin)
@@ -720,7 +749,15 @@ echo 'Hello from {n}';
         .map_err(|e| format!("执行失败: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        let tail: String = err.trim().chars().rev().take(400).collect::<Vec<_>>().into_iter().rev().collect();
+        let tail: String = err
+            .trim()
+            .chars()
+            .rev()
+            .take(400)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
         return Err(format!("创建失败: {tail}"));
     }
     Ok(target.to_string_lossy().into_owned())
@@ -737,7 +774,14 @@ pub fn open_in_terminal(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("cmd")
-            .args(["/C", "start", "", "cmd", "/K", &format!("/d \"{}\"", p.to_string_lossy())])
+            .args([
+                "/C",
+                "start",
+                "",
+                "cmd",
+                "/K",
+                &format!("/d \"{}\"", p.to_string_lossy()),
+            ])
             .output()
             .map_err(|e| format!("打开失败: {e}"))?;
         return Ok(());
@@ -754,7 +798,8 @@ pub fn open_in_terminal(path: String) -> Result<(), String> {
 pub fn parse_framework_from_composer(json_str: &str) -> Option<String> {
     let v: serde_json::Value = serde_json::from_str(json_str).ok()?;
     let req = v.get("require")?.as_object()?;
-    req.contains_key("laravel/framework").then(|| "Laravel".to_string())
+    req.contains_key("laravel/framework")
+        .then(|| "Laravel".to_string())
 }
 
 #[cfg(test)]
@@ -808,36 +853,61 @@ mod tests {
             r#"{"name":"web","scripts":{"dev":"vite","build":"vite build"}}"#,
         )
         .unwrap();
-        assert_eq!(detect_project(&p), Some(("node".into(), "npm run dev".into(), None)));
+        assert_eq!(
+            detect_project(&p),
+            Some(("node".into(), "npm run dev".into(), None))
+        );
         // node start only
         let p = base.join("svc");
         fs::create_dir_all(&p).unwrap();
-        fs::write(p.join("package.json"), r#"{"scripts":{"start":"node x.js"}}"#).unwrap();
-        assert_eq!(detect_project(&p), Some(("node".into(), "npm start".into(), None)));
+        fs::write(
+            p.join("package.json"),
+            r#"{"scripts":{"start":"node x.js"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            detect_project(&p),
+            Some(("node".into(), "npm start".into(), None))
+        );
         // laravel
         let p = base.join("api");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("artisan"), "").unwrap();
-        assert_eq!(detect_project(&p), Some(("php".into(), "php artisan serve".into(), None)));
+        assert_eq!(
+            detect_project(&p),
+            Some(("php".into(), "php artisan serve".into(), None))
+        );
         // rust
         let p = base.join("tool");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("Cargo.toml"), "[package]\nname=\"t\"\n").unwrap();
-        assert_eq!(detect_project(&p), Some(("rust".into(), "cargo run".into(), None)));
+        assert_eq!(
+            detect_project(&p),
+            Some(("rust".into(), "cargo run".into(), None))
+        );
         // go
         let p = base.join("g");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("go.mod"), "module x\n").unwrap();
-        assert_eq!(detect_project(&p), Some(("go".into(), "go run .".into(), None)));
+        assert_eq!(
+            detect_project(&p),
+            Some(("go".into(), "go run .".into(), None))
+        );
         // docker
         let p = base.join("stack");
         fs::create_dir_all(&p).unwrap();
         fs::write(p.join("docker-compose.yml"), "services: {}\n").unwrap();
-        assert_eq!(detect_project(&p), Some(("docker".into(), "docker compose up".into(), None)));
+        assert_eq!(
+            detect_project(&p),
+            Some(("docker".into(), "docker compose up".into(), None))
+        );
         // plain git repo
         let p = base.join("docs");
         fs::create_dir_all(p.join(".git")).unwrap();
-        assert_eq!(detect_project(&p), Some(("git".into(), String::new(), None)));
+        assert_eq!(
+            detect_project(&p),
+            Some(("git".into(), String::new(), None))
+        );
         // empty dir
         let p = base.join("nothing");
         fs::create_dir_all(&p).unwrap();
@@ -899,7 +969,10 @@ mod tests {
         // 篡改 running.json 的 startLstart，模拟 PID 被复用后记录失配
         let mut running = load_running(&data.join("projects.json"));
         let info = running.get("p1").unwrap().clone();
-        assert!(pid_owned(info.pid, &info.start_lstart), "正常记录应归属一致");
+        assert!(
+            pid_owned(info.pid, &info.start_lstart),
+            "正常记录应归属一致"
+        );
         running.get_mut("p1").unwrap().start_lstart = "Mon Jan  1 00:00:00 2001".into();
         save_running(&data.join("projects.json"), &running);
 
@@ -1026,7 +1099,6 @@ mod tests {
     }
 }
 
-
 /// git 状态（M67）：分支 + 未提交变更数
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1050,7 +1122,11 @@ pub fn git_status_info(path: &Path) -> GitStatusInfo {
         .filter(|o| o.status.success())
         .is_some();
     if !is_repo {
-        return GitStatusInfo { branch: String::new(), dirty: 0, is_repo: false };
+        return GitStatusInfo {
+            branch: String::new(),
+            dirty: 0,
+            is_repo: false,
+        };
     }
     let branch = run(&["rev-parse", "--abbrev-ref", "HEAD"])
         .ok()
@@ -1072,15 +1148,21 @@ pub fn git_status_info(path: &Path) -> GitStatusInfo {
                 .count() as u32
         })
         .unwrap_or(0);
-    GitStatusInfo { branch, dirty, is_repo: true }
+    GitStatusInfo {
+        branch,
+        dirty,
+        is_repo: true,
+    }
 }
 
 /// 批量 git 状态（M67）：与传入 paths 顺序一一对应
 #[tauri::command(async)]
 pub fn projects_git_status(paths: Vec<String>) -> Vec<GitStatusInfo> {
-    paths.iter().map(|p| git_status_info(Path::new(p))).collect()
+    paths
+        .iter()
+        .map(|p| git_status_info(Path::new(p)))
+        .collect()
 }
-
 
 #[cfg(test)]
 mod git_tests {
@@ -1101,7 +1183,13 @@ mod git_tests {
     fn test_git_status_repo_dirty() {
         let dir = std::env::temp_dir().join(format!("sd_git_repo_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let init = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&dir).output().unwrap();
+        let init = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .output()
+                .unwrap()
+        };
         init(&["init", "-b", "main"]);
         std::fs::write(dir.join("a.txt"), "x").unwrap();
         let info = git_status_info(&dir);
@@ -1114,7 +1202,10 @@ mod git_tests {
     fn test_projects_git_status_batch() {
         let dir = std::env::temp_dir().join(format!("sd_git_batch_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let infos = projects_git_status(vec![dir.to_string_lossy().to_string(), "/definitely/not/exist".into()]);
+        let infos = projects_git_status(vec![
+            dir.to_string_lossy().to_string(),
+            "/definitely/not/exist".into(),
+        ]);
         assert_eq!(infos.len(), 2);
         assert!(!infos[0].is_repo);
         assert!(!infos[1].is_repo);

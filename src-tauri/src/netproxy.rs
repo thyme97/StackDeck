@@ -104,7 +104,11 @@ fn elevated_networksetup(args: &[String]) -> Result<(), String> {
         Ok(())
     } else {
         let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if msg.is_empty() { "授权失败".into() } else { msg })
+        Err(if msg.is_empty() {
+            "授权失败".into()
+        } else {
+            msg
+        })
     }
 }
 
@@ -172,7 +176,13 @@ pub fn parse_reg_query(text: &str) -> ProxyStatus {
             "ProxyEnable" => enable = it.last().map(|v| v == "0x1").unwrap_or(false),
             "ProxyServer" => server = it.last().unwrap_or("").to_string(),
             "ProxyOverride" => {
-                bypass = it.last().unwrap_or("").split(';').filter(|s| !s.is_empty()).map(String::from).collect();
+                bypass = it
+                    .last()
+                    .unwrap_or("")
+                    .split(';')
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .collect();
             }
             _ => {}
         }
@@ -194,25 +204,61 @@ pub fn parse_reg_query(text: &str) -> ProxyStatus {
         let (hh, hp) = get("http");
         let (sh, sp) = get("https");
         return ProxyStatus {
-            http: ProxyEndpoint { enabled: enable && hp > 0, host: hh, port: hp },
-            https: ProxyEndpoint { enabled: enable && sp > 0, host: sh, port: sp },
-            socks: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+            http: ProxyEndpoint {
+                enabled: enable && hp > 0,
+                host: hh,
+                port: hp,
+            },
+            https: ProxyEndpoint {
+                enabled: enable && sp > 0,
+                host: sh,
+                port: sp,
+            },
+            socks: ProxyEndpoint {
+                enabled: false,
+                host: String::new(),
+                port: 0,
+            },
             bypass,
         };
     }
     if let Some((host, port)) = server.rsplit_once(':') {
         let port: u16 = port.parse().unwrap_or(0);
         return ProxyStatus {
-            http: ProxyEndpoint { enabled: enable && port > 0, host: host.to_string(), port },
-            https: ProxyEndpoint { enabled: enable && port > 0, host: host.to_string(), port },
-            socks: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+            http: ProxyEndpoint {
+                enabled: enable && port > 0,
+                host: host.to_string(),
+                port,
+            },
+            https: ProxyEndpoint {
+                enabled: enable && port > 0,
+                host: host.to_string(),
+                port,
+            },
+            socks: ProxyEndpoint {
+                enabled: false,
+                host: String::new(),
+                port: 0,
+            },
             bypass,
         };
     }
     ProxyStatus {
-        http: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
-        https: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
-        socks: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
+        http: ProxyEndpoint {
+            enabled: false,
+            host: String::new(),
+            port: 0,
+        },
+        https: ProxyEndpoint {
+            enabled: false,
+            host: String::new(),
+            port: 0,
+        },
+        socks: ProxyEndpoint {
+            enabled: false,
+            host: String::new(),
+            port: 0,
+        },
         bypass,
     }
 }
@@ -235,7 +281,10 @@ fn win_status() -> ProxyStatus {
 #[cfg(windows)]
 fn win_apply(enable: bool, host: &str, port: u16) -> Result<(), String> {
     let run = |args: &[&str]| -> Result<(), String> {
-        let out = std::process::Command::new("reg").args(args).output().map_err(|e| e.to_string())?;
+        let out = std::process::Command::new("reg")
+            .args(args)
+            .output()
+            .map_err(|e| e.to_string())?;
         if out.status.success() {
             Ok(())
         } else {
@@ -243,8 +292,28 @@ fn win_apply(enable: bool, host: &str, port: u16) -> Result<(), String> {
         }
     };
     if enable {
-        run(&["add", REG_KEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"])?;
-        run(&["add", REG_KEY, "/v", "ProxyServer", "/t", "REG_SZ", "/d", &format!("{host}:{port}"), "/f"])?;
+        run(&[
+            "add",
+            REG_KEY,
+            "/v",
+            "ProxyEnable",
+            "/t",
+            "REG_DWORD",
+            "/d",
+            "1",
+            "/f",
+        ])?;
+        run(&[
+            "add",
+            REG_KEY,
+            "/v",
+            "ProxyServer",
+            "/t",
+            "REG_SZ",
+            "/d",
+            &format!("{host}:{port}"),
+            "/f",
+        ])?;
         // bypass 保底含 localhost
         let cur = win_status();
         let mut bypass = cur.bypass;
@@ -253,10 +322,30 @@ fn win_apply(enable: bool, host: &str, port: u16) -> Result<(), String> {
                 bypass.push(b.to_string());
             }
         }
-        run(&["add", REG_KEY, "/v", "ProxyOverride", "/t", "REG_SZ", "/d", &bypass.join(";"), "/f"])?;
+        run(&[
+            "add",
+            REG_KEY,
+            "/v",
+            "ProxyOverride",
+            "/t",
+            "REG_SZ",
+            "/d",
+            &bypass.join(";"),
+            "/f",
+        ])?;
         Ok(())
     } else {
-        run(&["add", REG_KEY, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "0", "/f"])
+        run(&[
+            "add",
+            REG_KEY,
+            "/v",
+            "ProxyEnable",
+            "/t",
+            "REG_DWORD",
+            "/d",
+            "0",
+            "/f",
+        ])
     }
 }
 
@@ -320,20 +409,31 @@ pub fn enable_proxy(service: &str, host: &str, port: u16) -> Result<ProxyStatus,
     }
     #[cfg(not(windows))]
     {
-    let cur = proxy_status();
-    let target = ProxyStatus {
-        http: ProxyEndpoint { enabled: true, host: host.into(), port },
-        https: ProxyEndpoint { enabled: true, host: host.into(), port },
-        socks: cur.socks.clone(),
-        bypass: cur.bypass.clone(),
-    };
-    apply_to_service(service, &target)?;
-    // 记录关闭前的状态（首次开启时）
-    let dir = crate::mcp_data_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(dir.join("proxy-snapshot.json"), serde_json::to_string_pretty(&cur).unwrap());
-    write_last(service, host, port);
-    Ok(current_status())
+        let cur = proxy_status();
+        let target = ProxyStatus {
+            http: ProxyEndpoint {
+                enabled: true,
+                host: host.into(),
+                port,
+            },
+            https: ProxyEndpoint {
+                enabled: true,
+                host: host.into(),
+                port,
+            },
+            socks: cur.socks.clone(),
+            bypass: cur.bypass.clone(),
+        };
+        apply_to_service(service, &target)?;
+        // 记录关闭前的状态（首次开启时）
+        let dir = crate::mcp_data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(
+            dir.join("proxy-snapshot.json"),
+            serde_json::to_string_pretty(&cur).unwrap(),
+        );
+        write_last(service, host, port);
+        Ok(current_status())
     }
 }
 
@@ -347,19 +447,31 @@ pub fn disable_proxy(service: &str) -> Result<ProxyStatus, String> {
     }
     #[cfg(not(windows))]
     {
-    let dir = crate::mcp_data_dir();
-    let snap = std::fs::read_to_string(dir.join("proxy-snapshot.json"))
-        .ok()
-        .and_then(|s| serde_json::from_str::<ProxyStatus>(&s).ok());
-    let target = snap.unwrap_or_else(|| ProxyStatus {
-        http: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
-        https: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
-        socks: ProxyEndpoint { enabled: false, host: String::new(), port: 0 },
-        bypass: vec![],
-    });
-    apply_to_service(service, &target)?;
-    let _ = std::fs::remove_file(dir.join("proxy-snapshot.json"));
-    Ok(current_status())
+        let dir = crate::mcp_data_dir();
+        let snap = std::fs::read_to_string(dir.join("proxy-snapshot.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<ProxyStatus>(&s).ok());
+        let target = snap.unwrap_or_else(|| ProxyStatus {
+            http: ProxyEndpoint {
+                enabled: false,
+                host: String::new(),
+                port: 0,
+            },
+            https: ProxyEndpoint {
+                enabled: false,
+                host: String::new(),
+                port: 0,
+            },
+            socks: ProxyEndpoint {
+                enabled: false,
+                host: String::new(),
+                port: 0,
+            },
+            bypass: vec![],
+        });
+        apply_to_service(service, &target)?;
+        let _ = std::fs::remove_file(dir.join("proxy-snapshot.json"));
+        Ok(current_status())
     }
 }
 
@@ -430,7 +542,10 @@ mod tests {
     #[test]
     fn test_parse_services() {
         let text = "An asterisk (*) denotes that a network service is disabled.\nEthernet\nThunderbolt Bridge\nWi-Fi\n*Disabled USB LAN\n";
-        assert_eq!(parse_services(text), vec!["Ethernet", "Thunderbolt Bridge", "Wi-Fi"]);
+        assert_eq!(
+            parse_services(text),
+            vec!["Ethernet", "Thunderbolt Bridge", "Wi-Fi"]
+        );
     }
 
     #[test]

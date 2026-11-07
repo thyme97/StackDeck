@@ -73,10 +73,11 @@ pub fn watch_loop(app_handle: tauri::AppHandle) -> ! {
         match rx.recv_timeout(Duration::from_secs(10)) {
             Ok(ev) => {
                 // 总开关每轮事件时读盘
-                let settings: crate::settings::Settings = std::fs::read_to_string(dir.join("settings.json"))
-                    .ok()
-                    .and_then(|s| serde_json::from_str(&s).ok())
-                    .unwrap_or_default();
+                let settings: crate::settings::Settings =
+                    std::fs::read_to_string(dir.join("settings.json"))
+                        .ok()
+                        .and_then(|s| serde_json::from_str(&s).ok())
+                        .unwrap_or_default();
                 if !settings.watch_config_changes {
                     continue;
                 }
@@ -94,17 +95,31 @@ pub fn watch_loop(app_handle: tauri::AppHandle) -> ! {
                         continue;
                     }
                     // 防抖：同路径 2s
-                    if last_seen.get(&p).is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+                    if last_seen
+                        .get(&p)
+                        .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+                    {
                         continue;
                     }
                     last_seen.insert(p.clone(), Instant::now());
                     // 归属服务：目标路径反查 catalog id
                     let svc = SERVICES
                         .iter()
-                        .find(|d| d.configs.iter().any(|c| crate::util::expand_home(c).replace('~', &home) == p || p.starts_with(&expand_dir(c, &home))))
+                        .find(|d| {
+                            d.configs.iter().any(|c| {
+                                crate::util::expand_home(c).replace('~', &home) == p
+                                    || p.starts_with(&expand_dir(c, &home))
+                            })
+                        })
                         .map(|d| d.id.to_string())
                         .unwrap_or_else(|| "hosts".into());
-                    crate::settings::record_service_event(&dir, &svc, &format!("配置变更 {}", short_path(&p)), "watch", true);
+                    crate::settings::record_service_event(
+                        &dir,
+                        &svc,
+                        &format!("配置变更 {}", short_path(&p)),
+                        "watch",
+                        true,
+                    );
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -137,12 +152,16 @@ mod tests {
 
     #[test]
     fn test_collect_watch_targets_includes_hosts_and_existing() {
-        let home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned()).unwrap_or_default();
+        let home = dirs::home_dir()
+            .map(|h| h.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let targets = collect_watch_targets(&home);
         assert!(targets.contains(&crate::util::platform::hosts_path().display().to_string()));
         // 本机存在的配置进名单（my.cnf / redis.conf 至少其一）
         assert!(
-            targets.iter().any(|t| t.ends_with("my.cnf") || t.ends_with("redis.conf")),
+            targets
+                .iter()
+                .any(|t| t.ends_with("my.cnf") || t.ends_with("redis.conf")),
             "{targets:?}"
         );
         // 去重
@@ -153,9 +172,21 @@ mod tests {
     #[test]
     fn test_event_matches() {
         let set: HashSet<String> = ["/opt/homebrew/etc/redis.conf".to_string()].into();
-        assert!(event_matches("Modify", "/opt/homebrew/etc/redis.conf", &set));
-        assert!(event_matches("Create", "/opt/homebrew/etc/redis.conf", &set));
-        assert!(!event_matches("Access", "/opt/homebrew/etc/redis.conf", &set));
+        assert!(event_matches(
+            "Modify",
+            "/opt/homebrew/etc/redis.conf",
+            &set
+        ));
+        assert!(event_matches(
+            "Create",
+            "/opt/homebrew/etc/redis.conf",
+            &set
+        ));
+        assert!(!event_matches(
+            "Access",
+            "/opt/homebrew/etc/redis.conf",
+            &set
+        ));
         assert!(!event_matches("Modify", "/tmp/other.conf", &set));
     }
 }

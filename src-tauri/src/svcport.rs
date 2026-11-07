@@ -43,7 +43,9 @@ pub fn parse_port_line(line: &str) -> Option<(u16, bool)> {
         return None;
     }
     // 归一：把空格/制表符分隔或等号分隔都拆出来
-    let mut it = body.split(|c: char| c == '=' || c.is_whitespace()).filter(|s| !s.is_empty());
+    let mut it = body
+        .split(|c: char| c == '=' || c.is_whitespace())
+        .filter(|s| !s.is_empty());
     let key = it.next()?;
     if !key.eq_ignore_ascii_case("port") {
         return None;
@@ -104,7 +106,9 @@ fn info_from_file(id: &str, path: &str, content: &str) -> PortEditInfo {
         }
     }
     let note = match (&found, id) {
-        (None, "mysql") | (None, "mariadb") => "配置文件中无 port 行：保存时将插入 [mysqld] 段".into(),
+        (None, "mysql") | (None, "mariadb") => {
+            "配置文件中无 port 行：保存时将插入 [mysqld] 段".into()
+        }
         (None, _) => "配置文件中无 port 行：保存时将追加到文件末尾".into(),
         (Some((_, _, false)), _) => "现有 port 行被注释：保存时将取消注释并写入新端口".into(),
         (Some(_), _) => "保存时将替换该行并自动备份原文件".into(),
@@ -178,7 +182,10 @@ pub fn apply_port_edit(id: &str, content: &str, new_port: u16) -> (String, Strin
     }
     // 无 port 行：my.cnf 插入 [mysqld] 段内，其他追加末尾
     if id == "mysql" || id == "mariadb" {
-        if let Some(sec) = lines.iter().position(|l| l.trim().eq_ignore_ascii_case("[mysqld]")) {
+        if let Some(sec) = lines
+            .iter()
+            .position(|l| l.trim().eq_ignore_ascii_case("[mysqld]"))
+        {
             let mut out: Vec<String> = lines.iter().map(|s| s.to_string()).collect();
             out.insert(sec + 1, newline);
             return (out.join("\n") + "\n", "已插入 [mysqld] 段".to_string());
@@ -213,8 +220,8 @@ pub fn save_port(id: &str, new_port: u16) -> Result<PortSaveResult, String> {
     if info.config_file.is_empty() {
         return Err(info.note);
     }
-    let content = std::fs::read_to_string(&info.config_file)
-        .map_err(|e| format!("读取失败: {e}"))?;
+    let content =
+        std::fs::read_to_string(&info.config_file).map_err(|e| format!("读取失败: {e}"))?;
     let (new_content, note) = apply_port_edit(id, &content, new_port);
     let backup = format!("{}.stackdeck-bak", info.config_file);
     std::fs::write(&backup, &content).map_err(|e| format!("备份失败: {e}"))?;

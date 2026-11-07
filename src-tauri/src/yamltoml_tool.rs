@@ -10,7 +10,8 @@ fn parse_json(s: &str) -> Result<Json, String> {
 }
 
 fn parse_yaml(s: &str) -> Result<Json, String> {
-    let v: serde_yaml::Value = serde_yaml::from_str(s).map_err(|e| format!("YAML 解析失败: {e}"))?;
+    let v: serde_yaml::Value =
+        serde_yaml::from_str(s).map_err(|e| format!("YAML 解析失败: {e}"))?;
     serde_json::to_value(v).map_err(|e| format!("YAML 值转换失败: {e}"))
 }
 

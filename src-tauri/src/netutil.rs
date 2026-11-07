@@ -9,8 +9,7 @@ fn valid_host(h: &str) -> bool {
     !h.is_empty()
         && h.len() <= 253
         && !h.starts_with('-')
-        && h
-            .chars()
+        && h.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_'))
 }
 
@@ -29,15 +28,12 @@ pub fn parse_ping_summary(out: &str) -> Option<String> {
         .lines()
         .find(|l| l.contains("packets transmitted"))
         .map(|l| l.trim().to_string())?;
-    let rtt = out
-        .lines()
-        .find(|l| l.contains("round-trip"))
-        .map(|l| {
-            l.split('=')
-                .nth(1)
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default()
-        });
+    let rtt = out.lines().find(|l| l.contains("round-trip")).map(|l| {
+        l.split('=')
+            .nth(1)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    });
     Some(match rtt {
         Some(r) if !r.is_empty() => format!("{packets} · {r}"),
         _ => packets,
@@ -117,7 +113,12 @@ pub fn parse_resolve_dns_csv(text: &str) -> Vec<String> {
             continue;
         }
         let h = header.as_ref().unwrap();
-        let col = |name: &str| h.iter().position(|c| c == name).and_then(|i| f.get(i)).map(|s| s.trim().to_string());
+        let col = |name: &str| {
+            h.iter()
+                .position(|c| c == name)
+                .and_then(|i| f.get(i))
+                .map(|s| s.trim().to_string())
+        };
         let t = col("Type").unwrap_or_default();
         let v = match t.as_str() {
             "1" | "28" => col("IPAddress"),
@@ -151,7 +152,10 @@ pub fn dns_lookup(domain: String) -> DnsResult {
             .args([
                 "-NoProfile",
                 "-Command",
-                &format!("Resolve-DnsName {} | ConvertTo-Csv -NoTypeInformation", domain),
+                &format!(
+                    "Resolve-DnsName {} | ConvertTo-Csv -NoTypeInformation",
+                    domain
+                ),
             ])
             .output();
         if let Ok(o) = out {
@@ -216,7 +220,10 @@ mod tests {
     fn test_parse_ping_summary() {
         let sample = "PING 127.0.0.1 (127.0.0.1): 56 data bytes\n64 bytes from 127.0.0.1: icmp_seq=0 ttl=64 time=0.061 ms\n\n--- 127.0.0.1 ping statistics ---\n4 packets transmitted, 4 packets received, 0.0% packet loss\nround-trip min/avg/max/stddev = 0.061/0.075/0.089/0.011 ms\n";
         let s = parse_ping_summary(sample).unwrap();
-        assert!(s.contains("4 packets transmitted, 4 packets received"), "{s}");
+        assert!(
+            s.contains("4 packets transmitted, 4 packets received"),
+            "{s}"
+        );
         assert!(s.contains("0.061/0.075/0.089/0.011 ms"), "{s}");
         assert!(parse_ping_summary("no stats here").is_none());
     }
@@ -235,7 +242,6 @@ mod tests {
         assert_eq!(r.summary, "主机名不合法");
     }
 }
-
 
 /// 进程资源占用（M74）
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -279,7 +285,6 @@ pub fn service_stats(names: Vec<String>) -> Vec<Option<ProcStats>> {
     names.iter().map(|n| proc_stats_for(n)).collect()
 }
 
-
 #[cfg(test)]
 mod stats_tests {
     use super::*;
@@ -299,7 +304,10 @@ mod stats_tests {
 
     #[test]
     fn test_service_stats_batch() {
-        let out = service_stats(vec!["WindowServer".into(), "no-such-proc-stackdeck-xyz".into()]);
+        let out = service_stats(vec![
+            "WindowServer".into(),
+            "no-such-proc-stackdeck-xyz".into(),
+        ]);
         assert_eq!(out.len(), 2);
         assert!(out[0].is_some());
         assert!(out[1].is_none());

@@ -45,7 +45,12 @@ pub fn amz_dates(ms: u64) -> (String, String) {
     let rem = secs % 86400;
     let (y, m, d) = civil_from_days(days);
     (
-        format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", rem / 3600, (rem % 3600) / 60, rem % 60),
+        format!(
+            "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
+            rem / 3600,
+            (rem % 3600) / 60,
+            rem % 60
+        ),
         format!("{y:04}{m:02}{d:02}"),
     )
 }
@@ -98,7 +103,10 @@ impl SigV4 {
             scope,
             sha256_hex(canonical_request.as_bytes())
         );
-        let k_date = hmac_sha256(format!("AWS4{}", self.secret).as_bytes(), self.datestamp.as_bytes());
+        let k_date = hmac_sha256(
+            format!("AWS4{}", self.secret).as_bytes(),
+            self.datestamp.as_bytes(),
+        );
         let k_region = hmac_sha256(&k_date, b"us-east-1");
         let k_service = hmac_sha256(&k_region, b"s3");
         let k_signing = hmac_sha256(&k_service, b"aws4_request");
@@ -114,12 +122,22 @@ impl SigV4 {
             "AWS4-HMAC-SHA256 Credential={}/{}\nSignedHeaders=host;x-amz-content-sha256;x-amz-date\nSignature={sig}",
             self.access, scope
         );
-        (auth.replace('\n', ", "), self.amz_date.clone(), payload_hash)
+        (
+            auth.replace('\n', ", "),
+            self.amz_date.clone(),
+            payload_hash,
+        )
     }
 }
 
 /// curl GET（返回 body；非 200 报错带状态码与片段）
-fn curl_get(port: u16, path_query: &str, auth: &str, amz_date: &str, payload_hash: &str) -> Result<String, String> {
+fn curl_get(
+    port: u16,
+    path_query: &str,
+    auth: &str,
+    amz_date: &str,
+    payload_hash: &str,
+) -> Result<String, String> {
     let url = format!("http://127.0.0.1:{port}{path_query}");
     let out = run_capture(
         "/usr/bin/curl",
@@ -170,7 +188,9 @@ pub fn xml_all_inner(text: &str, tag: &str) -> Vec<String> {
     let mut rest = text;
     while let Some(p) = rest.find(&open) {
         let start = p + open.len();
-        let Some(e) = rest[start..].find(&close) else { break };
+        let Some(e) = rest[start..].find(&close) else {
+            break;
+        };
         out.push(rest[start..start + e].to_string());
         rest = &rest[start + e + close.len()..];
     }
@@ -190,7 +210,10 @@ pub fn xml_unescape(s: &str) -> String {
 /// ListBuckets 响应 → 桶名列表（只取 <Buckets> 段，避免吃掉 Owner 的 Name）
 pub fn parse_buckets(xml: &str) -> Vec<String> {
     let seg = xml_inner(xml, "Buckets").unwrap_or_default();
-    xml_all_inner(&seg, "Name").iter().map(|s| xml_unescape(s)).collect()
+    xml_all_inner(&seg, "Name")
+        .iter()
+        .map(|s| xml_unescape(s))
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -213,7 +236,9 @@ pub fn parse_objects(xml: &str) -> S3ObjectPage {
         .iter()
         .map(|c| S3ObjectInfo {
             key: xml_unescape(&xml_inner(c, "Key").unwrap_or_default()),
-            size: xml_inner(c, "Size").and_then(|s| s.parse().ok()).unwrap_or(0),
+            size: xml_inner(c, "Size")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
             last_modified: xml_inner(c, "LastModified").unwrap_or_default(),
         })
         .collect();
@@ -244,7 +269,8 @@ pub fn list_objects(
     token: &str,
     max_keys: u32,
 ) -> Result<S3ObjectPage, String> {
-    if bucket.contains('/') || bucket.contains("..") || bucket.trim() != bucket || bucket.is_empty() {
+    if bucket.contains('/') || bucket.contains("..") || bucket.trim() != bucket || bucket.is_empty()
+    {
         return Err(format!("非法桶名: {bucket}"));
     }
     let mut pairs: Vec<(String, String)> = vec![
@@ -270,8 +296,16 @@ pub fn list_objects(
 }
 
 /// 预签名 URL（GET，默认 1h；纯签名计算，不发请求）
-pub fn presign(port: u16, access: &str, secret: &str, bucket: &str, key: &str, expires: u32) -> Result<String, String> {
-    if bucket.contains('/') || bucket.contains("..") || bucket.trim() != bucket || bucket.is_empty() {
+pub fn presign(
+    port: u16,
+    access: &str,
+    secret: &str,
+    bucket: &str,
+    key: &str,
+    expires: u32,
+) -> Result<String, String> {
+    if bucket.contains('/') || bucket.contains("..") || bucket.trim() != bucket || bucket.is_empty()
+    {
         return Err(format!("非法桶名: {bucket}"));
     }
     if expires == 0 || expires > 604800 {
@@ -295,7 +329,9 @@ pub fn presign(port: u16, access: &str, secret: &str, bucket: &str, key: &str, e
     .join("&");
     // 预签名 canonical query 需再次按编码后排序（X-Amz-Algorithm 排首位已保证字典序）
     let sig = v4.sign("GET", &canonical_uri, &query, "UNSIGNED-PAYLOAD");
-    Ok(format!("http://127.0.0.1:{port}{canonical_uri}?{query}&X-Amz-Signature={sig}"))
+    Ok(format!(
+        "http://127.0.0.1:{port}{canonical_uri}?{query}&X-Amz-Signature={sig}"
+    ))
 }
 
 fn now_ms() -> u64 {
@@ -338,13 +374,22 @@ mod tests {
         assert_eq!(page.items[1].size, 4096);
         assert!(page.truncated);
         assert_eq!(page.next_token.as_deref(), Some("tok123"));
-        let empty = parse_objects("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>");
+        let empty =
+            parse_objects("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>");
         assert!(empty.items.is_empty() && !empty.truncated);
     }
 
     #[test]
     fn test_presign_shape() {
-        let url = presign(9000, "minioadmin", "minioadmin", "photos", "dir/a b.txt", 3600).unwrap();
+        let url = presign(
+            9000,
+            "minioadmin",
+            "minioadmin",
+            "photos",
+            "dir/a b.txt",
+            3600,
+        )
+        .unwrap();
         assert!(url.starts_with("http://127.0.0.1:9000/photos/dir/a%20b.txt?"));
         assert!(url.contains("X-Amz-Algorithm=AWS4-HMAC-SHA256"));
         assert!(url.contains("X-Amz-Signature="));
@@ -375,6 +420,13 @@ pub fn s3_objects(
 }
 
 #[tauri::command(async)]
-pub fn s3_presign(port: u16, access: String, secret: String, bucket: String, key: String, expires: u32) -> Result<String, String> {
+pub fn s3_presign(
+    port: u16,
+    access: String,
+    secret: String,
+    bucket: String,
+    key: String,
+    expires: u32,
+) -> Result<String, String> {
     presign(port, &access, &secret, &bucket, &key, expires)
 }

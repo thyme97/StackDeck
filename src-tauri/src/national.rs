@@ -3,8 +3,8 @@
 //! Jasypt 兼容 PBEWITHHMACSHA512ANDAES_256：key = PBKDF2-HMAC-SHA512(password, salt, iter, 32B)，
 //! 输出 = base64(salt[16] || iv[16] || AES-256-CBC ciphertext)，与 jasypt 3.x 互通（标准算法族）。
 
-use crate::aesmodes::{decode_hex, pkcs7_pad, pkcs7_unpad};
 use crate::aesmodes::B64_SHARED as B64;
+use crate::aesmodes::{decode_hex, pkcs7_pad, pkcs7_unpad};
 use base64::Engine;
 
 // ---------------------------------------------------------------------------
@@ -39,8 +39,7 @@ fn sm3_compress(state: &mut [u32; 8], block: &[u8]) {
             ^ w[j - 6];
     }
     let [a, b, c, d, e, f, g, h] = state;
-    let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h) =
-        (*a, *b, *c, *d, *e, *f, *g, *h);
+    let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h) = (*a, *b, *c, *d, *e, *f, *g, *h);
     for j in 0..64 {
         let tj: u32 = if j < 16 { 0x79cc4519 } else { 0x7a879d8a };
         let ss1 = a
@@ -54,7 +53,10 @@ fn sm3_compress(state: &mut [u32; 8], block: &[u8]) {
         } else {
             ((a & b) | (a & c) | (b & c), (e & f) | ((!e) & g))
         };
-        let tt1 = ff.wrapping_add(d).wrapping_add(ss2).wrapping_add(w[j] ^ w[j + 4]);
+        let tt1 = ff
+            .wrapping_add(d)
+            .wrapping_add(ss2)
+            .wrapping_add(w[j] ^ w[j + 4]);
         let tt2 = gg.wrapping_add(h).wrapping_add(ss1).wrapping_add(w[j]);
         let a2 = tt1;
         let b2 = a;
@@ -73,7 +75,7 @@ fn sm3_compress(state: &mut [u32; 8], block: &[u8]) {
         g = g2;
         h = h2;
     }
-        state[0] ^= a;
+    state[0] ^= a;
     state[1] ^= b;
     state[2] ^= c;
     state[3] ^= d;
@@ -262,7 +264,12 @@ fn pbkdf2_sha512(password: &[u8], salt: &[u8], iterations: u32, out: &mut [u8]) 
 }
 
 /// 无前缀 AES-256-CBC（Jasypt 用；data 长度须为 16 倍数）
-fn aes256_cbc_raw(key: &[u8; 32], iv: &[u8; 16], data: &mut [u8], decrypt: bool) -> Result<(), String> {
+fn aes256_cbc_raw(
+    key: &[u8; 32],
+    iv: &[u8; 16],
+    data: &mut [u8],
+    decrypt: bool,
+) -> Result<(), String> {
     if !data.len().is_multiple_of(16) {
         return Err("数据长度不是 16 的倍数".into());
     }
@@ -345,7 +352,10 @@ pub fn sm4_cbc_encrypt(text: String, key_hex: String, iv_hex: String) -> Result<
     let key_v = decode_hex(&key_hex)?;
     let iv_v = decode_hex(&iv_hex)?;
     if key_v.len() != 16 {
-        return Err(format!("SM4 密钥需为 16 字节（128 位），当前 {}", key_v.len()));
+        return Err(format!(
+            "SM4 密钥需为 16 字节（128 位），当前 {}",
+            key_v.len()
+        ));
     }
     if iv_v.len() != 16 {
         return Err(format!("IV 需为 16 字节，当前 {}", iv_v.len()));
@@ -360,7 +370,11 @@ pub fn sm4_cbc_encrypt(text: String, key_hex: String, iv_hex: String) -> Result<
 }
 
 #[tauri::command(async)]
-pub fn sm4_cbc_decrypt(cipher_b64: String, key_hex: String, iv_hex: String) -> Result<String, String> {
+pub fn sm4_cbc_decrypt(
+    cipher_b64: String,
+    key_hex: String,
+    iv_hex: String,
+) -> Result<String, String> {
     let key_v = decode_hex(&key_hex)?;
     let iv_v = decode_hex(&iv_hex)?;
     if key_v.len() != 16 {
@@ -384,19 +398,35 @@ pub fn sm4_cbc_decrypt(cipher_b64: String, key_hex: String, iv_hex: String) -> R
 }
 
 #[tauri::command(async)]
-pub fn jasypt_encrypt_text(password: String, plain: String, iterations: u32) -> Result<String, String> {
+pub fn jasypt_encrypt_text(
+    password: String,
+    plain: String,
+    iterations: u32,
+) -> Result<String, String> {
     if password.is_empty() {
         return Err("密码不能为空".into());
     }
-    jasypt_encrypt(&password, &plain, if iterations == 0 { 1000 } else { iterations })
+    jasypt_encrypt(
+        &password,
+        &plain,
+        if iterations == 0 { 1000 } else { iterations },
+    )
 }
 
 #[tauri::command(async)]
-pub fn jasypt_decrypt_text(password: String, cipher_b64: String, iterations: u32) -> Result<String, String> {
+pub fn jasypt_decrypt_text(
+    password: String,
+    cipher_b64: String,
+    iterations: u32,
+) -> Result<String, String> {
     if password.is_empty() {
         return Err("密码不能为空".into());
     }
-    jasypt_decrypt(&password, &cipher_b64, if iterations == 0 { 1000 } else { iterations })
+    jasypt_decrypt(
+        &password,
+        &cipher_b64,
+        if iterations == 0 { 1000 } else { iterations },
+    )
 }
 
 /// JSON 字段级 Jasypt 加解密（KitBox 收口项）：任意层级 key 命中 fields 即处理其字符串值。
@@ -421,7 +451,11 @@ fn walk_json_fields(v: &mut serde_json::Value, ctx: &mut WalkCtx, path: &str) {
     match v {
         serde_json::Value::Object(map) => {
             for (k, val) in map.iter_mut() {
-                let child = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+                let child = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{path}.{k}")
+                };
                 if ctx.fields.iter().any(|f| f == k) {
                     if let Some(sv) = val.as_str() {
                         let out = if ctx.encrypt {
@@ -466,7 +500,8 @@ pub fn json_field_process(
         "decrypt" => false,
         other => return Err(format!("未知模式: {other}")),
     };
-    let mut v: serde_json::Value = serde_json::from_str(json_str).map_err(|e| format!("JSON 解析失败: {e}"))?;
+    let mut v: serde_json::Value =
+        serde_json::from_str(json_str).map_err(|e| format!("JSON 解析失败: {e}"))?;
     let mut ctx = WalkCtx {
         fields,
         password,
@@ -484,12 +519,22 @@ pub fn json_field_process(
 }
 
 #[tauri::command(async)]
-pub fn json_field_encrypt(json: String, password: String, fields: Vec<String>, iterations: u32) -> Result<JsonFieldResult, String> {
+pub fn json_field_encrypt(
+    json: String,
+    password: String,
+    fields: Vec<String>,
+    iterations: u32,
+) -> Result<JsonFieldResult, String> {
     json_field_process(&json, &password, "encrypt", &fields, iterations)
 }
 
 #[tauri::command(async)]
-pub fn json_field_decrypt(json: String, password: String, fields: Vec<String>, iterations: u32) -> Result<JsonFieldResult, String> {
+pub fn json_field_decrypt(
+    json: String,
+    password: String,
+    fields: Vec<String>,
+    iterations: u32,
+) -> Result<JsonFieldResult, String> {
     json_field_process(&json, &password, "decrypt", &fields, iterations)
 }
 
@@ -506,13 +551,13 @@ mod tests {
         assert!(enc.warnings.is_empty());
         assert!(!enc.result.contains("s3cret"));
         assert!(enc.result.contains("alice")); // 未命中字段不动
-        // 混排：一个字段故意解不开（未加密值）→ warning 但成功
+                                               // 混排：一个字段故意解不开（未加密值）→ warning 但成功
         let mixed = r#"{"password":"not-a-jasypt-blob"}"#;
         let dec = json_field_process(mixed, "pw", "decrypt", &fields, 100).unwrap();
         assert_eq!(dec.processed, 0);
         assert_eq!(dec.warnings.len(), 1);
         assert!(dec.result.contains("not-a-jasypt-blob")); // 保留原值
-        // 解密回原文
+                                                           // 解密回原文
         let dec2 = json_field_process(&enc.result, "pw", "decrypt", &fields, 100).unwrap();
         assert_eq!(dec2.processed, 2);
         let back: serde_json::Value = serde_json::from_str(&dec2.result).unwrap();
@@ -550,10 +595,7 @@ mod tests {
         let zero_iv = [0u8; 16];
         let mut data = decode_hex("0123456789abcdeffedcba9876543210").unwrap();
         sm4_cbc(&mut data, &key, &zero_iv, false);
-        assert_eq!(
-            to_hex(&data),
-            "681edf34d206965e86b3e94f536e4246"
-        );
+        assert_eq!(to_hex(&data), "681edf34d206965e86b3e94f536e4246");
         // 解密还原
         sm4_cbc(&mut data, &key, &zero_iv, true);
         assert_eq!(to_hex(&data), "0123456789abcdeffedcba9876543210");
@@ -605,20 +647,13 @@ mod tests {
         // 867f70cf1ade02cf...（公开向量）
         let mut out = [0u8; 64];
         pbkdf2_sha512(b"password", b"salt", 1, &mut out);
-        assert_eq!(
-            to_hex(&out[..16]),
-            "867f70cf1ade02cff3752599a3a53dc4"
-        );
+        assert_eq!(to_hex(&out[..16]), "867f70cf1ade02cff3752599a3a53dc4");
         // 2 次迭代向量
         let mut out2 = [0u8; 64];
         pbkdf2_sha512(b"password", b"salt", 2, &mut out2);
-        assert_eq!(
-            to_hex(&out2[..16]),
-            "e1d9c16aa681708a45f5c7c4e215ceb6"
-        );
+        assert_eq!(to_hex(&out2[..16]), "e1d9c16aa681708a45f5c7c4e215ceb6");
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // SM2 签名/验签（sm2 crate 0.13；DistId 用 SM2 标准默认 1234567812345678）
@@ -656,7 +691,8 @@ pub fn sm2_verify(public_hex: String, message: String, sig_hex: String) -> Resul
     use sm2::dsa::signature::Verifier;
     use sm2::dsa::VerifyingKey;
     let public = decode_hex(&public_hex)?;
-    let vk = VerifyingKey::from_sec1_bytes(SM2_DISTID, &public).map_err(|e| format!("公钥无效: {e}"))?;
+    let vk =
+        VerifyingKey::from_sec1_bytes(SM2_DISTID, &public).map_err(|e| format!("公钥无效: {e}"))?;
     let sig_bytes = decode_hex(&sig_hex)?;
     let sig_arr: [u8; 64] = sig_bytes
         .as_slice()

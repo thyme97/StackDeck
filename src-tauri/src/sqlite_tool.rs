@@ -47,7 +47,11 @@ pub fn parse_columns(text: &str) -> Vec<(String, String, bool, bool)> {
         .into_iter()
         .filter_map(|r| {
             let name = r.get("name")?.as_str()?.to_string();
-            let ty = r.get("type").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let ty = r
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let notnull = r.get("notnull").and_then(|v| v.as_i64()).unwrap_or(0) != 0;
             let pk = r.get("pk").and_then(|v| v.as_i64()).unwrap_or(0) > 0;
             Some((name, ty, notnull, pk))
@@ -82,7 +86,11 @@ fn run_json(db: &str, sql: &str) -> Result<String, String> {
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     } else {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if stderr.is_empty() { "查询失败".into() } else { stderr })
+        Err(if stderr.is_empty() {
+            "查询失败".into()
+        } else {
+            stderr
+        })
     }
 }
 
@@ -114,7 +122,12 @@ pub fn table_count(db: &str, table: &str) -> Result<u64, String> {
 }
 
 /// 行预览（LIMIT/OFFSET 翻页；无 rowid 表（WITHOUT ROWID）回退无排序）
-pub fn preview_rows(db: &str, table: &str, limit: u32, offset: u32) -> Result<Vec<serde_json::Value>, String> {
+pub fn preview_rows(
+    db: &str,
+    table: &str,
+    limit: u32,
+    offset: u32,
+) -> Result<Vec<serde_json::Value>, String> {
     if !valid_identifier(table) {
         return Err(format!("非法表名: {table}"));
     }
@@ -123,7 +136,12 @@ pub fn preview_rows(db: &str, table: &str, limit: u32, offset: u32) -> Result<Ve
         db,
         &format!("SELECT * FROM [{table}] ORDER BY rowid LIMIT {limit} OFFSET {offset}"),
     )
-    .or_else(|_| run_json(db, &format!("SELECT * FROM [{table}] LIMIT {limit} OFFSET {offset}")))?;
+    .or_else(|_| {
+        run_json(
+            db,
+            &format!("SELECT * FROM [{table}] LIMIT {limit} OFFSET {offset}"),
+        )
+    })?;
     Ok(parse_rows(&out))
 }
 
@@ -173,7 +191,8 @@ mod tests {
     #[test]
     fn test_sqlite_real_db() {
         // 真实端到端：内存库不行（mode=ro 打不开），用临时文件建库再只读查
-        let dir = std::env::temp_dir().join(format!("stackdeck-sqlite-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("stackdeck-sqlite-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("t.db");
         let _ = std::fs::remove_file(&db);
@@ -200,7 +219,8 @@ mod tests {
 
     #[test]
     fn test_query_sql() {
-        let dir = std::env::temp_dir().join(format!("stackdeck-sqlite-query-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("stackdeck-sqlite-query-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let db = dir.join("q.db");
         std::process::Command::new(sqlite_bin().unwrap())
@@ -218,13 +238,18 @@ mod tests {
 
     #[test]
     fn test_backup_db() {
-        let dir = std::env::temp_dir().join(format!("stackdeck-sqlite-backup-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("stackdeck-sqlite-backup-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let db = dir.join("src.db");
         let dest = dir.join("dest.db");
         let _ = std::fs::remove_file(&dest);
         std::process::Command::new(sqlite_bin().unwrap())
-            .args(["-batch", db.to_str().unwrap(), "CREATE TABLE t(a); INSERT INTO t VALUES(1);"])
+            .args([
+                "-batch",
+                db.to_str().unwrap(),
+                "CREATE TABLE t(a); INSERT INTO t VALUES(1);",
+            ])
             .output()
             .unwrap();
         let msg = backup_db(db.to_str().unwrap(), dest.to_str().unwrap()).unwrap();
@@ -259,7 +284,10 @@ pub fn sqlite_preview_rows(
 }
 
 #[tauri::command(async)]
-pub fn sqlite_table_schema(path: String, table: String) -> Result<Vec<(String, String, bool, bool)>, String> {
+pub fn sqlite_table_schema(
+    path: String,
+    table: String,
+) -> Result<Vec<(String, String, bool, bool)>, String> {
     table_schema(&path, &table)
 }
 
@@ -283,12 +311,19 @@ pub fn query_sql(db: &str, sql: &str) -> Result<crate::db_browser::TableRows, St
         .map_err(|e| format!("sqlite3 执行失败: {e}"))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(if stderr.is_empty() { "查询失败".into() } else { stderr });
+        return Err(if stderr.is_empty() {
+            "查询失败".into()
+        } else {
+            stderr
+        });
     }
     let text = String::from_utf8_lossy(&out.stdout);
     let mut rows = crate::db_browser::parse_csv_line_stream(&text);
     if rows.is_empty() {
-        return Ok(crate::db_browser::TableRows { columns: vec![], rows: vec![] });
+        return Ok(crate::db_browser::TableRows {
+            columns: vec![],
+            rows: vec![],
+        });
     }
     let columns = rows.remove(0);
     Ok(crate::db_browser::TableRows { columns, rows })

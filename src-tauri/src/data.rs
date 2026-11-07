@@ -57,8 +57,8 @@ fn backup(path: &Path) {
 
 #[tauri::command(async)]
 pub fn import_data(app: AppHandle, payload: String) -> Result<String, String> {
-    let v: serde_json::Value = serde_json::from_str(&payload)
-        .map_err(|e| format!("不是合法的 JSON: {e}"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(&payload).map_err(|e| format!("不是合法的 JSON: {e}"))?;
     if v.get("app").and_then(|a| a.as_str()) != Some("stackdeck") {
         return Err("缺少 stackdeck 导出标识，拒绝导入".into());
     }

@@ -75,11 +75,19 @@ pub fn health_once(family: &str, port: u16) -> DbHealth {
     };
     let ok = o.status.success() && parse_probe_alive(&text);
     let detail = if text.is_empty() {
-        if ok { "alive".into() } else { "no response".into() }
+        if ok {
+            "alive".into()
+        } else {
+            "no response".into()
+        }
     } else {
         text
     };
-    DbHealth { ok, detail, latency_ms: ms }
+    DbHealth {
+        ok,
+        detail,
+        latency_ms: ms,
+    }
 }
 
 /// mysql 系（mysql/mariadb）还是 postgresql
@@ -95,8 +103,14 @@ pub fn db_family(service_id: &str) -> Option<&'static str> {
 pub fn valid_db_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
-        && name.chars().next().map(|c| c.is_ascii_alphabetic() || c == '_').unwrap_or(false)
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        && name
+            .chars()
+            .next()
+            .map(|c| c.is_ascii_alphabetic() || c == '_')
+            .unwrap_or(false)
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 /// 解析 `mysql -e "SHOW DATABASES"` --batch 输出（首行是 Database 表头）
@@ -171,7 +185,11 @@ pub(crate) fn run(prog: &str, args: &[String]) -> Result<String, String> {
     }
     let stderr = String::from_utf8_lossy(&out.stderr);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    Err(if stderr.trim().is_empty() { stdout.trim().to_string() } else { stderr.trim().to_string() })
+    Err(if stderr.trim().is_empty() {
+        stdout.trim().to_string()
+    } else {
+        stderr.trim().to_string()
+    })
 }
 
 fn mysql_run(port: u16, sql: &str) -> Result<String, String> {
@@ -226,14 +244,22 @@ pub fn list_dbs(family: &str, port: u16) -> Result<Vec<DbEntry>, String> {
 /// 创建数据库
 pub fn create_db(family: &str, port: u16, name: &str) -> Result<DbResult, String> {
     if !valid_db_name(name) {
-        return Err(format!("非法库名: {name}（仅字母/数字/下划线/连字符，且以字母或下划线开头）"));
+        return Err(format!(
+            "非法库名: {name}（仅字母/数字/下划线/连字符，且以字母或下划线开头）"
+        ));
     }
     match family {
-        "mysql" => mysql_run(port, &format!("CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"))?,
+        "mysql" => mysql_run(
+            port,
+            &format!("CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"),
+        )?,
         "postgres" => pg_run(port, &["-c", &format!("CREATE DATABASE \"{name}\"")])?,
         _ => return Err(format!("未知数据库家族: {family}")),
     };
-    Ok(DbResult { ok: true, message: format!("数据库 {name} 已创建") })
+    Ok(DbResult {
+        ok: true,
+        message: format!("数据库 {name} 已创建"),
+    })
 }
 
 /// 删除数据库
@@ -246,7 +272,10 @@ pub fn drop_db(family: &str, port: u16, name: &str) -> Result<DbResult, String> 
         "postgres" => pg_run(port, &["-c", &format!("DROP DATABASE \"{name}\"")])?,
         _ => return Err(format!("未知数据库家族: {family}")),
     };
-    Ok(DbResult { ok: true, message: format!("数据库 {name} 已删除") })
+    Ok(DbResult {
+        ok: true,
+        message: format!("数据库 {name} 已删除"),
+    })
 }
 
 #[cfg(test)]
@@ -315,18 +344,21 @@ pub fn db_health(service_id: String, port: u16) -> Result<DbHealth, String> {
 
 #[tauri::command(async)]
 pub fn db_list(service_id: String, port: u16) -> Result<Vec<DbEntry>, String> {
-    let family = db_family(&service_id).ok_or_else(|| format!("服务 {service_id} 不支持数据库管理"))?;
+    let family =
+        db_family(&service_id).ok_or_else(|| format!("服务 {service_id} 不支持数据库管理"))?;
     list_dbs(family, port)
 }
 
 #[tauri::command(async)]
 pub fn db_create(service_id: String, port: u16, name: String) -> Result<DbResult, String> {
-    let family = db_family(&service_id).ok_or_else(|| format!("服务 {service_id} 不支持数据库管理"))?;
+    let family =
+        db_family(&service_id).ok_or_else(|| format!("服务 {service_id} 不支持数据库管理"))?;
     create_db(family, port, &name)
 }
 
 #[tauri::command(async)]
 pub fn db_drop(service_id: String, port: u16, name: String) -> Result<DbResult, String> {
-    let family = db_family(&service_id).ok_or_else(|| format!("服务 {service_id} 不支持数据库管理"))?;
+    let family =
+        db_family(&service_id).ok_or_else(|| format!("服务 {service_id} 不支持数据库管理"))?;
     drop_db(family, port, &name)
 }

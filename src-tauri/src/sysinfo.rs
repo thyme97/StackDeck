@@ -43,14 +43,14 @@ pub fn read_boot_secs() -> Option<u64> {
     }
     #[cfg(not(windows))]
     {
-    let out = std::process::Command::new("/usr/sbin/sysctl")
-        .args(["-n", "kern.boottime"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    parse_boottime_secs(&String::from_utf8_lossy(&out.stdout))
+        let out = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "kern.boottime"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        parse_boottime_secs(&String::from_utf8_lossy(&out.stdout))
     }
 }
 
@@ -90,7 +90,11 @@ pub fn parse_memory(stat_text: &str, memsize: u64) -> (Option<u64>, Option<u64>)
         stat_text
             .lines()
             .find(|l| l.starts_with(key))
-            .and_then(|l| l.rsplit(' ').next().and_then(|n| n.trim_end_matches('.').parse().ok()))
+            .and_then(|l| {
+                l.rsplit(' ')
+                    .next()
+                    .and_then(|n| n.trim_end_matches('.').parse().ok())
+            })
             .unwrap_or(0)
     };
 
@@ -124,7 +128,11 @@ pub fn cpu_mem_snapshot() -> (Option<f64>, f64) {
     let cpu = read_top().map(|v| v as f64);
     let (used, total) = read_memory();
     let mem = if let (Some(u), Some(t)) = (used, total) {
-        if t > 0 { (u as f64 / t as f64) * 100.0 } else { 0.0 }
+        if t > 0 {
+            (u as f64 / t as f64) * 100.0
+        } else {
+            0.0
+        }
     } else {
         0.0
     };
@@ -182,8 +190,17 @@ pub fn parse_last_boot(text: &str) -> Option<u64> {
         .trim_end_matches(|c: char| !c.is_ascii_digit())
         .parse()
         .ok()?;
-    let epoch = local as i64 - if rest.as_bytes()[sign_idx] == b'+' { bias * 60 } else { -(bias * 60) };
-    if epoch < 0 { None } else { Some(epoch as u64) }
+    let epoch = local as i64
+        - if rest.as_bytes()[sign_idx] == b'+' {
+            bias * 60
+        } else {
+            -(bias * 60)
+        };
+    if epoch < 0 {
+        None
+    } else {
+        Some(epoch as u64)
+    }
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -203,11 +220,11 @@ fn read_top() -> Option<f32> {
     }
     #[cfg(not(windows))]
     {
-    let out = std::process::Command::new("/usr/bin/top")
-        .args(["-l", "1", "-n", "0"])
-        .output()
-        .ok()?;
-    parse_cpu_usage(&String::from_utf8_lossy(&out.stdout))
+        let out = std::process::Command::new("/usr/bin/top")
+            .args(["-l", "1", "-n", "0"])
+            .output()
+            .ok()?;
+        parse_cpu_usage(&String::from_utf8_lossy(&out.stdout))
     }
 }
 
@@ -225,18 +242,18 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
     }
     #[cfg(not(windows))]
     {
-    let stat = std::process::Command::new("/usr/bin/vm_stat")
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
-    let memsize: u64 = std::process::Command::new("/usr/sbin/sysctl")
-        .args(["-n", "hw.memsize"])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
-        .unwrap_or(0);
-    parse_memory(&stat, memsize)
+        let stat = std::process::Command::new("/usr/bin/vm_stat")
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        let memsize: u64 = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
+            .unwrap_or(0);
+        parse_memory(&stat, memsize)
     }
 }
 
@@ -293,7 +310,10 @@ pub fn read_disk_io() -> Option<f64> {
 /// WIN-IO：解析计数器数值输出（去千分位逗号/空白 → f64）
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn parse_counter_value(text: &str) -> Option<f64> {
-    let cleaned: String = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+    let cleaned: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != ',')
+        .collect();
     cleaned.parse::<f64>().ok()
 }
 
@@ -391,11 +411,11 @@ pub fn read_loadavg() -> Option<(f64, f64, f64)> {
     return None; // Windows 无 loadavg 概念
     #[cfg(not(windows))]
     {
-    let out = std::process::Command::new("/usr/sbin/sysctl")
-        .args(["-n", "vm.loadavg"])
-        .output()
-        .ok()?;
-    parse_loadavg(&String::from_utf8_lossy(&out.stdout))
+        let out = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "vm.loadavg"])
+            .output()
+            .ok()?;
+        parse_loadavg(&String::from_utf8_lossy(&out.stdout))
     }
 }
 
@@ -424,7 +444,10 @@ pub fn parse_cim_os_csv(text: &str) -> (Option<u64>, Option<u64>) {
         if i == 0 {
             continue; // 表头
         }
-        let cols: Vec<&str> = line.split(',').map(|c| c.trim().trim_matches('"')).collect();
+        let cols: Vec<&str> = line
+            .split(',')
+            .map(|c| c.trim().trim_matches('"'))
+            .collect();
         if cols.len() < 2 {
             continue;
         }
@@ -451,7 +474,10 @@ pub fn parse_psdrive_csv(text: &str) -> (Option<u64>, Option<u64>, Option<f32>) 
         if i == 0 {
             continue;
         }
-        let cols: Vec<&str> = line.split(',').map(|c| c.trim().trim_matches('"')).collect();
+        let cols: Vec<&str> = line
+            .split(',')
+            .map(|c| c.trim().trim_matches('"'))
+            .collect();
         if cols.len() < 2 {
             continue;
         }
@@ -477,7 +503,8 @@ pub fn parse_psdrive_csv(text: &str) -> (Option<u64>, Option<u64>, Option<f32>) 
 #[cfg_attr(not(windows), allow(dead_code))]
 const CIM_OS_CMD: &str = "(Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory | ConvertTo-Csv -NoTypeInformation)";
 #[cfg_attr(not(windows), allow(dead_code))]
-const PSDRIVE_CMD: &str = "(Get-PSDrive C | Select-Object Used,Free | ConvertTo-Csv -NoTypeInformation)";
+const PSDRIVE_CMD: &str =
+    "(Get-PSDrive C | Select-Object Used,Free | ConvertTo-Csv -NoTypeInformation)";
 
 fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
     #[cfg(windows)]
@@ -493,20 +520,21 @@ fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
     }
     #[cfg(not(windows))]
     {
-    let out = std::process::Command::new("/bin/df")
-        .args(["-k", "/"])
-        .output()
-        .ok();
-    let Some((total_mb, used_mb)) = out.and_then(|o| parse_df(&String::from_utf8_lossy(&o.stdout)))
-    else {
-        return (None, None, None);
-    };
-    let pct = if total_mb > 0 {
-        Some((used_mb as f32 / total_mb as f32 * 100.0).clamp(0.0, 100.0))
-    } else {
-        None
-    };
-    (Some(total_mb), Some(used_mb), pct)
+        let out = std::process::Command::new("/bin/df")
+            .args(["-k", "/"])
+            .output()
+            .ok();
+        let Some((total_mb, used_mb)) =
+            out.and_then(|o| parse_df(&String::from_utf8_lossy(&o.stdout)))
+        else {
+            return (None, None, None);
+        };
+        let pct = if total_mb > 0 {
+            Some((used_mb as f32 / total_mb as f32 * 100.0).clamp(0.0, 100.0))
+        } else {
+            None
+        };
+        (Some(total_mb), Some(used_mb), pct)
     }
 }
 
@@ -562,8 +590,13 @@ mod win_tests {
 "5"
 "#;
         assert_eq!(parse_load_percentage(sample), Some(5.0));
-        assert_eq!(parse_load_percentage(r#""LoadPercentage"
-"#), None);
+        assert_eq!(
+            parse_load_percentage(
+                r#""LoadPercentage"
+"#
+            ),
+            None
+        );
     }
 
     #[test]
@@ -622,7 +655,10 @@ mod tests {
 
     #[test]
     fn test_parse_boottime() {
-        assert_eq!(parse_boottime_secs("{ sec = 1730000000, usec = 123456 } Wed"), Some(1730000000));
+        assert_eq!(
+            parse_boottime_secs("{ sec = 1730000000, usec = 123456 } Wed"),
+            Some(1730000000)
+        );
         assert_eq!(parse_boottime_secs("garbage"), None);
     }
 
@@ -652,7 +688,8 @@ mod tests {
         let cached = (123456 + 2000 + 9000) * 16384;
         assert_eq!(used, Some(total - cached));
         // 全空闲 → used = 0
-        let all_free = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 1000000.\n";
+        let all_free =
+            "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 1000000.\n";
         let (used2, _) = parse_memory(all_free, 1_000_000 * 16384);
         assert_eq!(used2, Some(0));
     }
