@@ -1500,32 +1500,56 @@ pub fn count_open_files(text: &str) -> u32 {
 
 pub fn process_detail(id: &str) -> Result<Vec<ProcDetail>, String> {
     let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
-    let mut pids: Vec<u32> = vec![];
-    for proc_name in def.processes {
-        if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
-            if out.status.success() {
-                for line in String::from_utf8_lossy(&out.stdout).lines() {
-                    if let Ok(pid) = line.trim().parse::<u32>() {
-                        if !pids.contains(&pid) {
-                            pids.push(pid);
+    // PD-1：Windows 走 tasklist（映像名匹配；openFiles 无原生等价留 0）；mac 走 pgrep+ps+lsof
+    #[cfg(windows)]
+    {
+        let table = Command::new("tasklist")
+            .args(["/FO", "CSV", "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        let mut out = vec![];
+        for (pid, image, _) in crate::ports::parse_tasklist_rows(&table) {
+            let base = image.strip_suffix(".exe").unwrap_or(&image);
+            if def.processes.iter().any(|pr| base.eq_ignore_ascii_case(pr)) {
+                out.push(ProcDetail { pid, command: image, open_files: 0 });
+            }
+        }
+        return Ok(out);
+    }
+    #[cfg(not(windows))]
+    let pids: Vec<u32> = {
+        let mut pids: Vec<u32> = vec![];
+        for proc_name in def.processes {
+            if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
+                if out.status.success() {
+                    for line in String::from_utf8_lossy(&out.stdout).lines() {
+                        if let Ok(pid) = line.trim().parse::<u32>() {
+                            if !pids.contains(&pid) {
+                                pids.push(pid);
+                            }
                         }
                     }
                 }
             }
         }
+        pids
+    };
+    #[cfg(not(windows))]
+    {
+        let mut out = vec![];
+        for pid in pids {
+            let pid_s = pid.to_string();
+            let command = run_capture("/bin/ps", &["-p", &pid_s, "-o", "command="])
+                .map(|o| parse_ps_command(&String::from_utf8_lossy(&o.stdout)))
+                .unwrap_or_default();
+            let open_files = run_capture("/usr/sbin/lsof", &["-p", &pid_s])
+                .map(|o| count_open_files(&String::from_utf8_lossy(&o.stdout)))
+                .unwrap_or(0);
+            out.push(ProcDetail { pid, command, open_files });
+        }
+        Ok(out)
     }
-    let mut out = vec![];
-    for pid in pids {
-        let pid_s = pid.to_string();
-        let command = run_capture("/bin/ps", &["-p", &pid_s, "-o", "command="])
-            .map(|o| parse_ps_command(&String::from_utf8_lossy(&o.stdout)))
-            .unwrap_or_default();
-        let open_files = run_capture("/usr/sbin/lsof", &["-p", &pid_s])
-            .map(|o| count_open_files(&String::from_utf8_lossy(&o.stdout)))
-            .unwrap_or(0);
-        out.push(ProcDetail { pid, command, open_files });
-    }
-    Ok(out)
 }
 
 #[tauri::command(async)]
