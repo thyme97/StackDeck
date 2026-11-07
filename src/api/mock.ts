@@ -1736,6 +1736,13 @@ export async function mockInvoke<T>(
     case 'custom_paths_list':
       return {} as T
       return {} as T
+    case 'win_group_script': {
+      // WIN-MANAGED：mock 生成样例 .cmd 内容（真实版走 SCM/托管数据）
+      const name = String(args?.groupName ?? '启动组')
+      const ids = (args?.ids as string[] | undefined) ?? []
+      const lines = ['@echo off', `rem StackDeck 启动组「${name}」`, ...ids.map((id) => `echo ==>> 启动 ${id}`), 'echo ==>> 启动组全部处理完成']
+      return lines.join('\n') as T
+    }
     case 'get_env_info_cmd':
       return {
         shell: '/bin/zsh',

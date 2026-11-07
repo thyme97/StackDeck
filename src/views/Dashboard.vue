@@ -141,6 +141,8 @@ import { saveFileDialog } from '../api/dialog'
 const services = useServicesStore()
 const settings = useSettingsStore()
 const toasts = useToastStore()
+// WIN-MANAGED：启动组导出等平台分支（Windows = SCM/托管 .cmd）
+const isWin = computed(() => settings.appInfo?.os === 'windows')
 
 // 服务可见性（空 = 全部）+ 可见分组
 const isVisible = (id: string) => {
@@ -182,20 +184,33 @@ async function toggleGroup(gid: string, ids: string[]) {
   }
 }
 
-/** 导出启动组为 shell 脚本（brew services 逐行，失败继续） */
-function exportGroupScript(g: { services: { id: string; group?: string; brewName?: string | null }[] }) {
-  const lines = [
-    '#!/bin/sh',
-    `# StackDeck 启动组「${g.services[0]?.group ?? ''}」— 生成于 ${new Date().toLocaleString()}`,
-    '# 逐个启动成员服务（brew services），单个失败不影响后续',
-    ''
-  ]
-  for (const s of g.services) {
-    const formula = s.brewName || s.id
-    lines.push(`echo "==> start ${s.id}"`)
-    lines.push(`brew services start ${formula} || true`)
+/** 导出启动组（mac = brew services shell 脚本 / WIN-MANAGED = 后端按 SCM/托管生成 .cmd 内容） */
+async function exportGroupScript(g: { services: { id: string; group?: string; brewName?: string | null }[] }) {
+  let script: string
+  if (isWin.value) {
+    try {
+      script = await invoke<string>('win_group_script', {
+        ids: g.services.map((s) => s.id),
+        groupName: g.services[0]?.group ?? ''
+      })
+    } catch (e) {
+      toasts.error(errText(e))
+      return
+    }
+  } else {
+    const lines = [
+      '#!/bin/sh',
+      `# StackDeck 启动组「${g.services[0]?.group ?? ''}」— 生成于 ${new Date().toLocaleString()}`,
+      '# 逐个启动成员服务（brew services），单个失败不影响后续',
+      ''
+    ]
+    for (const s of g.services) {
+      const formula = s.brewName || s.id
+      lines.push(`echo "==> start ${s.id}"`)
+      lines.push(`brew services start ${formula} || true`)
+    }
+    script = lines.join('\n') + '\n'
   }
-  const script = lines.join('\n') + '\n'
   navigator.clipboard
     .writeText(script)
     .then(() => toasts.success(t('dash.groupScriptCopied')))

@@ -1442,6 +1442,94 @@ fn managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, Strin
     }
 }
 
+/// WIN-MANAGED：启动组导出脚本构造（纯函数，可断言）——总览页「导出启动组」Windows 分支
+/// 每服务按真实形态出启动行：SCM 注册 → net start；托管/绿色登记 → start "" "path" args；
+/// 未安装 → rem 注释跳过。头部 @echo off，尾部 echo 完成。
+/// 启动组成员：（id, 显示名, SCM 服务名, 托管启动命令, 是否已安装）
+#[cfg_attr(not(windows), allow(dead_code))]
+type GroupItem = (String, String, Option<String>, Option<String>, bool);
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_group_cmd(group_name: &str, items: &[GroupItem]) -> String {
+    // item: (id, display_name, scm_name, managed_path+args, installed)
+    let mut lines = vec![
+        "@echo off".to_string(),
+        format!("rem StackDeck 启动组「{group_name}」— 生成于 {}", chrono_now()),
+        "rem 逐个启动成员服务（SCM 服务 net start / 托管程序 start），单个失败不影响后续".to_string(),
+        String::new(),
+    ];
+    for (id, _name, scm, managed, _installed) in items {
+        lines.push(format!("echo ==>> 启动 {id}"));
+        // 托管登记优先（用户明确指定的程序路径），其次 SCM（net start），否则跳过
+        if let Some(cmd) = managed {
+            lines.push(format!("start \"\" {cmd}"));
+            continue;
+        }
+        if let Some(scm) = scm {
+            if *_installed {
+                lines.push(format!("net start \"{scm}\""));
+                continue;
+            }
+        }
+        lines.push(format!("rem {id} 未安装，跳过（可在服务页登记/安装后重新导出）"));
+    }
+    lines.push(String::new());
+    lines.push("echo ==>> 启动组全部处理完成".to_string());
+    lines.join("\n") + "\n"
+}
+
+/// 纯函数辅助：当前时间秒串（避免 chrono 依赖）
+#[cfg_attr(not(windows), allow(dead_code))]
+fn chrono_now() -> String {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs().to_string())
+        .unwrap_or_default()
+}
+
+/// WIN-MANAGED：总览页启动组导出（Windows 分支）——ids 逐个按 SCM/托管/未安装生成 .cmd 内容
+#[tauri::command(async)]
+pub fn win_group_script(ids: Vec<String>, group_name: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let scm_map = scm_state_all();
+        let managed = load_managed_paths();
+        let task_images = tasklist_image_set();
+        let mut items: Vec<GroupItem> = vec![];
+        for id in &ids {
+            let Some(def) = catalog::find(id) else { continue };
+            let scm_name = crate::catalog::win_scm_name(def.id)
+                .or_else(|| def.brew.first().copied())
+                .unwrap_or(def.id)
+                .to_string();
+            let in_scm = scm_map.contains_key(&scm_name.to_ascii_lowercase());
+            let proc_running = def
+                .processes
+                .iter()
+                .any(|p| task_images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase()));
+            let reg = managed.get(id);
+            let managed_cmd = reg
+                .map(|r| {
+                    let exe = r.path.clone();
+                    if r.args.trim().is_empty() {
+                        format!("\"{exe}\"")
+                    } else {
+                        format!("\"{exe}\" {}", r.args)
+                    }
+                })
+                .filter(|_| std::path::Path::new(&reg.as_ref().unwrap().path).is_file());
+            let installed = in_scm || proc_running || managed_cmd.is_some();
+            items.push((def.id.to_string(), def.id.to_string(), Some(scm_name), managed_cmd, installed));
+        }
+        Ok(build_group_cmd(&group_name, &items))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (ids, group_name);
+        Err("Windows 专有功能".into())
+    }
+}
+
 /// WIN-MANAGED：登记/更新服务程序路径与启动参数（绿色版 exe 绝对路径；args 空串=无参）
 #[tauri::command(async)]
 pub fn custom_path_set(id: String, path: String, args: String) -> Result<String, String> {
@@ -1685,6 +1773,7 @@ pub fn build_scoop_setup_script(dir: Option<&str>, gitee: bool) -> String {
 /// WIN-ScoopSetup：代装 scoop（用户级免提权；dir 由前端选择，空 = 官方默认 %USERPROFILE%\scoop）
 /// 装完验证 shims\scoop.ps1 存在；返回执行输出供前端展示
 #[tauri::command(async)]
+#[allow(clippy::needless_return)]
 pub fn scoop_setup(dir: Option<String>, gitee: Option<bool>) -> Result<String, String> {
     #[cfg(windows)]
     {
@@ -2270,6 +2359,37 @@ mod tests {
             build_win_install_script("mysql", Some("D:\\scoop\\shims\\scoop.ps1")),
             "& 'D:\\scoop\\shims\\scoop.ps1' install 'mysql' 2>&1"
         );
+    }
+
+    /// WIN-MANAGED：启动组导出脚本——SCM net start / 托管 start / 未安装 rem 三态
+    #[test]
+    fn test_build_group_cmd() {
+        let items = vec![
+            ("mysql".to_string(), "mysql".to_string(), Some("MySQL80".to_string()), None, true),
+            ("redis".to_string(), "redis".to_string(), Some("Memurai".to_string()), None, false),
+            (
+                "caddy".to_string(),
+                "caddy".to_string(),
+                Some("caddy".to_string()),
+                Some("\"D:\\soft\\caddy\\caddy.exe\" run".to_string()),
+                true,
+            ),
+            ("nginx".to_string(), "nginx".to_string(), Some("nginx".to_string()), None, false),
+        ];
+        let s = build_group_cmd("日常开发", &items);
+        assert!(s.starts_with("@echo off"), "{s}");
+        assert!(s.contains("rem StackDeck 启动组「日常开发」"), "{s}");
+        assert!(s.contains("net start \"MySQL80\""), "{s}");
+        assert!(s.contains("start \"\" \"D:\\soft\\caddy\\caddy.exe\" run"), "{s}");
+        // SCM 有名但未安装 → 跳注释；SCM 未注册也未托管 → 跳注释
+        assert!(s.matches("rem ").count() >= 2, "{s}");
+        assert!(s.contains("rem redis 未安装"), "{s}");
+        assert!(s.contains("rem nginx 未安装"), "{s}");
+        assert!(s.contains("启动组全部处理完成"), "{s}");
+        // 顺序保持
+        let mysql_i = s.find("net start").unwrap();
+        let caddy_i = s.find("caddy.exe").unwrap();
+        assert!(mysql_i < caddy_i);
     }
 
     /// WIN-ScoopSetup：代装脚本构造——SCOOP 持久化 / 双源 fallback / 空目录=官方默认

@@ -11,6 +11,8 @@ import { t } from '../i18n'
 const services = useServicesStore()
 const settings = useSettingsStore()
 const toasts = useToastStore()
+// WIN-HOSTS2 同型：向导首页服务管理语义按平台中性化
+const isWin = computed(() => settings.appInfo?.os === 'windows')
 
 const step = ref(1)
 const picked = ref<Set<string>>(new Set())
@@ -95,7 +97,8 @@ defineExpose({ rerun })
       <div v-if="step === 1" class="modal-body" style="padding: 18px 22px">
         <p style="margin: 0 0 12px; font-size: 12.5px">{{ t('ob.welcome') }}</p>
         <div class="info-grid">
-          <div class="kv">
+          <!-- WIN-HOSTS2 同型：服务管理语义按平台中性化（Windows = SCM/托管，无需 Homebrew） -->
+          <div class="kv" v-if="!isWin">
             <span class="k">Homebrew</span>
             <span class="v">
               <span class="tag" :class="services.brewAvailable ? 'ok' : 'err'">
@@ -103,12 +106,18 @@ defineExpose({ rerun })
               </span>
             </span>
           </div>
+          <div class="kv" v-else>
+            <span class="k">{{ t('ob.winSvcMgmt') }}</span>
+            <span class="v">
+              <span class="tag ok">✓ {{ t('ob.winSvcReady') }}</span>
+            </span>
+          </div>
           <div class="kv">
             <span class="k">{{ t('ob.installedSvc') }}</span>
             <span class="v mono">{{ installedCount }}</span>
           </div>
         </div>
-        <p v-if="!services.brewAvailable" class="muted" style="font-size: 11.5px; margin: 10px 0 0">
+        <p v-if="!isWin && !services.brewAvailable" class="muted" style="font-size: 11.5px; margin: 10px 0 0">
           {{ t('ob.brewHint') }}
         </p>
       </div>
