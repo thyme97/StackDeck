@@ -148,6 +148,67 @@ fn tool_defs() -> Vec<Value> {
             &["content"],
         ),
         tool(
+            "stackdeck_schtasks_list",
+            "列出 Windows 计划任务（schtasks 只读清单；系统任务已过滤）",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "stackdeck_schtasks_action",
+            "对 Windows 计划任务执行操作（run=立即运行 / end=结束 / enable=启用 / disable=禁用 / delete=删除；\\Microsoft\\ 系统任务受保护拒绝）",
+            json!({
+                "name": { "type": "string", "description": "任务名（来自 stackdeck_schtasks_list）" },
+                "action": { "type": "string", "description": "run | end | enable | disable | delete" }
+            }),
+            &["name", "action"],
+        ),
+        tool(
+            "stackdeck_schtasks_create",
+            "新建 Windows 计划任务（schtasks /Create；四调度类型；系统任务名受保护）",
+            json!({
+                "name": { "type": "string", "description": "任务名（建议不含 \\ 前缀，如 MyBackup）" },
+                "command": { "type": "string", "description": "要执行的命令（如 php artisan schedule:run）" },
+                "schedule": { "type": "string", "description": "minutes=每 N 分钟 / hourly=每 N 小时 / daily=每天 HH:MM / weekly=每周 DDD HH:MM" },
+                "modifier": { "type": "integer", "description": "minutes/hourly 的间隔 N" },
+                "time": { "type": "string", "description": "daily/weekly 的开始时间 HH:MM" },
+                "day": { "type": "string", "description": "weekly 的星期（MON/TUE/WED/THU/FRI/SAT/SUN）" }
+            }),
+            &["name", "command", "schedule"],
+        ),
+        tool(
+            "stackdeck_env_var_set",
+            "设置/更新用户级环境变量（setx，免管理员权限；PATH 等系统关键变量受保护拒绝）",
+            json!({
+                "name": { "type": "string", "description": "变量名" },
+                "value": { "type": "string", "description": "变量值" }
+            }),
+            &["name", "value"],
+        ),
+        tool(
+            "stackdeck_env_var_delete",
+            "删除用户级环境变量（reg delete HKCU\\Environment /f；系统关键变量受保护拒绝）",
+            json!({
+                "name": { "type": "string", "description": "变量名" }
+            }),
+            &["name"],
+        ),
+        tool(
+            "stackdeck_custom_path_set",
+            "登记/清除绿色版服务的可执行文件路径（登记后该服务显示已安装，启动/停止走托管进程；path 留空 = 清除登记）",
+            json!({
+                "id": { "type": "string", "description": "服务 id（来自 stackdeck_list_services）" },
+                "path": { "type": "string", "description": "exe 绝对路径（支持正斜杠）；留空清除" },
+                "args": { "type": "string", "description": "可选，启动参数（如 --port 6379）" }
+            }),
+            &["id", "path"],
+        ),
+        tool(
+            "stackdeck_custom_paths_list",
+            "列出全部已登记的绿色版服务程序路径（id → {path, args}）",
+            json!({}),
+            &[],
+        ),
+        tool(
             "stackdeck_list_projects",
             "列出 StackDeck 扫描收录的本地项目及运行状态（dev server）",
             json!({}),
@@ -574,6 +635,71 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
         }
+        "stackdeck_schtasks_list" => Ok(text_content(json!({
+            "tasks": crate::crontab::schtasks_list()
+        }))),
+        "stackdeck_schtasks_action" => {
+            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("");
+            if name.is_empty() || action.is_empty() {
+                return Err((-32602, "name 与 action 必填".into()));
+            }
+            match crate::crontab::schtasks_task_action(action.to_string(), name.to_string()) {
+                Ok(r) => Ok(text_content(json!({ "ok": true, "output": r }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_schtasks_create" => {
+            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let command = args.get("command").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let schedule = args.get("schedule").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if name.is_empty() || command.is_empty() || schedule.is_empty() {
+                return Err((-32602, "name / command / schedule 必填".into()));
+            }
+            let modifier = args.get("modifier").and_then(|v| v.as_u64()).unwrap_or(15) as u32;
+            let time = args.get("time").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let day = args.get("day").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            match crate::crontab::schtasks_task_create(name, command, schedule, modifier, time, day) {
+                Ok(r) => Ok(text_content(json!({ "ok": true, "output": r }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_env_var_set" => {
+            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let value = args.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if name.is_empty() {
+                return Err((-32602, "name 必填".into()));
+            }
+            match crate::envs::env_var_set(name, value) {
+                Ok(r) => Ok(text_content(json!({ "ok": true, "output": r }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_env_var_delete" => {
+            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if name.is_empty() {
+                return Err((-32602, "name 必填".into()));
+            }
+            match crate::envs::env_var_delete(name) {
+                Ok(r) => Ok(text_content(json!({ "ok": true, "output": r }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_custom_path_set" => {
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let margs = args.get("args").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if id.is_empty() {
+                return Err((-32602, "id 必填".into()));
+            }
+            match crate::services::custom_path_set(id, path, margs) {
+                Ok(r) => Ok(text_content(json!({ "ok": true, "output": r }))),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_custom_paths_list" => Ok(text_content(json!({
+            "managedPaths": crate::services::custom_paths_list()
+        }))),
         "stackdeck_list_projects" => {
             let projects = crate::projects::list_projects(&crate::projects::new_with_path(
                 crate::mcp_projects_path(),
@@ -1168,7 +1294,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 46);
+        assert_eq!(tools.len(), 53);
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(names.contains(&"stackdeck_service_action"));
         assert!(names.contains(&"stackdeck_kill_port"));

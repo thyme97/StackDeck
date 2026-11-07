@@ -1,6 +1,6 @@
 # MCP Server
 
-StackDeck 内置 stdio MCP 服务器（45 个工具），AI 客户端可直接管理本地环境。
+StackDeck 内置 stdio MCP 服务器（53 个工具），AI 客户端可直接管理本地环境。
 
 ## 接入
 
@@ -30,6 +30,10 @@ StackDeck 内置 stdio MCP 服务器（45 个工具），AI 客户端可直接�
 | stackdeck_s3_buckets / s3_objects | S3 对象存储 |
 | stackdeck_docker_ps / compose_projects | Docker 与 Compose |
 | stackdeck_read_file / write_file | 受限文件读写 |
+| stackdeck_schtasks_list / schtasks_action / schtasks_create | Windows 计划任务：清单 / 操作（run/end/enable/disable/delete）/ 新建（系统任务受保护） |
+| stackdeck_env_var_set / env_var_delete | Windows 用户级环境变量设置 / 删除（免提权，系统关键变量受保护） |
+| stackdeck_custom_path_set / custom_paths_list | 绿色版服务程序路径登记 / 清单（登记后走托管启停） |
+| stackdeck_autostart_list / cleanup_old_reports | 自启项清单 / 旧报告清理 |
 | … | 备份 / 事件 / 快照 / 配置校验等 |
 
 全部工具经 smoke 测试（结构合法、无漏分发）。
