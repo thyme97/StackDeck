@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 诊断体检中心：一键健康检查 + 健康分 + 问题清单 + 修复
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { confirmDialog } from '../composables/confirm'
 import { showContextMenu, type ContextMenuItem } from '../composables/contextMenu'
 import { useSettingsStore } from '../stores/settings'
@@ -17,6 +18,7 @@ import FileViewer from '../components/FileViewer.vue'
 
 const services = useServicesStore()
 const toasts = useToastStore()
+const router = useRouter()
 
 const report = ref<DiagnosticReport | null>(null)
 const loading = ref(false)
@@ -88,6 +90,14 @@ async function applyFixCore(issue: DiagnosticIssue) {
       toasts.success(t('checkup.pathHintCopied'))
       break
     }
+    case 'devcache-clean':
+      // 检查 26 导航修复：直达工具箱缓存清理
+      router.push({ path: '/tools', query: { cat: 'env', sub: 'cacheClean' } })
+      break
+    case 'docker-clean':
+      // 检查 27 导航修复：直达 Docker 容器管理
+      router.push({ path: '/tools', query: { cat: 'containers', sub: 'docker' } })
+      break
     default:
       toasts.error(`未知修复动作: ${issue.fixId}`)
   }

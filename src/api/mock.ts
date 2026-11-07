@@ -1160,6 +1160,14 @@ export async function mockInvoke<T>(
             detail: '以下域名无法本地解析：myapp.test。可一键同步。',
             fixId: 'sync-hosts',
             fixArg: null
+          },
+          {
+            id: 'devcache-bulk',
+            severity: 'info',
+            title: '开发缓存堆积 7 GB',
+            detail: 'npm/pip/yarn 等包管理缓存总量已超过 5 GB。工具箱「缓存清理」可按项查看并安全清理，不影响已安装的项目依赖。',
+            fixId: 'devcache-clean',
+            fixArg: null
           }
         ]
       } as unknown as T

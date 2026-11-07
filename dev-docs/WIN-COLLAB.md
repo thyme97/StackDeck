@@ -133,3 +133,20 @@ prompt:    ↓ 下方提示词原文照抄
 | WebView2 | ✅ Win11 内置 |
 | npm 依赖 | ✅ 已装（202 包），前端基线全绿（build + vitest 30/30） |
 | 基线轮 | ✅ 2026-11-06-r1：工具链验证通过；cargo check 抓到 projects.rs 2 个 unix 专有 API 未门控（详见报告） |
+
+## 11. r17 批量追测清单（2026-11-07 Mac 侧整理；r16=6b40962 之后 34 提交）
+
+> Windows 机 pull 后按组验证，报告按组给 ✅/❌ + 报错原文 + file:line。涉及 cfg(windows) 的项 Mac 本地无法验证，Windows 实测是唯一把关。
+
+| 组 | 提交 | 验证点 |
+| --- | --- | --- |
+| A 观测层采样 | b6a0f34 / 01cd85b / e4163c9 / 7409eb8 / 3e8ecee(uptime) / WIN-RES 0ec24fd | 服务详情 CPU（CIM 性能计数器）、内存（tasklist）、uptime（CIM CreationDate）；Dashboard 第 5 卡磁盘 IO KB/s（Get-Counter）；关注端口事件与服务归属（netstat 分发）；进程详情（tasklist 映像匹配，openFiles 显示 0 为预期降级） |
+| B 打开/复制类 | 81ca7a1 / 7918d9f / a19ad9c / 3e8ecee(终端) / fc46ba8(WIN-COPY) | 日志/目录打开（explorer）、删除进回收站、站点浏览器打开、项目终端打开（cmd /K）、**全站每个复制按钮**（诊断复制/命令复制——pbcopy 漏网修复验证）；mkcert -install UAC 弹窗 |
+| C 体检 23~27 | 98ba07c / c680034 / e6ab664 / 920a945 / 55cceb8 / a81f364 | 体检跑通出报告；检查 26 devcache（Windows 扫描 npm/pip 缓存目录存在性）、检查 27 Docker exited（无 Docker Desktop 时静默跳过）；旧报告清理按钮；⚠ Windows 本地残留报告可能被清——先备份再测 |
+| D 设置/自启/更新 | 342ab31 / 14d4194 / cfa0ad5 | Settings 自启卡开关（注册表 Run 增删）；检查更新（未配 updater 时应有 Releases 直达按钮） |
+| E 工具箱平台过滤 | fc46ba8(W6) / a81f364(DBRESET/SQLITE/OPENSSL) | 工具箱侧边栏环境分类应显示 6 项（无 brew 维护）；⌘K 搜 brew 无工具结果；数据库页（mysql）无危险区；SQLite 工具装 scoop sqlite 后可用 |
+| F 计划任务/环境变量 | W5b 已 r15 测 / CRN-1b f0ce410 | 计划任务页「立即备份」按钮（Windows 下预期降级提示或跳过） |
+| G MCP 冒烟 | 04d31ae | stdio 冒烟 46 工具（tools.len()==46）+ Unknown 分发 |
+| H 基线 | 98ba07c..a81f364 全量 | cargo test 全绿（Windows 视角编译=唯一 cross-check）；前端 build+vitest |
+
+已知预期行为（非 bug）：brew 维护卡/PHP 扩展/Quick Look/数据库危险区在 Windows 隐藏；mock appInfo os=windows 时工具箱 env 分类计数 6。

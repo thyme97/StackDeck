@@ -649,6 +649,36 @@ fn autostart_issue(count: usize) -> Option<DiagnosticIssue> {
     }
 }
 
+/// 检查 26：开发缓存堆积（devcache_scan 复用；现有项总量 > 5 GB → info）
+fn devcache_issue(total_mb: u64) -> Option<DiagnosticIssue> {
+    if total_mb <= 5120 {
+        return None;
+    }
+    Some(issue(
+        "devcache-bulk",
+        "info",
+        format!("开发缓存堆积 {} GB", total_mb.div_ceil(1024)),
+        "npm/pip/yarn 等包管理缓存总量已超过 5 GB。工具箱「缓存清理」可按项查看并安全清理，不影响已安装的项目依赖。".to_string(),
+        Some("devcache-clean"),
+        None,
+    ))
+}
+
+/// 检查 27：Docker 退出容器堆积（exited > 10 → info；未装/daemon 不可达由调用方得 0 自然跳过）
+fn docker_zombie_issue(exited: usize) -> Option<DiagnosticIssue> {
+    if exited <= 10 {
+        return None;
+    }
+    Some(issue(
+        "docker-zombie",
+        "info",
+        format!("Docker 退出容器堆积（{exited} 个）"),
+        "exited 容器会占用磁盘并干扰 docker ps 视野。到「工具箱-容器-Docker」可按容器删除，或 `docker container prune` 一键清空（注意会移除所有已停止容器）。".to_string(),
+        Some("docker-clean"),
+        None,
+    ))
+}
+
 /// 检查 17：Docker CLI 已装但 daemon 未运行（info——容器/Compose 管理不可用）
 fn check_docker_daemon(out: &mut Vec<DiagnosticIssue>) {
     if crate::docker_cli::docker_bin().is_none() {
@@ -844,6 +874,22 @@ pub fn run_checks(
     check_cron_backup(cron_raw, &mut issues);
     check_watched_ports(&mut issues);
     if let Some(i) = autostart_issue(crate::launchd_list::launch_agents().len()) {
+        issues.push(i);
+    }
+    // 检查 26：开发缓存堆积（du 扫描有 IO 开销，日检/手动节奏可接受）
+    let devcache_total: u64 = crate::devcache::devcache_scan()
+        .iter()
+        .filter(|c| c.exists)
+        .map(|c| c.size_mb)
+        .sum();
+    if let Some(i) = devcache_issue(devcache_total) {
+        issues.push(i);
+    }
+    // 检查 27：Docker 退出容器堆积（未装 Docker/daemon 不可达 → Err → 0 自然跳过）
+    let docker_exited = crate::docker_cli::list_containers()
+        .map(|cs| cs.iter().filter(|c| c.state == "exited").count())
+        .unwrap_or(0);
+    if let Some(i) = docker_zombie_issue(docker_exited) {
         issues.push(i);
     }
     check_cert_expiry(sites, &mut issues);
@@ -1312,6 +1358,28 @@ mod tests {
         assert!(is_cleanable_report("bundle-20261107-120000.json"));
         assert!(!is_cleanable_report("crontab-20261107.txt"));
         assert!(!is_cleanable_report("readme.md"));
+    }
+
+    #[test]
+    fn test_devcache_issue() {
+        assert!(devcache_issue(0).is_none());
+        assert!(devcache_issue(5120).is_none()); // 阈值内不提示
+        let i = devcache_issue(6144).expect("6 GB 应提示");
+        assert_eq!(i.id, "devcache-bulk");
+        assert_eq!(i.severity, "info");
+        assert_eq!(i.fix_id.as_deref(), Some("devcache-clean"));
+        assert!(i.title.contains('6'));
+    }
+
+    #[test]
+    fn test_docker_zombie_issue() {
+        assert!(docker_zombie_issue(0).is_none());
+        assert!(docker_zombie_issue(10).is_none()); // 阈值内不提示
+        let i = docker_zombie_issue(11).expect("11 个 exited 应提示");
+        assert_eq!(i.id, "docker-zombie");
+        assert_eq!(i.severity, "info");
+        assert!(i.title.contains("11"));
+        assert_eq!(i.fix_id.as_deref(), Some("docker-clean"));
     }
 
     #[test]
