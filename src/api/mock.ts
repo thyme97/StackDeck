@@ -1168,6 +1168,14 @@ export async function mockInvoke<T>(
             detail: 'npm/pip/yarn 等包管理缓存总量已超过 5 GB。工具箱「缓存清理」可按项查看并安全清理，不影响已安装的项目依赖。',
             fixId: 'devcache-clean',
             fixArg: null
+          },
+          {
+            id: 'docker-zombie',
+            severity: 'info',
+            title: 'Docker 退出容器堆积（12 个）',
+            detail: 'exited 容器会占用磁盘并干扰 docker ps 视野。到「工具箱-容器-Docker」可按容器删除，或 `docker container prune` 一键清空（注意会移除所有已停止容器）。',
+            fixId: 'docker-clean',
+            fixArg: null
           }
         ]
       } as unknown as T
