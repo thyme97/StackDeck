@@ -122,6 +122,6 @@ Windows 首版的功能取舍：**可用** = 直接工作；**替代** = 换实�
 | （新增）环境变量页/工具箱平台过滤/DBRESET 危险区 | ✅ ENVa/ENVb/macOnly 过滤+深链回落/Databases 危险区隐藏 | 0.37.0 |
 | （新增）体检 27 检查器数据源 | ✅ 全平台就位（磁盘 Get-PSDrive/devcache %LOCALAPPDATA%/docker/tasklist…） | 0.37.0 后续 |
 | （新增）观测层 | ✅ 六类采样（netstat/CIM perf/PSDrive/tasklist/Get-Counter/uptime）+ Dashboard 第 5 指标 | 0.37.0 |
-| 待办 | ⬜ r17 实机批量追测（WIN-COLLAB 附录 11 八组清单）；⬜ SCM/scoop 包名映射回填；⬜ W2b per-OS 配置路径清单；⬜ crontab Windows 编辑器 | — |
+| 追测/收口（2026-11-08 更新） | ✅ r17 实机批量追测八组清单（r17-1~r22 二十轮报告全绿，win-reports/2026-11-07-r1 起逐组收口）；✅ W2b per-OS 配置路径清单（8 服务 configs 回填，2026-11-07-r3）；✅ crontab Windows 编辑器（WIN-CRNE 查/操作/建全链，r17-4~r14）；✅ 三段式绿色版支持（scoop 代装/探测/托管，2026-11-08-r20）+ MCP 扩容 53 工具（r17-23）；⬜ SCM/scoop 包名映射校准（待装真实服务后实测）；⬜ MANUAL-CHECKLIST 手动清单（UAC/GUI 类，用户侧） | r17-1~r22 |
 
-**当前结论**：矩阵七中「替代/可用」行全部落地，「隐藏」行按矩阵执行，「后续」行（通知）超出预期直接双平台。Windows 深度适配仅剩 4 个待办，全部依赖 Windows 实机（r17）。
+**当前结论**（2026-11-08 更新）：矩阵七中「替代/可用」行全部落地，「隐藏」行按矩阵执行，「后续」行（通知）超出预期直接双平台。原 4 个待办中 3 个已收口（追测/per-OS 配置路径/crontab 编辑器），剩余：SCM/scoop 包名映射校准（装真实服务后实测）+ MANUAL-CHECKLIST 手动项（UAC/GUI 类）。0.39.0 含三段式绿色版支持与 MCP 53 工具，本机已装。
