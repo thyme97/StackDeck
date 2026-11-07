@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 工具箱：左侧工具树（分类 → 子工具）+ 右侧全宽工作区
-import { markRaw, ref, watch } from 'vue'
+import { computed, markRaw, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
-import { TOOL_CATS, type ToolSub } from '../toolsRegistry'
+import { TOOL_CATS, type ToolCat, type ToolSub } from '../toolsRegistry'
+import { useSettingsStore } from '../stores/settings'
 import ToolsEncode from './tools/ToolsEncode.vue'
 import ToolsCrypto from './tools/ToolsCrypto.vue'
 import ToolsGenerate from './tools/ToolsGenerate.vue'
@@ -49,11 +50,21 @@ const COMP: Record<string, unknown> = {
   clipboard: markRaw(ToolsClipboard),
   containers: markRaw(ToolsDocker)
 }
-const cats = TOOL_CATS.map((c) => ({ ...c, comp: COMP[c.id] ?? ToolsEncode }))
+type ToolCatView = ToolCat & { comp: unknown }
+const settings = useSettingsStore()
+// WIN-W6：Windows 隐藏 macOnly 子工具（brew 维护等），侧边栏/搜索/深链一并过滤
+const isWin = computed(() => settings.appInfo?.os === 'windows')
+const cats = computed<ToolCatView[]>(() =>
+  TOOL_CATS.map((c) => ({
+    ...c,
+    subs: c.subs.filter((s) => !(isWin.value && s.macOnly)),
+    comp: COMP[c.id] ?? ToolsEncode
+  }))
+)
 
 const route = useRoute()
 const router = useRouter()
-const current = () => cats.find((c) => c.id === cat.value)!
+const current = () => cats.value.find((c) => c.id === cat.value)!
 const activeSubLabel = () => current().subs.find((x) => x.key === sub.value)?.label() ?? ''
 const activeSubDesc = () => current().subs.find((x) => x.key === sub.value)?.desc() ?? ''
 function select(c: Cat, key: string) {
@@ -67,17 +78,26 @@ watch(cat, () => {
     sub.value = current().subs[0]?.key ?? ''
   }
 })
+// WIN-W6：appInfo 晚到使 macOnly 过滤生效时，若当前 sub 已被滤掉则回落首个可用子项
+watch(isWin, () => {
+  const c = current()
+  if (c && !c.subs.some((x) => x.key === sub.value)) {
+    sub.value = c.subs[0]?.key ?? ''
+  }
+})
 // 初始化与外部跳转：query 优先，非法回落第一个分类
 function applyQuery() {
   const qc = route.query.cat as string | undefined
   const qs = route.query.sub as string | undefined
-  const c = cats.find((x) => x.id === qc)
+  const c = cats.value.find((x) => x.id === qc)
   if (c) {
     cat.value = c.id
-    sub.value = qs || c.subs[0]?.key || ''
+    const s = qs || c.subs[0]?.key || ''
+    // 深链子项可能被平台过滤（WIN-W6 macOnly），非法时回落该分类首个可用子项
+    sub.value = c.subs.some((x) => x.key === s) ? s : (c.subs[0]?.key ?? '')
   } else if (qc === undefined) {
-    cat.value = cats[0].id
-    sub.value = cats[0].subs[0]?.key ?? ''
+    cat.value = cats.value[0].id
+    sub.value = cats.value[0].subs[0]?.key ?? ''
   }
 }
 watch(() => route.query, applyQuery, { immediate: true })
@@ -90,10 +110,10 @@ const hit = (st: ToolSub) => {
   return st.label().toLowerCase().includes(q) || st.desc().toLowerCase().includes(q)
 }
 const visibleCats = () => {
-  if (!query.value.trim()) return cats
-  return cats.filter((c) => c.subs.some(hit))
+  if (!query.value.trim()) return cats.value
+  return cats.value.filter((c) => c.subs.some(hit))
 }
-const visibleSubs = (c: (typeof cats)[number]) => (query.value.trim() ? c.subs.filter(hit) : c.subs)
+const visibleSubs = (c: ToolCatView) => (query.value.trim() ? c.subs.filter(hit) : c.subs)
 watch(query, (q) => {
   // 搜索时自动跳到第一个命中项，避免留在被过滤掉的分类上
   if (q.trim() && !visibleCats().some((c) => c.id === cat.value)) {

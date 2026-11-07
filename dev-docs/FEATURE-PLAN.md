@@ -422,3 +422,4 @@
 | PW-1 scan_listening Windows 分支（复用 ports::get_ports netstat 分发——关注端口事件/服务归属 lsof 盲区收口）+ WIN-IO 磁盘 IO Windows 分支（read_disk_io=Get-Counter 即时 Bytes/s、disk_io_sample=RawData 累计 MB 供前端差分；parse_counter_value 纯函数去千分位——观测层 Windows 真正全维度）+ 0.37.0 后续：AUDIT-3 硬编码二进制终扫（open 系后全库残留 22 处逐一判定：修 notify.rs webhook curl_bin 漏网 1 处；df/openssl 容错安全；其余均在平台分支内）+ DIAG-1b 诊断聚合文本抽纯函数（buildDiagLines 3 断言） | 稳定性 | P3 | 自主规划 | ✅ 0.37.0 |
 
 | 0.37.0 后续：PD-1 服务进程详情 Windows 分支（tasklist 映像匹配 openFiles 降级 0；mac 臂块值化，cfg 双视角编译检查教训入册） | 稳定性 | P3 | 自主规划 | ✅ 0.37.0 |
+| WIN-COPY copy_text Windows 分支（硬编码 /usr/bin/pbcopy 漏网——全站复制按钮 Windows 必坏；powershell Set-Clipboard + 临时 UTF-8 文件中转保中文不乱码，AUDIT-3 后第 2 处真漏网）+ WIN-W6 工具箱平台过滤（toolsRegistry macOnly 标记 + Tools.vue 侧边栏/搜索/深链过滤 + ⌘K 同策略 + isWin watch 兜底 appInfo 晚到 stale sub 回落；brewMaintain Windows 隐藏——W4 降级矩阵显示入口收尾） | 稳定性 | P2 | 自主规划（W4 遗留审计） | ✅ 0.37.0 |

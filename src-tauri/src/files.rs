@@ -203,21 +203,49 @@ pub fn open_text(path: String) -> Result<(), String> {
     }
 }
 
-/// 复制文本到剪贴板（pbcopy）
+/// 复制文本到剪贴板（mac=pbcopy / WIN-COPY=PowerShell Set-Clipboard，临时 UTF-8 文件中转保中文不乱码）
 #[tauri::command(async)]
 pub fn copy_text(text: String) -> Result<(), String> {
-    use std::io::Write;
-    let mut child = std::process::Command::new("/usr/bin/pbcopy")
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    if let Some(stdin) = child.stdin.as_mut() {
-        stdin
-            .write_all(text.as_bytes())
+    #[cfg(target_os = "windows")]
+    {
+        let tmp = std::env::temp_dir().join(format!("stackdeck_clip_{}.txt", std::process::id()));
+        std::fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
+        let out = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!(
+                    "Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 '{}')",
+                    tmp.display()
+                ),
+            ])
+            .output()
             .map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&tmp);
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Set-Clipboard 失败: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ))
+        }
     }
-    let _ = child.wait();
-    Ok(())
+    #[cfg(not(target_os = "windows"))]
+    {
+        use std::io::Write;
+        let mut child = std::process::Command::new("/usr/bin/pbcopy")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        if let Some(stdin) = child.stdin.as_mut() {
+            stdin
+                .write_all(text.as_bytes())
+                .map_err(|e| e.to_string())?;
+        }
+        let _ = child.wait();
+        Ok(())
+    }
 }
 
 #[cfg(test)]

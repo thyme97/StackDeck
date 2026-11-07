@@ -124,8 +124,10 @@ const items = computed<Item[]>(() => {
     })
   }
   // 工具箱子项（36 工具直达，URL 深链 ?cat=&sub=）
+  const win = settings.appInfo?.os === 'windows'
   for (const c of TOOL_CATS) {
     for (const st of c.subs) {
+      if (win && st.macOnly) continue // WIN-W6：与工具箱侧边栏同策略
       list.push({
         id: `tool:${c.id}:${st.key}`,
         icon: 'wrench',

@@ -6,6 +6,8 @@ export interface ToolSub {
   key: string
   label: () => string
   desc: () => string
+  /** WIN-W6：仅 macOS 可用（如 brew 维护），Windows 侧边栏隐藏 */
+  macOnly?: true
 }
 
 export interface ToolCat {
@@ -90,7 +92,7 @@ export const TOOL_CATS: ToolCat[] = [
       { key: 'npmRegistry', label: () => 'npm 镜像源', desc: () => D('npmRegistry') },
       { key: 'composerRegistry', label: () => 'Composer 镜像源', desc: () => D('composerRegistry') },
       { key: 'dotenv', label: () => t('tools.dotenv'), desc: () => D('dotenv') },
-      { key: 'brewMaintain', label: () => t('tools.brewMaintain'), desc: () => D('brewMaintain') },
+      { key: 'brewMaintain', label: () => t('tools.brewMaintain'), desc: () => D('brewMaintain'), macOnly: true },
       { key: 'cacheClean', label: () => t('tools.cacheClean'), desc: () => D('cacheClean') },
       { key: 'npmGlobals', label: () => t('tools.npmGlobals'), desc: () => D('npmGlobals') },
       { key: 'launchAgents', label: () => t('la.title'), desc: () => D('launchAgents') }
