@@ -85,14 +85,34 @@ pub fn find_binary(name: &str, force: bool) -> Option<PathBuf> {
         }
     }
     let mut found = None;
-    for dir in SEARCH_DIRS {
+    // WIN-VER1：Windows 目录表追加动态源（scoop shims 双路径 + winget Links）——
+    // SEARCH_DIRS 为静态表无法含环境变量路径
+    #[cfg(windows)]
+    let win_extra: Vec<PathBuf> = {
+        let mut v = Vec::new();
+        if let Ok(s) = std::env::var("SCOOP") {
+            v.push(PathBuf::from(s).join("shims"));
+        }
+        if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+            v.push(PathBuf::from(&home).join("scoop").join("shims"));
+        }
+        if let Ok(la) = std::env::var("LOCALAPPDATA") {
+            v.push(PathBuf::from(la).join("Microsoft").join("WinGet").join("Links"));
+        }
+        v
+    };
+    #[cfg(not(windows))]
+    let win_extra: Vec<PathBuf> = Vec::new();
+    let static_dirs = SEARCH_DIRS.iter().map(PathBuf::from);
+    let all_dirs = static_dirs.chain(win_extra.iter().cloned());
+    for dir in all_dirs {
         // Windows 先试 name.exe，再试裸名（如 .cmd/.bat 由 PATH 兜底覆盖）
-        let p = PathBuf::from(dir).join(exe_name(name));
+        let p = dir.join(exe_name(name));
         if p.is_file() {
             found = Some(p);
             break;
         }
-        let p = PathBuf::from(dir).join(name);
+        let p = dir.join(name);
         if p.is_file() {
             found = Some(p);
             break;
@@ -211,6 +231,38 @@ pub fn open_with_system(target: &str) -> std::io::Result<std::process::Output> {
     }
 }
 
+/// WIN-MANAGED：argv 行解析（纯函数，可断言）——空白切分 + 双引号包裹保留空格，"" 内嵌引号转义
+/// `--conf "C:\My Dir\x.conf" --port 6379` → ["--conf", "C:\My Dir\x.conf", "--port", "6379"]
+pub fn parse_arg_tokens(line: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_quote = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => {
+                // 双引号成对转义（"" → 字面 "）
+                if in_quote && chars.peek() == Some(&'"') {
+                    cur.push('"');
+                    chars.next();
+                } else {
+                    in_quote = !in_quote;
+                }
+            }
+            ' ' | '\t' if !in_quote => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
 pub fn run_capture(program: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new(program).args(args).output()
 }
@@ -247,6 +299,22 @@ mod upd_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WIN-MANAGED：argv 行解析——空白切分 / 双引号保留空格 / 内嵌 "" 转义 / 尾 token
+    #[test]
+    fn test_parse_arg_tokens() {
+        assert_eq!(
+            parse_arg_tokens("--conf \"C:\\My Dir\\x.conf\" --port 6379"),
+            vec!["--conf", "C:\\My Dir\\x.conf", "--port", "6379"]
+        );
+        assert_eq!(parse_arg_tokens("  a   b  "), vec!["a", "b"]);
+        assert_eq!(parse_arg_tokens("\"quoted arg\""), vec!["quoted arg"]);
+        // cmd 风格 "" 转义：引号进出后 hi 为独立裸 token（与 Windows CommandLineToArgvW 语义对齐）
+        assert_eq!(parse_arg_tokens("say \"\"hi\"\" now"), vec!["say", "hi", "now"]);
+        assert!(parse_arg_tokens("").is_empty());
+        // 引号未闭合：余下全部并入当前 token（宽容语义）
+        assert_eq!(parse_arg_tokens("a \"b c"), vec!["a", "b c"]);
+    }
 
     #[test]
     fn test_expand_home() {

@@ -212,6 +212,25 @@ pub fn scan_listening() -> ListenMap {
 // ---------------------------------------------------------------------------
 
 fn detect_version(def: &ServiceDef) -> Option<String> {
+    // WIN-VER1：托管登记路径优先（绿色版绝对路径最准，不依赖 PATH/搜索目录）
+    #[cfg(windows)]
+    if let Some(reg) = load_managed_paths().get(def.id) {
+        if let Ok(out) = run_capture(&reg.path, def.version_args) {
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            if let Some(v) = catalog::extract_version(&text) {
+                return Some(v);
+            }
+        }
+    }
+    detect_version_fallback(def)
+}
+
+/// 版本探测回退（binaries 搜索目录命中 → version_args 试跑）
+fn detect_version_fallback(def: &ServiceDef) -> Option<String> {
     if def.version_args.is_empty() {
         return None; // 走 brew 版本回退
     }
@@ -1356,7 +1375,7 @@ fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     .ok();
     // 直接 spawn exe（无 shell）；继承隐藏控制台（AllocConsole），输出走日志文件
     let mut cmd = Command::new(&exe);
-    for a in reg.args.split_whitespace() {
+    for a in crate::util::parse_arg_tokens(&reg.args) {
         cmd.arg(a);
     }
     cmd.stdout(std::process::Stdio::from(log_file.try_clone().map_err(|e| e.to_string())?))
