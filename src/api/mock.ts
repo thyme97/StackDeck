@@ -1292,6 +1292,9 @@ export async function mockInvoke<T>(
       return `/etc/resolver/${String(args.tld)} 已写入` as T
     case 'site_conf_test':
       return (args.server === 'apache' ? '✓ Apache 配置语法正确' : '✓ Nginx 配置语法正确') as T
+    case 'nginx_log_dir':
+      // WIN-SITELOG：Windows mock 无 nginx 日志布局 → null（右键菜单应隐藏日志项）
+      return (localStorage.getItem('mockOs') === 'windows' ? null : '/opt/homebrew/var/log/nginx') as T
     case 'proxy_status':
       return { http: { enabled: false, host: '', port: 0 }, https: { enabled: false, host: '', port: 0 }, socks: { enabled: false, host: '', port: 0 }, bypass: ['127.0.0.1', '*.local'] } as T
     case 'proxy_services':

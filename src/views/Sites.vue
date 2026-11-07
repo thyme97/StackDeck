@@ -198,7 +198,8 @@ const logStats = ref<AccessLogStats | null>(null)
 const logStatsDomain = ref('')
 const analyzeLines = ref(1000)
 async function analyzeSite(s: Site) {
-  const path = `/opt/homebrew/var/log/nginx/${s.domain}.access.log`
+  const path = logPath(s.domain, 'access')
+  if (!path) return
   logStatsDomain.value = s.domain
   try {
     logStats.value = await invoke<AccessLogStats>('analyze_access_log', { path, lines: analyzeLines.value })
@@ -215,11 +216,10 @@ function exportStats(rows: [string, number][], label: string) {
 
 async function reanalyze() {
   if (!logStatsDomain.value) return
+  const path = logPath(logStatsDomain.value, 'access')
+  if (!path) return
   try {
-    logStats.value = await invoke<AccessLogStats>('analyze_access_log', {
-      path: `/opt/homebrew/var/log/nginx/${logStatsDomain.value}.access.log`,
-      lines: analyzeLines.value
-    })
+    logStats.value = await invoke<AccessLogStats>('analyze_access_log', { path, lines: analyzeLines.value })
   } catch (e) {
     toasts.error(errText(e))
   }
@@ -310,10 +310,15 @@ async function del(s: Site) {
   }
 }
 
-// 站点日志（G7）：nginx vhost 约定路径
+// 站点日志（G7）：nginx vhost 约定路径；WIN-SITELOG 日志目录由后端按平台解析（Windows 找不到为 null → 菜单隐藏日志项）
+const logDir = ref<string | null>(null)
 const logFile = ref('')
+const logPath = (domain: string, kind: 'access' | 'error') =>
+  logDir.value ? `${logDir.value}/${domain}.${kind}.log` : null
 function siteLog(s: Site, kind: 'access' | 'error') {
-  logFile.value = `/opt/homebrew/var/log/nginx/${s.domain}.${kind}.log`
+  const p = logPath(s.domain, kind)
+  if (!p) return
+  logFile.value = p
 }
 
 // 站点右键菜单
@@ -332,9 +337,13 @@ function siteMenu(e: MouseEvent, s: Site) {
     { label: t('sites.open'), action: () => openSite(s) },
     { label: t('svc.probe'), action: () => probeSite(s) },
     { label: s.enabled ? t('sites.disableAction') : t('sites.enableAction'), action: () => quickToggle(s) },
-    { label: t('sites.errorLog'), action: () => siteLog(s, 'error') },
-    { label: t('sites.accessLog'), action: () => siteLog(s, 'access') },
-    { label: t('sites.logAnalyze'), action: () => analyzeSite(s) },
+    ...(logDir.value
+      ? [
+          { label: t('sites.errorLog'), action: () => siteLog(s, 'error') },
+          { label: t('sites.accessLog'), action: () => siteLog(s, 'access') },
+          { label: t('sites.logAnalyze'), action: () => analyzeSite(s) }
+        ]
+      : []),
     { label: t('common.copyPath'), action: () => {
       void navigator.clipboard.writeText(s.root).catch(() => invoke('copy_text', { text: s.root }))
       toasts.success(t('common.copied'))
@@ -435,6 +444,10 @@ onMounted(() => {
   sites.load().catch((e) => toasts.error(errText(e)))
   loadHostDomains()
   loadCerts()
+  // WIN-SITELOG：nginx 日志目录平台解析（Windows 无 nginx 布局时为 null，右键隐藏日志项）
+  invoke<string | null>('nginx_log_dir')
+    .then((d) => (logDir.value = d))
+    .catch(() => (logDir.value = null))
 })
 </script>
 

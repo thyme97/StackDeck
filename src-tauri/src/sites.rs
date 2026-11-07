@@ -663,6 +663,34 @@ pub fn site_conf_test(server: String) -> String {
     }
 }
 
+/// WIN-SITELOG：nginx vhost 日志目录（前端站点日志/访问统计据此拼路径）。
+/// mac 固定 brew 前缀；Windows 探测 scoop/常见 zip 布局，未找到返回 None（前端隐藏日志菜单项而非报错）。
+/// r17 实测后如有偏差按真实落点调整候选表。
+#[tauri::command(async)]
+pub fn nginx_log_dir() -> Option<String> {
+    #[cfg(windows)]
+    {
+        let mut candidates: Vec<std::path::PathBuf> = vec![];
+        if let Ok(scoop) = std::env::var("SCOOP") {
+            candidates.push(std::path::PathBuf::from(&scoop).join("apps\\nginx\\current\\logs"));
+        }
+        if let Ok(up) = std::env::var("USERPROFILE") {
+            candidates.push(std::path::PathBuf::from(&up).join("scoop\\apps\\nginx\\current\\logs"));
+            candidates.push(std::path::PathBuf::from(&up).join("nginx\\logs"));
+        }
+        candidates.push(std::path::PathBuf::from("C:\\Program Files\\nginx\\logs"));
+        candidates.push(std::path::PathBuf::from("C:\\nginx\\logs"));
+        candidates
+            .into_iter()
+            .find(|p| p.is_dir())
+            .map(|p| p.to_string_lossy().into_owned())
+    }
+    #[cfg(not(windows))]
+    {
+        Some("/opt/homebrew/var/log/nginx".to_string())
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AccessLogStats {
     pub ips: Vec<(String, u32)>,
