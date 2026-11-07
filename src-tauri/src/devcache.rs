@@ -14,7 +14,7 @@ pub struct CacheItem {
     pub size_mb: u64,
 }
 
-/// 缓存项定义：名称、家目录相对路径、清理 bin、清理参数（各官方文档标准用法）
+/// 缓存项定义：名称、家目录相对路径（经 rel_path 平台分支）、清理 bin、清理参数（各官方文档标准用法）
 const SPECS: &[(&str, &str, &str, &[&str])] = &[
     ("npm", ".npm", "npm", &["cache", "clean", "--force"]),
     ("pnpm", "Library/pnpm/store", "pnpm", &["store", "prune"]),
@@ -27,6 +27,29 @@ const SPECS: &[(&str, &str, &str, &[&str])] = &[
         &["clearcache", "--no-interaction"],
     ),
 ];
+
+/// WIN-DEVCACHE：家目录相对路径平台分支——Windows 缓存标准落点在 %LOCALAPPDATA%
+/// （npm v7+ / pnpm / Yarn / pip / Composer 官方默认），mac 保持原相对路径。
+/// r17 实测后如与真实落点有偏差按报告调整。
+fn rel_path(rel: &str) -> String {
+    rel_path_for(cfg!(windows), rel)
+}
+
+/// 纯函数版（测试双分支；is_win=true 即 Windows 视角）
+fn rel_path_for(is_win: bool, rel: &str) -> String {
+    if is_win {
+        match rel {
+            ".npm" => "AppData/Local/npm-cache".into(),
+            "Library/pnpm/store" => "AppData/Local/pnpm/store".into(),
+            "Library/Caches/Yarn" => "AppData/Local/Yarn/Cache".into(),
+            "Library/Caches/pip" => "AppData/Local/pip/cache".into(),
+            "Library/Caches/composer" => "AppData/Local/Composer".into(),
+            other => other.into(),
+        }
+    } else {
+        rel.into()
+    }
+}
 
 /// 解析 `du -sk` 输出首行 → KB（纯函数；异常输出 = 0）
 pub fn parse_du_kb(out: &str) -> u64 {
@@ -42,17 +65,25 @@ fn scan() -> Vec<CacheItem> {
     SPECS
         .iter()
         .map(|(name, rel, _, _)| {
-            let dir = home.join(rel);
+            let dir = home.join(rel_path(rel));
             let exists = dir.is_dir();
             let size_mb = if exists {
-                std::process::Command::new("du")
-                    .arg("-sk")
-                    .arg(&dir)
-                    .output()
-                    .ok()
-                    .filter(|o| o.status.success())
-                    .map(|o| parse_du_kb(&String::from_utf8_lossy(&o.stdout)) / 1024)
-                    .unwrap_or(0)
+                #[cfg(windows)]
+                {
+                    // Windows 无 du——std 递归求和（跳过无权限项；npm 缓存几万小文件约秒级）
+                    dir_size_mb(&dir)
+                }
+                #[cfg(not(windows))]
+                {
+                    std::process::Command::new("du")
+                        .arg("-sk")
+                        .arg(&dir)
+                        .output()
+                        .ok()
+                        .filter(|o| o.status.success())
+                        .map(|o| parse_du_kb(&String::from_utf8_lossy(&o.stdout)) / 1024)
+                        .unwrap_or(0)
+                }
             } else {
                 0
             };
@@ -66,6 +97,26 @@ fn scan() -> Vec<CacheItem> {
         .collect()
 }
 
+/// WIN-DEVCACHE：目录字节数递归求和 → MB（无外部依赖，Windows 无 du 的替代）
+#[cfg(windows)]
+fn dir_size_mb(dir: &std::path::Path) -> u64 {
+    fn walk(d: &std::path::Path, acc: &mut u64) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            let p = e.path();
+            if ft.is_dir() {
+                walk(&p, acc);
+            } else if let Ok(md) = e.metadata() {
+                *acc += md.len();
+            }
+        }
+    }
+    let mut bytes = 0u64;
+    walk(dir, &mut bytes);
+    bytes / (1024 * 1024)
+}
+
 /// 清理指定缓存（name 必须在 SPECS 内）；返回命令回显
 pub fn clean(name: &str) -> Result<String, String> {
     let Some((_, _, bin, args)) = SPECS.iter().find(|(n, _, _, _)| *n == name) else {
@@ -74,6 +125,15 @@ pub fn clean(name: &str) -> Result<String, String> {
     if crate::util::find_binary(bin, false).is_none() {
         return Err(format!("未找到 {bin}，无法清理（可直接手动删除缓存目录）"));
     }
+    // Windows 的 npm/pnpm/yarn/composer 落点是 .cmd——必须经 cmd /C（PATH 解析）执行
+    #[cfg(windows)]
+    let out = std::process::Command::new("cmd")
+        .arg("/C")
+        .arg(bin)
+        .args(*args)
+        .output()
+        .map_err(|e| format!("执行失败: {e}"))?;
+    #[cfg(not(windows))]
     let out = std::process::Command::new(bin)
         .args(*args)
         .output()
@@ -117,6 +177,20 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), SPECS.len());
+    }
+
+    #[test]
+    fn test_rel_path_platform() {
+        // mac：原样返回；Windows：全部映射到 %LOCALAPPDATA% 布局且不含空/重复
+        for (_, rel, _, _) in SPECS {
+            assert_eq!(rel_path_for(false, rel), *rel);
+            let win = rel_path_for(true, rel);
+            assert!(win.starts_with("AppData/Local/"), "{rel} → {win}");
+        }
+        assert_eq!(rel_path_for(true, ".npm"), "AppData/Local/npm-cache");
+        assert_eq!(rel_path_for(true, "Library/Caches/pip"), "AppData/Local/pip/cache");
+        // 未知 rel 透传（宽容兜底）
+        assert_eq!(rel_path_for(true, "custom/dir"), "custom/dir");
     }
 
     #[test]
