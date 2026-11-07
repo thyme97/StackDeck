@@ -6,6 +6,7 @@ import { useToastStore } from '../../stores/services'
 import { errText } from '../../utils'
 import { t } from '../../i18n'
 import { confirmDialog } from '../../composables/confirm'
+import { withTask } from '../../composables/tasks'
 import { useCopy } from '../../composables/useCopy'
 import EmptyState from '../../components/EmptyState.vue'
 import Modal from '../../components/Modal.vue'
@@ -139,6 +140,35 @@ async function loadCompose() {
   }
 }
 
+// 全部启动（BATCH-1）：循环 Compose 项目 start（up -d），withTask 长操作反馈 + 单项失败不中断
+const startAllBusy = ref(false)
+async function startAllCompose() {
+  if (!composeProjs.value.length) return
+  if (!(await confirmDialog(t('docker.startAllConfirm', { n: composeProjs.value.length })))) return
+  startAllBusy.value = true
+  try {
+    await withTask(t('docker.startAll'), async () => {
+      let ok = 0
+      for (const p of composeProjs.value) {
+        try {
+          await invoke('docker_compose_action', {
+            name: p.name,
+            action: 'start',
+            configFiles: p.configFiles ?? ''
+          })
+          ok++
+        } catch (e) {
+          toasts.error(`${p.name}: ${errText(e)}`)
+        }
+      }
+      toasts.success(t('docker.startAllDone', { ok, n: composeProjs.value.length }))
+      await loadCompose()
+    })
+  } finally {
+    startAllBusy.value = false
+  }
+}
+
 async function pickProject(name: string) {
   selProject.value = name
   projLoading.value = true
@@ -241,7 +271,14 @@ onMounted(() => {
 
     <!-- Compose 项目（F20） -->
     <div v-if="composeProjs.length" style="margin-bottom: 10px">
-      <div class="muted" style="font-size: 11px; margin-bottom: 6px">{{ t('docker.composeProjects') }} ({{ composeProjs.length }})</div>
+      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px">
+        <span class="muted" style="font-size: 11px">{{ t('docker.composeProjects') }} ({{ composeProjs.length }})</span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" :disabled="startAllBusy" style="font-size: 10px" @click="startAllCompose">
+          <span v-if="startAllBusy" class="spin"></span>
+          {{ t('docker.startAll') }}
+        </button>
+      </div>
       <div style="display: flex; gap: 6px; flex-wrap: wrap">
         <button
           v-for="cp in composeProjs"
