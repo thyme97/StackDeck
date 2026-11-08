@@ -1735,6 +1735,24 @@ export async function mockInvoke<T>(
       return '程序路径已登记（mock）' as T
     case 'custom_paths_list':
       return {} as T
+    case 'env_templates_list': {
+      // ROADMAP B1：模板清单（mock：与 mock catalog 安装态对齐——minio/redis/nginx 已装）
+      const inst = (id: string) => ['nginx', 'redis', 'minio'].includes(id)
+      return [
+        { id: 'web', icon: '🌐', services: [{ id: 'nginx', installed: inst('nginx') }] },
+        { id: 'cache', icon: '⚡', services: [{ id: 'redis', installed: inst('redis') }, { id: 'memcached', installed: inst('memcached') }] },
+        { id: 'storage', icon: '📦', services: [{ id: 'minio', installed: inst('minio') }] },
+        { id: 'api', icon: '🛠', services: [{ id: 'nginx', installed: inst('nginx') }, { id: 'redis', installed: inst('redis') }, { id: 'minio', installed: inst('minio') }] }
+      ] as T
+    }
+    case 'env_template_apply': {
+      // ROADMAP B1：模板应用（mock：全部步骤成功）
+      const id = String(args?.id ?? 'tpl')
+      return { template: id, ok: true, steps: [
+        { service: 'nginx', action: 'install', ok: true, output: '已安装，跳过（mock）' },
+        { service: 'nginx', action: 'start', ok: true, output: '已在运行（mock）' }
+      ] } as T
+    }
     case 'scoop_launch_suggestion': {
       // r17-42/r17-45：scoop 登记建议（mock 演示启动表命中的四个服务，其余 null；env 为默认注入）
       const id = String(args?.id ?? '')

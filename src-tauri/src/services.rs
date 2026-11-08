@@ -2586,6 +2586,91 @@ pub fn scoop_launch_suggestion(id: String) -> Option<serde_json::Value> {
     }
 }
 
+/// ROADMAP B1（r17-58）：服务安装判定（与 catalog 四源判定同源的轻量版，模板/外部复用）
+pub fn service_installed_bool(id: &str) -> bool {
+    let Some(def) = catalog::find(id) else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        let scm_name = crate::catalog::win_scm_name(def.id)
+            .or_else(|| def.brew.first().copied())
+            .unwrap_or(def.id)
+            .to_string();
+        let q = run_sc(&["query", &scm_name]).unwrap_or_default();
+        let in_scm = !q.trim().is_empty() && !q.contains("1060");
+        let proc_running = def
+            .processes
+            .iter()
+            .any(|p| tasklist_image_set().contains(&p.trim_end_matches(".exe").to_ascii_lowercase()));
+        let managed = load_managed_paths()
+            .get(def.id)
+            .map(|r| std::path::Path::new(&r.path).is_file())
+            .unwrap_or(false);
+        let in_scoop = scoop_installed_set().contains(&def.id.to_ascii_lowercase());
+        in_scm || proc_running || managed || in_scoop
+    }
+    #[cfg(not(windows))]
+    {
+        let map = brew_installed_map();
+        resolve_brew_name(def, &map).is_some_and(|n| map.contains_key(n))
+    }
+}
+
+/// ROADMAP B1（r17-58）：同步安装核心（模板应用用；复用统一安装脚本——win=scoop(Bypass) / mac=brew）
+pub fn install_service_sync(id: &str) -> Result<(bool, String), String> {
+    let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
+    let formula = def.brew.first().unwrap_or(&def.id).to_string();
+    #[cfg(windows)]
+    {
+        let scoop_ps1 = scoop_root_dir()
+            .map(|r| r.join("shims").join("scoop.ps1"))
+            .filter(|p| p.is_file())
+            .map(|p| p.to_string_lossy().into_owned());
+        let where_ok = std::process::Command::new("where")
+            .arg("scoop")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if scoop_ps1.is_none() && !where_ok {
+            return Err("SCOOP_SETUP_REQUIRED: 未找到 scoop。可在服务页一键安装。".into());
+        }
+        let script = build_win_install_script(&formula, scoop_ps1.as_deref());
+        Ok(run_install_capture(&script))
+    }
+    #[cfg(not(windows))]
+    {
+        let brew = brew_path().ok_or("未找到 Homebrew，无法安装")?;
+        let script = build_install_script(brew.to_string_lossy().as_ref(), &formula);
+        Ok(run_install_capture(&script))
+    }
+}
+
+/// ROADMAP B1：安装脚本统一捕获（win=powershell Bypass / mac=sh；GBK 解码，输出合并）
+fn run_install_capture(script: &str) -> (bool, String) {
+    #[cfg(windows)]
+    let (prog, pre): (&str, &[&str]) = (
+        "powershell",
+        &["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"],
+    );
+    #[cfg(not(windows))]
+    let (prog, pre): (&str, &[&str]) = ("/bin/sh", &["-c"]);
+    match std::process::Command::new(prog).args(pre).arg(script).output() {
+        Ok(o) => {
+            let (text, _, _) = encoding_rs::GBK.decode(&o.stdout);
+            let (errt, _, _) = encoding_rs::GBK.decode(&o.stderr);
+            (
+                o.status.success(),
+                format!("{}
+{}", text.trim(), errt.trim())
+                    .trim()
+                    .to_string(),
+            )
+        }
+        Err(e) => (false, format!("启动安装进程失败: {e}")),
+    }
+}
+
 /// WIN-UNINST：scoop 卸载（流式进度同安装——卸载输出经事件回传前端进度弹窗）
 #[tauri::command(async)]
 pub async fn scoop_uninstall(

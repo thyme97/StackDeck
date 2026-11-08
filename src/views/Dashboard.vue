@@ -139,6 +139,40 @@ import { confirmDialog } from '../composables/confirm'
 import { saveFileDialog } from '../api/dialog'
 
 const services = useServicesStore()
+
+// ROADMAP B1（r17-58）：一键环境模板
+interface TplService { id: string; installed: boolean }
+interface EnvTemplate { id: string; icon: string; services: TplService[] }
+const tplList = ref<EnvTemplate[]>([])
+const tplBusy = ref('')
+async function loadTemplates() {
+  try {
+    tplList.value = await invoke<EnvTemplate[]>('env_templates_list')
+  } catch {
+    tplList.value = []
+  }
+}
+async function applyTemplate(tpl: EnvTemplate) {
+  if (tplBusy.value) return
+  if (!(await confirmDialog(t('tpl.applyConfirm', { name: t('tpl.' + tpl.id + '.name') })))) return
+  tplBusy.value = tpl.id
+  try {
+    const r = await invoke<{ ok: boolean; steps: { service: string; action: string; ok: boolean; output: string }[] }>('env_template_apply', { id: tpl.id })
+    for (const st of r.steps) {
+      const line = `${st.service} ${st.action === 'install' ? t('tpl.stepInstall') : t('tpl.stepStart')}: ${st.ok ? '✓' : '✕'} ${st.output.slice(0, 120)}`
+      if (st.ok) toasts.success(line)
+      else toasts.error(line)
+    }
+    if (r.ok) toasts.success(t('tpl.applied', { name: t('tpl.' + tpl.id + '.name') }))
+    else toasts.error(t('tpl.applyFailed', { name: t('tpl.' + tpl.id + '.name') }))
+    await services.load()
+    await loadTemplates()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    tplBusy.value = ''
+  }
+}
 const settings = useSettingsStore()
 const toasts = useToastStore()
 // WIN-MANAGED：启动组导出等平台分支（Windows = SCM/托管 .cmd）
@@ -484,6 +518,7 @@ function toggleEvAuto() {
 }
 loadScore()
   onMounted(() => {
+    loadTemplates()
   if (evAuto.value) evTimer = window.setInterval(loadEvents, 10000)
 })
 
@@ -700,6 +735,33 @@ async function toggle(id: string, running: boolean) {
           {{ t('dash.disk') }}<span v-if="sys?.diskUsedMb != null" class="muted"> · {{ fmtGb(sys.diskUsedMb) }} / {{ fmtGb(sys.diskTotalMb) }}</span>
         </div>
         <div class="bar"><i :style="{ width: (diskPct ?? 0) + '%', background: diskPct != null && diskPct >= 90 ? 'var(--err)' : 'var(--accent)' }"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 14px" v-if="isWin || services.brewAvailable">
+    <h3>
+      {{ t('tpl.title') }}
+      <span class="muted" style="font-weight: 400; font-size: 11px">{{ t('tpl.subtitle') }}</span>
+      <span style="margin-left: auto"></span>
+      <button class="btn sm" @click="loadTemplates">↻</button>
+    </h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px">
+      <div v-for="tpl in tplList" :key="tpl.id" style="border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px 12px; background: var(--panel-2)">
+        <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px">
+          <span style="font-size: 16px">{{ tpl.icon }}</span>
+          <b style="font-size: 12.5px">{{ t('tpl.' + tpl.id + '.name') }}</b>
+        </div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 8px">{{ t('tpl.' + tpl.id + '.desc') }}</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px">
+          <span v-for="sv in tpl.services" :key="sv.id" class="tag mono" style="font-size: 10.5px" :class="sv.installed ? 'ok' : ''">
+            {{ sv.id }} {{ sv.installed ? '✓' : '✕' }}
+          </span>
+        </div>
+        <button class="btn sm primary" style="width: 100%" :disabled="tplBusy === tpl.id" @click="applyTemplate(tpl)">
+          <span v-if="tplBusy === tpl.id" class="spin"></span>
+          {{ t('tpl.apply') }}
+        </button>
       </div>
     </div>
   </div>
