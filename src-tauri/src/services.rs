@@ -2241,6 +2241,34 @@ pub async fn install_service(
             return Err("SCOOP_SETUP_REQUIRED: 未找到 scoop。可在弹窗中一键安装（用户级免提权，目录可自定义），或自行从 https://scoop.sh 安装。".into());
         }
     }
+    #[cfg(windows)]
+    {
+        // r17-39：跨重启并发防撞——app 重启会清内存安装锁（state.installing），而 scoop 安装
+        // 进程（大包下载 40min+ 级）独立存活；查运行中的 scoop install 进程（覆盖用户终端手起），
+        // 命中同包 → 明确报「仍在运行」，不放行第二轮（r17-37 minio 重试撞缓存文件实测）。
+        // 三子串条件（scoop+install+包名）+ 排除自身 $PID；无 Name 过滤以覆盖 cmd.exe 手起
+        let pkg = def.brew.first().copied().unwrap_or(def.id).to_string();
+        let script = format!(
+            "(Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -ne $null -and $_.ProcessId -ne $PID -and $_.CommandLine.ToLower().Contains('scoop') -and $_.CommandLine.ToLower().Contains('install') -and $_.CommandLine.ToLower().Contains('{pkg}') }} | Measure-Object).Count"
+        );
+        let running = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .output()
+            .ok()
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .lines()
+                    .last()
+                    .and_then(|l| l.trim().parse::<u32>().ok())
+            })
+            .unwrap_or(0);
+        if running > 0 {
+            return Err(format!(
+                "检测到 {pkg} 的 scoop 安装进程仍在运行（大包下载耗时较长）；请等待其完成后刷新服务列表，或结束后重试"
+            ));
+        }
+    }
     #[cfg(not(windows))]
     let Some(brew) = brew_path() else {
         return Err("未找到 Homebrew，无法安装".into());
