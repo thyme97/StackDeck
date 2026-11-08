@@ -664,16 +664,13 @@ function copyBrewPrefix(svc: ServiceInfo) {
   invoke('copy_text', { text: p }).then(() => toasts.success(t('common.copied'))).catch((e) => toasts.error(String(e)))
 }
 
-// M111/r17-40：卸载服务（win=scoop_uninstall 停服前置+残留清理 / mac=brew uninstall，catalog 白名单校验）
+// M111/r17-40/r17-41：卸载服务（win=scoop_uninstall 停服前置+残留清理 / mac=brew uninstall）
+// r17-41：确认交互由「输入服务 id」降级为标准确认弹窗——卸载可随时重装，输入式确认易误读为路径
 const uninstalling = ref(false)
 async function uninstallService() {
   const svc = selected.value
   if (!svc || uninstalling.value) return
-  const ans = await promptDialog(t('svc.uninstallPrompt', { id: svc.id }))
-  if (ans !== svc.id) {
-    if (ans !== null) toasts.error(t('svc.uninstallMismatch'))
-    return
-  }
+  if (!(await confirmDialog(t('svc.uninstallPrompt', { id: svc.id })))) return
   uninstalling.value = true
   try {
     if (isWin.value) {

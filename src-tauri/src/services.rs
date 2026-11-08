@@ -1529,10 +1529,41 @@ fn save_managed_pids(m: &HashMap<String, ManagedPid>) -> Result<(), String> {
     std::fs::write(managed_pids_file(), json).map_err(|e| e.to_string())
 }
 
+/// r17-41：pid 记录对应进程是否真实存活（pid + 归一映像双校验）——启动去重与记录清理共用
+#[cfg(windows)]
+fn managed_pid_alive(rec: &ManagedPid) -> bool {
+    let out = Command::new("tasklist")
+        .args(["/FI", &format!("PID eq {}", rec.pid), "/FO", "CSV", "/NH"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    crate::ports::parse_tasklist_rows(&out).into_iter().any(|(pid, image, _)| {
+        pid == rec.pid
+            && image.to_ascii_lowercase().trim_end_matches(".exe")
+                == rec.image.to_ascii_lowercase().trim_end_matches(".exe")
+    })
+}
+
+/// r17-41：存活的托管记录（有记录且进程真实存活）——None = 未运行或记录已失效
+#[cfg(windows)]
+fn managed_alive_record(id: &str) -> Option<ManagedPid> {
+    let rec = load_managed_pids().get(id)?.clone();
+    if managed_pid_alive(&rec) {
+        Some(rec)
+    } else {
+        None
+    }
+}
+
 /// WIN-MANAGED：托管启动（detached 独立进程；登记层入口——读 managed_paths.json 派生 exe/args）
 #[cfg(windows)]
 fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     let _ = def; // 预留：按 def.id 关联 catalog 默认参数
+    // r17-41：启动去重——已在运行（pid 记录存活）不重复 spawn（原会开第二个实例并覆盖
+    // pid 记录，旧实例失控为「应用外启动」，r17-40 minio 双实例实测）
+    if let Some(rec) = managed_alive_record(id) {
+        return Ok((true, format!("{id} 已在运行（pid={}）", rec.pid)));
+    }
     let paths = load_managed_paths();
     let reg = paths
         .get(id)
@@ -1599,7 +1630,9 @@ fn managed_spawn(id: &str, exe: &str, args: &str) -> Result<(bool, String), Stri
 fn managed_stop(id: &str) -> Result<(bool, String), String> {
     let mut pids = load_managed_pids();
     let Some(rec) = pids.get(id).cloned() else {
-        return Err(format!("{id} 无托管运行记录（可能由应用外启动）"));
+        // r17-41：停止一个没有运行记录的服务不是错误（常见：服务本就未在运行）——
+        // 原「可能由应用外启动」报错让用户困惑；应用外启动的 scoop 实例由清扫层兜底
+        return Ok((true, format!("{id} 未在运行（无托管记录）")));
     };
     let out = Command::new("tasklist")
         .args(["/FI", &format!("PID eq {}", rec.pid), "/FO", "CSV", "/NH"])
@@ -1682,7 +1715,13 @@ fn scoop_managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool,
     let args = args_t.replace("{dir}", &dir.to_string_lossy());
     let exe_s = exe.to_string_lossy().into_owned();
     match verb {
-        "start" => managed_spawn(id, &exe_s, &args),
+        // r17-41：启动去重（同 managed_start——已在运行不重复 spawn 防失控双实例）
+        "start" => {
+            if let Some(rec) = managed_alive_record(id) {
+                return Ok((true, format!("{id} 已在运行（pid={}）", rec.pid)));
+            }
+            managed_spawn(id, &exe_s, &args)
+        }
         "stop" => scoop_managed_stop(def, id),
         "restart" => {
             let _ = scoop_managed_stop(def, id);
@@ -1698,6 +1737,7 @@ fn scoop_managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool,
 /// 前缀圈定本工具派生的实例逐一 Stop-Process（用户自起的不带该标记，不误杀）。
 #[cfg(windows)]
 fn scoop_managed_stop(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
+    let had_rec = load_managed_pids().contains_key(id);
     let (pid_ok, pid_msg) = managed_stop(id).unwrap_or_else(|e| (false, e));
     let Some((rel_exe, _)) = crate::catalog::win_scoop_launch(def.id) else {
         return Ok((pid_ok, pid_msg));
@@ -1723,6 +1763,19 @@ fn scoop_managed_stop(def: &ServiceDef, id: &str) -> Result<(bool, String), Stri
         .last()
         .and_then(|l| l.trim().parse().ok())
         .unwrap_or(0);
+    // r17-41：无记录且清扫 0 → 区分「真未运行」与「应用外启动的实例」——
+    // 停止一个没在跑的服务不是错误；映像确实在跑则诚实报错并给出口
+    if !had_rec && swept == 0 {
+        let images = tasklist_image_set();
+        if def.processes.iter().any(|p| {
+            images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase())
+        }) {
+            return Err(format!(
+                "{id} 的进程在运行但非本工具启动（命令行无托管标记）；可在端口页按端口结束，或在服务详情登记程序路径后管理"
+            ));
+        }
+        return Ok((true, format!("{id} 未在运行")));
+    }
     let msg = if swept > 0 {
         format!("已停止（清扫 {swept} 个实例；{pid_msg}）")
     } else {
