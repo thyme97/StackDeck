@@ -107,7 +107,13 @@ const items = computed<Item[]>(() => {
         category: t('palette.catServices'),
         keywords: `${s.id} ${act} service brew`,
         run: async () => {
-          await services.act(s.id, act)
+          // r17-49：启动/停止/重启结果提示（原静默执行——用户无从知晓成败）
+          try {
+            await services.act(s.id, act)
+            toasts.success(`${label} ${s.id} ✓`)
+          } catch (e) {
+            toasts.error(errText(e))
+          }
         }
       })
     }
@@ -357,7 +363,8 @@ watch(query, () => {
 function runItem(it: Item) {
   pushRecent(it.id)
   emit('close')
-  Promise.resolve(it.run()).catch((e) => console.warn('palette action failed', e))
+  // r17-49：调色板动作失败不再静默（console.warn 用户不可见）——统一 toast 报错
+  Promise.resolve(it.run()).catch((e) => toasts.error(errText(e)))
 }
 
 function onKey(e: KeyboardEvent) {

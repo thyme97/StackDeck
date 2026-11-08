@@ -316,9 +316,9 @@ pub fn env_var_set(name: String, value: String) -> Result<String, String> {
     #[cfg(windows)]
     {
         let args = build_env_set_args(&name, &value)?;
-        let out = std::process::Command::new("cmd")
-            .args(["/C"])
-            .arg(args.join(" "))
+        // r17-49：直接调 setx（原 cmd /C join——值含空格/&/引号被 cmd 解析拆坏报「无效语法」）
+        let out = std::process::Command::new(&args[0])
+            .args(&args[1..])
             .output()
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
@@ -342,9 +342,9 @@ pub fn env_var_delete(name: String) -> Result<String, String> {
     #[cfg(windows)]
     {
         let args = build_env_delete_args(&name)?;
-        let out = std::process::Command::new("cmd")
-            .args(["/C"])
-            .arg(args.join(" "))
+        // r17-49：直接调 reg（同 setx 修——免 cmd 解析）
+        let out = std::process::Command::new(&args[0])
+            .args(&args[1..])
             .output()
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
@@ -436,14 +436,19 @@ pub fn env_path_set(value: String) -> Result<String, String> {
             )
             .ok();
         }
-        // reg add：值经 GBK → 命令行；REG_EXPAND_SZ 保持宏
-        let add = format!(
-            "reg add HKCU\\Environment /v Path /t REG_EXPAND_SZ /d \"{}\" /f",
-            value.replace('"', "'")
-        );
-        let out = std::process::Command::new("cmd")
-            .args(["/C"])
-            .arg(&add)
+        // r17-49：直接调 reg（args 数组原样传值——原 cmd /C join 在值含 &/尾反斜杠引号时报「无效语法」）
+        let out = std::process::Command::new("reg")
+            .args([
+                "add",
+                r"HKCU\Environment",
+                "/v",
+                "Path",
+                "/t",
+                "REG_EXPAND_SZ",
+                "/d",
+                &value,
+                "/f",
+            ])
             .output()
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
