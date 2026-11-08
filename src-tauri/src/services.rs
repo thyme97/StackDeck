@@ -2007,6 +2007,13 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
             return Err(format!(
                 "{id} 已由 scoop 安装（无 SCM 注册）；一键启动暂未适配该服务，可在服务详情登记程序路径后启动"
             ));
+        } else if !scm_found
+            && scoop_half_installed_set().contains(&def.id.to_ascii_lowercase())
+        {
+            // r17-38：下载中/解压中/上次安装中断——current 未就绪，与「未安装」区分
+            return Err(format!(
+                "{id} 正在通过 scoop 安装（下载/解压中）或上次安装未完成；请稍候刷新服务列表后重试"
+            ));
         } else {
             service_backend().action(def, verb)?
         }
@@ -2046,9 +2053,24 @@ fn scoop_root_dir() -> Option<std::path::PathBuf> {
         })
 }
 
-/// WIN-ScoopSetup：scoop apps 目录已装包名（小写集合）——绿色/便携形态的 installed 第三判定源
+/// WIN-ScoopSetup：scoop apps 目录已**完整**安装的包名集合（apps/<id>/current 就绪）——
+/// 绿色/便携形态的 installed 判定源。r17-38 修正：scoop 在安装一开始就建 apps/<id> 目录，
+/// 下载中/解压中的半成品也曾被计入 → UI 提前出现启动按钮（用户报告）；current 链接是
+/// scoop 安装完成的权威标志，以此为准
 #[cfg(windows)]
 fn scoop_installed_set() -> std::collections::HashSet<String> {
+    scoop_apps_set(|dir| dir.join("current").exists())
+}
+
+/// r17-38：apps/<id> 目录存在但 current 未就绪（下载中/解压中/上次安装中断的半成品）——
+/// 供启动动作给出「安装未完成」引导文案，与「完全未安装」区分
+#[cfg(windows)]
+fn scoop_half_installed_set() -> std::collections::HashSet<String> {
+    scoop_apps_set(|dir| !dir.join("current").exists())
+}
+
+#[cfg(windows)]
+fn scoop_apps_set(f: impl Fn(&std::path::Path) -> bool) -> std::collections::HashSet<String> {
     let Some(root) = scoop_root_dir() else {
         return Default::default();
     };
@@ -2056,6 +2078,7 @@ fn scoop_installed_set() -> std::collections::HashSet<String> {
         return Default::default();
     };
     rd.flatten()
+        .filter(|e| f(&e.path()))
         .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
         .collect()
 }
