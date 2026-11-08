@@ -48,6 +48,7 @@ mod rsa_tool;
 mod s3_browser;
 mod services;
 mod settings;
+mod svc_diagnose;
 mod sites;
 mod sqlite_tool;
 mod svcport;
@@ -528,6 +529,7 @@ pub fn run() {
             envfiles::dotenv_delete,
             envfiles::dotenv_apply,
             templates::env_templates_list,
+            svc_diagnose::service_diagnose,
             templates::env_template_apply,
             services::refresh_versions,
             services::app_info,

@@ -1735,6 +1735,27 @@ export async function mockInvoke<T>(
       return '程序路径已登记（mock）' as T
     case 'custom_paths_list':
       return {} as T
+    case 'service_diagnose':
+      return {
+        service: String(args?.id ?? 'nginx'),
+        installed: true,
+        running: false,
+        scmState: null,
+        ports: [
+          { port: 80, listening: true, owner: 'httpd', pid: 4321 },
+          { port: 443, listening: false, owner: '', pid: 0 }
+        ],
+        logPath: '/mock/logs/nginx-error.log',
+        logTail: 'bind() to 0.0.0.0:80 failed\nAddress already in use',
+        managedPid: null,
+        orphanManaged: false,
+        events: [{ timeMs: Date.now(), action: 'start', source: 'app', ok: false }],
+        suggestions: [
+          '端口 80 正被 httpd 占用——可在端口页结束该进程，或调整服务端口',
+          '日志显示端口被占用——结束占用进程或改端口后重启'
+        ],
+        ok: true
+      } as T
     case 'dotenv_list':
       return [
         { name: '.env', exists: true, varCount: 3 },

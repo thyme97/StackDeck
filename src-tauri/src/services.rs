@@ -1450,6 +1450,28 @@ fn scm_state_all() -> HashMap<String, String> {
     parse_sc_all(&out)
 }
 
+/// r17-60：tasklist 映像集合（诊断/外部模块复用；内部转调 tasklist_image_set）
+pub fn tasklist_images_pub() -> std::collections::HashSet<String> {
+    tasklist_image_set()
+}
+
+/// r17-60：sc query 文案（诊断用；parse_sc_query 复用）
+pub fn run_sc_pub(args: &[&str]) -> Result<String, String> {
+    run_sc(args)
+}
+
+/// r17-60：托管 pid 信息（pid, 归一映像, startedAt）——诊断展示用
+#[cfg(windows)]
+pub fn managed_pid_info(id: &str) -> Option<(u32, String, u64)> {
+    let rec = load_managed_pids().get(id)?.clone();
+    Some((rec.pid, rec.image, rec.started_at))
+}
+
+#[cfg(not(windows))]
+pub fn managed_pid_info(_id: &str) -> Option<(u32, String, u64)> {
+    None
+}
+
 /// WIN-W2b 状态层：tasklist 全表映像名（小写、.exe 归一）集合——进程级 running 回退
 #[cfg(windows)]
 fn tasklist_image_set() -> std::collections::HashSet<String> {

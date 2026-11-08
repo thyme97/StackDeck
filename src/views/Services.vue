@@ -1063,6 +1063,40 @@ async function cfgStart(mode: string) {
     qcBusy.value = false
   }
 }
+// ROADMAP A1（r17-60）：服务诊断面板
+interface DiagPort { port: number; listening: boolean; owner: string; pid: number }
+interface DiagEvent { timeMs: number; action: string; source: string; ok: boolean }
+interface DiagReport {
+  service: string
+  installed: boolean
+  running: boolean
+  scmState: string | null
+  ports: DiagPort[]
+  logPath: string
+  logTail: string
+  managedPid: { pid: number; image: string; startedAt: number; alive: boolean } | null
+  orphanManaged: boolean
+  events: DiagEvent[]
+  suggestions: string[]
+}
+const diagOpen = ref(false)
+const diagBusy = ref(false)
+const diagReport = ref<DiagReport | null>(null)
+const diagService = ref('')
+async function openDiagnose(s: ServiceInfo) {
+  diagService.value = s.id
+  diagOpen.value = true
+  diagBusy.value = true
+  diagReport.value = null
+  try {
+    diagReport.value = await invoke<DiagReport>('service_diagnose', { id: s.id })
+  } catch (e) {
+    toasts.error(errText(e))
+    diagOpen.value = false
+  } finally {
+    diagBusy.value = false
+  }
+}
 const managedDraft = ref({ path: '', args: '', env: '' })
 const managedSaving = ref(false)
 // r17-42：scoop 登记建议（完整安装 + 启动表命中 → 真实 exe 路径与参数预填）
@@ -1317,6 +1351,9 @@ onMounted(() => {
 
         <button v-if="selected.webUrl && selected.running" class="btn sm" @click="openWeb(selected)">
           🌐 {{ t('svc.openWeb') }}
+        </button>
+        <button v-if="isWin || services.brewAvailable" class="btn sm" :disabled="diagBusy" @click="openDiagnose(selected)">
+          🩺 {{ t('diag.title') }}
         </button>
         <div class="btn-group" v-if="selected.kind === 'service' && (services.brewAvailable || isWin)">
           <template v-if="selected.installed">
@@ -1841,6 +1878,71 @@ onMounted(() => {
   </div>
 
   </div>
+
+  <!-- ROADMAP A1（r17-60）：服务诊断面板 -->
+  <Modal v-if="diagOpen" :title="t('diag.titleFor', { id: diagService })" @close="diagOpen = false">
+    <div style="display: grid; gap: 12px">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+        <span class="tag" :class="diagReport?.running ? 'ok' : ''">{{ t(diagReport?.running ? 'status.running' : 'status.stopped') }}</span>
+        <span class="tag" :class="diagReport?.installed ? 'ok' : ''">{{ t('svc.installedLabel') }}: {{ diagReport?.installed ? '✓' : '✕' }}</span>
+        <span v-if="diagReport?.scmState" class="tag mono">SCM: {{ diagReport.scmState }}</span>
+        <span v-if="diagReport?.managedPid" class="tag mono" :title="t('diag.managedPid')">
+          {{ t('diag.managedPid') }}: {{ diagReport.managedPid?.pid }} {{ diagReport.managedPid?.alive ? '✓' : '✕' }}
+        </span>
+        <span style="flex: 1"></span>
+        <button class="btn sm" :disabled="diagBusy" @click="openDiagnose(selected!)">↻ {{ t('svc.rerunDiag') }}</button>
+      </div>
+
+      <div>
+        <div class="muted" style="font-size: 11px; margin-bottom: 6px">{{ t('diag.suggestions') }}</div>
+        <div style="display: grid; gap: 6px">
+          <div
+            v-for="(sug, i) in diagReport?.suggestions ?? []"
+            :key="i"
+            style="border: 1px solid var(--border-soft); border-radius: 9px; padding: 8px 12px; background: var(--panel-2); font-size: 12px"
+          >
+            💡 {{ sug }}
+          </div>
+        </div>
+      </div>
+
+      <div v-if="diagReport?.ports?.length">
+        <div class="muted" style="font-size: 11px; margin-bottom: 6px">{{ t('diag.ports') }}</div>
+        <table class="table mono" style="font-size: 12px">
+          <tbody>
+            <tr v-for="p in diagReport.ports" :key="p.port">
+              <td style="width: 90px">:{{ p.port }}</td>
+              <td>
+                <span class="tag" :class="p.listening ? 'ok' : ''" style="font-size: 10.5px">
+                  {{ p.listening ? t('diag.listening') : t('diag.notListening') }}
+                </span>
+              </td>
+              <td style="word-break: break-all">{{ p.owner || '—' }} <span v-if="p.pid" class="muted">pid={{ p.pid }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div v-if="diagReport?.logPath">
+        <div class="muted" style="font-size: 11px; margin-bottom: 6px">
+          {{ t('diag.logTail') }} · <span class="mono">{{ diagReport.logPath }}</span>
+        </div>
+        <div class="log-box" style="max-height: 200px; overflow-y: auto">
+          <div class="mono" style="white-space: pre-wrap; word-break: break-all; line-height: 1.5">{{ diagReport.logTail || ' ' }}</div>
+        </div>
+      </div>
+
+      <div v-if="diagReport?.events?.length">
+        <div class="muted" style="font-size: 11px; margin-bottom: 6px">{{ t('diag.recentEvents') }}</div>
+        <div style="display: grid; gap: 4px">
+          <div v-for="(ev, i) in diagReport.events" :key="i" class="mono" style="font-size: 11.5px">
+            {{ ev.action }} · {{ ev.source }} ·
+            <span :class="ev.ok ? 'muted' : ''" :style="ev.ok ? '' : 'color: var(--err)'">{{ ev.ok ? '✓' : '✕' }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </Modal>
 
   <!-- 文件查看 -->
   <Modal

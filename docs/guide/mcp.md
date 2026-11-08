@@ -1,6 +1,6 @@
 # MCP Server
 
-StackDeck 内置 stdio MCP 服务器（54 个工具），AI 客户端可直接管理本地环境。
+StackDeck 内置 stdio MCP 服务器（55 个工具），AI 客户端可直接管理本地环境。
 
 ## 接入
 
@@ -19,7 +19,7 @@ StackDeck 内置 stdio MCP 服务器（54 个工具），AI 客户端可直接�
 
 | 工具 | 说明 |
 | --- | --- |
-| stackdeck_list_services / service_action / uninstall_service | 服务目录 / 启停 / 卸载（卸载为破坏性操作，需 confirm 与 id 一致） |
+| stackdeck_list_services / service_action / service_diagnose / uninstall_service | 服务目录 / 启停 / 诊断（状态+端口+日志+建议） / 卸载（破坏性，需 confirm 与 id 一致） |
 | stackdeck_list_sites / open_site | 站点与打开 |
 | stackdeck_list_ports / probe_port | 端口与探活 |
 | stackdeck_read_hosts / write_hosts | hosts 读写（提权） |

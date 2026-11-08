@@ -94,6 +94,14 @@ fn tool_defs() -> Vec<Value> {
             &["id", "action"],
         ),
         tool(
+            "stackdeck_service_diagnose",
+            "诊断一个本地服务：聚合安装/运行状态、SCM 状态、端口占用、日志尾 10 行、最近事件并给出规则建议",
+            json!({
+                "id": { "type": "string", "description": "服务 id，如 nginx/redis/minio" }
+            }),
+            &["id"],
+        ),
+        tool(
             "stackdeck_uninstall_service",
             "卸载一个本地服务（Windows=scoop uninstall 停服前置 / macOS=brew uninstall；破坏性操作）",
             json!({
@@ -593,6 +601,16 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 return Err((-32602, "id 与 action 必填".into()));
             }
             match crate::services::service_action_inner(id, action) {
+                Ok(r) => Ok(text_content(r)),
+                Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_service_diagnose" => {
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if id.is_empty() {
+                return Err((-32602, "id 必填".into()));
+            }
+            match crate::svc_diagnose::service_diagnose_inner(id) {
                 Ok(r) => Ok(text_content(r)),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
@@ -1340,7 +1358,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 54);
+        assert_eq!(tools.len(), 55);
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(names.contains(&"stackdeck_service_action"));
         assert!(names.contains(&"stackdeck_kill_port"));
@@ -1434,6 +1452,7 @@ mod tests {
             "stackdeck_brew_restore",
             "stackdeck_list_services",
             "stackdeck_service_action",
+            "stackdeck_service_diagnose",
             "stackdeck_install_service",
             "stackdeck_uninstall_service",
             "stackdeck_db_query",
