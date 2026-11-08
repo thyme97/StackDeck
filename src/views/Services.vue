@@ -664,7 +664,7 @@ function copyBrewPrefix(svc: ServiceInfo) {
   invoke('copy_text', { text: p }).then(() => toasts.success(t('common.copied'))).catch((e) => toasts.error(String(e)))
 }
 
-// M111：卸载服务（brew uninstall，catalog 白名单后端校验）
+// M111/r17-40：卸载服务（win=scoop_uninstall 停服前置+残留清理 / mac=brew uninstall，catalog 白名单校验）
 const uninstalling = ref(false)
 async function uninstallService() {
   const svc = selected.value
@@ -676,7 +676,11 @@ async function uninstallService() {
   }
   uninstalling.value = true
   try {
-    await invoke<string>('brew_uninstall', { name: svc.brewName ?? svc.id })
+    if (isWin.value) {
+      await invoke<string>('scoop_uninstall', { id: svc.id })
+    } else {
+      await invoke<string>('brew_uninstall', { name: svc.brewName ?? svc.id })
+    }
     toasts.success(t('svc.uninstalled', { id: svc.id }))
     await services.load()
     selectedId.value = ''
@@ -1750,9 +1754,9 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- M111：危险区（brew 卸载，catalog 白名单后端校验 + 输入 id 确认） -->
-      <div v-if="selected.brewName && !selected.running" style="margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border)">
-        <button v-if="!isWin" class="btn sm danger" :disabled="uninstalling" @click="uninstallService">
+      <!-- M111/r17-40：危险区（卸载，输入 id 确认；win=scoop_uninstall / mac=brew_uninstall） -->
+      <div v-if="(selected.brewName || (isWin && selected.installed)) && !selected.running" style="margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border)">
+        <button class="btn sm danger" :disabled="uninstalling" @click="uninstallService">
           🗑 {{ t('svc.uninstallBtn') }}
         </button>
         <span class="muted" style="font-size: 11px; margin-left: 8px">{{ t('svc.uninstallHint') }}</span>

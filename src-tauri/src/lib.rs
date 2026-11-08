@@ -518,6 +518,7 @@ pub fn run() {
             services::get_catalog,
             services::service_action,
             services::install_service,
+            services::scoop_uninstall,
             services::refresh_versions,
             services::app_info,
             services::list_versions,

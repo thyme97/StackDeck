@@ -222,16 +222,60 @@ pub fn win_run_elevated_ps1(script: &str) -> std::io::Result<std::process::Outpu
     out
 }
 
-/// WIN-OPEN：用系统默认方式打开文件/目录/URL（mac=open / win=cmd start / linux=xdg-open）
+/// r17-40：ShellExecuteW 统一打开（URL/文件/目录）——cmd `start` 的引号/窗口标题/协议关联
+/// 坑根除（用户实测 minio 管理端打开报「找不到文件」弹窗）。返回值 >32 即成功（Shell 约定）
+#[cfg(target_os = "windows")]
+fn shell_execute_open(target: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    let to_wide = |s: &str| -> Vec<u16> {
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: isize,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> isize;
+    }
+    let op = to_wide("open");
+    let file = to_wide(target);
+    let code = unsafe {
+        ShellExecuteW(
+            0,
+            op.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            5, // SW_SHOW
+        )
+    };
+    if code > 32 {
+        Ok(())
+    } else {
+        Err(format!("系统打开失败（ShellExecute code={code}）"))
+    }
+}
+
+/// WIN-OPEN：用系统默认方式打开文件/目录/URL（mac=open / win=ShellExecuteW / linux=xdg-open）
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))] // 调用点全在 cfg(windows) 分支（open 系同型第 6 次）
 pub fn open_with_system(target: &str) -> std::io::Result<std::process::Output> {
     #[cfg(target_os = "windows")]
     {
-        // start 首参为窗口标题，空串占位；目标手动加引号防 cmd 元字符（& 等）拆断
-        let quoted = format!("\"{}\"", target);
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &quoted])
-            .output()
+        use std::os::windows::process::ExitStatusExt;
+        shell_execute_open(target).map_err(std::io::Error::other)?;
+        Ok(std::process::Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        })
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -333,6 +377,15 @@ mod upd_tests {
         assert_eq!(parse_tag_name(s).as_deref(), Some("v0.37.0"));
         assert_eq!(parse_tag_name("{\"nope\":1}"), None);
         assert_eq!(parse_tag_name("{\"tag_name\":\"\"}"), None);
+    }
+
+    /// r17-40 人工验证位：ShellExecuteW 真实打开默认浏览器（会弹窗，cargo test 默认跳过；
+    /// 显式运行：cargo test shell_execute_open_manual -- --ignored）
+    #[test]
+    #[ignore]
+    #[cfg(target_os = "windows")]
+    fn shell_execute_open_manual() {
+        shell_execute_open("http://127.0.0.1:9001").unwrap();
     }
 }
 

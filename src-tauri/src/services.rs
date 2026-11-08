@@ -2385,6 +2385,109 @@ pub async fn install_service(
     Ok(serde_json::json!({ "ok": ok, "output": output }))
 }
 
+/// WIN-UNINST（r17-40）：scoop 卸载核心（GUI / MCP 共用；同步阻塞，调用方负责放线程池）
+/// 前置：仅 scoop 完整安装（apps/<id>/current 就绪）放行；先尽力停服（进程占用会让
+/// scoop uninstall 报「instances still running」）；卸载后清理托管登记/pid 残留
+pub fn scoop_uninstall_inner(
+    id: &str,
+    formula: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let def = catalog::find(id).ok_or_else(|| format!("未知服务: {id}"))?;
+    #[cfg(windows)]
+    {
+        if !scoop_installed_set().contains(&def.id.to_ascii_lowercase()) {
+            return Err(format!(
+                "{id} 非 scoop 安装（SCM/安装器安装请用对应方式卸载）"
+            ));
+        }
+        let base = def.brew.first().unwrap_or(&def.id).to_string();
+        let pkg = match formula {
+            Some(f) => {
+                let allowed =
+                    def.brew.iter().any(|c| *c == f) || f.starts_with(&format!("{base}@"));
+                if !allowed {
+                    return Err(format!("{f} 不属于 {id} 的版本家族"));
+                }
+                f
+            }
+            None => base,
+        };
+        // 尽力停服（托管/scoop 形态免提权；失败不阻塞——可能本来就没在跑）
+        let _ = service_action_inner(id, "stop");
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        let script = match scoop_root_dir()
+            .map(|r| r.join("shims").join("scoop.ps1"))
+            .filter(|p| p.is_file())
+        {
+            Some(shim) => format!("& '{}' uninstall '{}' 2>&1", shim.to_string_lossy(), pkg),
+            None => format!("scoop uninstall '{}' 2>&1", pkg),
+        };
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        let (errt, _, _) = encoding_rs::GBK.decode(&out.stderr);
+        let combined = format!("{}\n{}", text.trim(), errt.trim())
+            .trim()
+            .to_string();
+        let ok = out.status.success()
+            && !combined.contains("isn't installed")
+            && !combined.contains("安装失败");
+        // 托管登记/pid 残留清理（登记卡登记过该服务的场景）
+        let mut paths = load_managed_paths();
+        if paths.remove(id).is_some() {
+            save_managed_paths(&paths).ok();
+        }
+        let mut pids = load_managed_pids();
+        if pids.remove(id).is_some() {
+            save_managed_pids(&pids).ok();
+        }
+        return Ok(serde_json::json!({ "ok": ok, "output": combined }));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (def, formula);
+        Err("Windows 专有功能（macOS 走 brew_uninstall）".into())
+    }
+}
+
+/// WIN-UNINST：scoop 卸载（流式进度同安装——卸载输出经事件回传前端进度弹窗）
+#[tauri::command(async)]
+pub async fn scoop_uninstall(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    formula: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let app2 = app.clone();
+    let id2 = id.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let r = scoop_uninstall_inner(&id2, formula);
+        let ok = r.as_ref().ok().map(|v| v["ok"].as_bool().unwrap_or(false));
+        let _ = app2.emit(
+            "install://progress",
+            InstallProgress {
+                id: id2.clone(),
+                line: match ok {
+                    Some(true) => "== 卸载完成 ==".into(),
+                    Some(false) => "== 卸载失败 ==".into(),
+                    None => "== 卸载出错 ==".into(),
+                },
+                done: true,
+                ok: ok.unwrap_or(false),
+            },
+        );
+        r
+    })
+    .await;
+    let result = result.map_err(|e| format!("卸载任务失败: {e}"))?;
+    if result.as_ref().map(|v| v["ok"].as_bool().unwrap_or(false)) == Ok(true) {
+        invalidate_catalog_cache(&state);
+    }
+    result
+}
+
 // ---------------------------------------------------------------------------
 // 多版本共存与切换（对标 FlyEnv 多版本能力）
 // ---------------------------------------------------------------------------

@@ -94,6 +94,15 @@ fn tool_defs() -> Vec<Value> {
             &["id", "action"],
         ),
         tool(
+            "stackdeck_uninstall_service",
+            "卸载一个本地服务（Windows=scoop uninstall 停服前置 / macOS=brew uninstall；破坏性操作）",
+            json!({
+                "id": { "type": "string", "description": "服务 id，如 nginx/redis/mailpit" },
+                "formula": { "type": "string", "description": "可选：指定包名/版本（如 mysql@8.4），缺省用首选" }
+            }),
+            &["id"],
+        ),
+        tool(
             "stackdeck_list_sites",
             "列出 StackDeck 管理的本地站点（域名、目录、端口、启用状态）",
             json!({}),
@@ -586,6 +595,42 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             match crate::services::service_action_inner(id, action) {
                 Ok(r) => Ok(text_content(r)),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_uninstall_service" => {
+            // r17-40：卸载（win=scoop 停服前置+残留清理 / mac=brew uninstall）；破坏性——需 formula 确认同 id
+            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let confirm = args
+                .get("confirm")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if id.is_empty() {
+                return Err((-32602, "id 必填".into()));
+            }
+            if confirm != id {
+                return Ok(text_content(json!({
+                    "ok": false,
+                    "error": format!("破坏性操作：请传 confirm=\"{id}\"（与 id 相同）确认卸载")
+                })));
+            }
+            let formula = args
+                .get("formula")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            #[cfg(windows)]
+            {
+                match crate::services::scoop_uninstall_inner(id, formula) {
+                    Ok(r) => Ok(text_content(r)),
+                    Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = formula;
+                match crate::brew_maintain::brew_uninstall(id.to_string()) {
+                    Ok(output) => Ok(text_content(json!({ "ok": true, "output": output }))),
+                    Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+                }
             }
         }
         "stackdeck_list_sites" => {
@@ -1294,7 +1339,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 53);
+        assert_eq!(tools.len(), 54);
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(names.contains(&"stackdeck_service_action"));
         assert!(names.contains(&"stackdeck_kill_port"));
@@ -1389,6 +1434,7 @@ mod tests {
             "stackdeck_list_services",
             "stackdeck_service_action",
             "stackdeck_install_service",
+            "stackdeck_uninstall_service",
             "stackdeck_db_query",
             "stackdeck_sqlite_query",
             "stackdeck_http_request",
