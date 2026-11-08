@@ -72,9 +72,10 @@ git pull --rebase origin main && git push     # push 被拒时重试一次；reb
 
 - 触发周期：**每 20 分钟**（沿用；旧任务 automation-ccb41bb2 已删除，新任务按本节原文重建）。
 - 行为：续跑中断工作 → pull → 按 FEATURE-PLAN 待办/未适配清单选题 → 实施 → 验证门槛 → 报告 → **直接提交推送**（Mac 暂停期无需等待整合；恢复双机协同后回归报告协同模式）。
-- 运行状态：任务 automation-0f447c59（2026-11-08 启动，每 20 分钟）；**内嵌提示词可能滞后，各轮运行先读本文件、以本节原文为准**。r29 起静默巡检模式（代码级清零，无新项时快速门槛确认；远端新提交/用户指示/装服务时恢复完整迭代）。
+- 运行状态：任务 automation-0f447c59（2026-11-08 启动，每 20 分钟）；**内嵌提示词可能滞后，各轮运行先读本文件、以本节原文为准**。**r44 起恢复完整迭代模式（2026-11-08 用户指示「使用自动化任务进行优化迭代」）**；代码级清零时临时转静默巡检，远端新提交/用户指示即恢复完整迭代。
 - **锁规则沿用 §5**：锁文件 40 分钟内存在则跳过本轮；禁止安装重型服务验证（见 §3 铁律 3）。
-- 选题池（2026-11-08 盘点）：首启向导 Homebrew 检查中性化、启动组导出脚本平台分支、服务版本探测 Windows 化、托管 args 引号路径、MCP 工具扩容（Mac 暂停期自主实施）、MANUAL-CHECKLIST 手动项跟踪、FEATURE-PLAN 待办行余项。
+- **禁装约束（2026-11-08 用户指示，本轮迭代周期内有效）**：**禁止安装任何程序**——①第三方程序/服务一律不装（scoop install 任何包、MSI、验证类装机全不做；验证只用 mock/单测/DOM/MCP 与现有环境）；②StackDeck 修复版**不自动重装本机安装版**（只出包 + 裸 exe 冒烟；安装版何时更新由用户决定）。
+- 选题池（2026-11-08 盘点）：**系统级 PATH 编辑（HKLM + UAC 降级，已有提权 infra）+ WM_SETTINGCHANGE 广播（用户级 PATH 写入后不广播——新进程读旧值，一并修）**、登记卡自定义环境变量编辑（minio 凭据修改入口）、首启向导 Homebrew 检查中性化、启动组导出脚本平台分支、服务版本探测 Windows 化、托管 args 引号路径、MCP 工具扩容（Mac 暂停期自主实施）、MANUAL-CHECKLIST 手动项跟踪、FEATURE-PLAN 待办行余项。
 
 CronCreate 参数：
 
@@ -99,8 +100,8 @@ prompt:      ↓ 下方提示词原文照抄
 2. 同步：git pull --rebase origin main（rebase 冲突则 abort 保留现场、删锁结束并说明）；npm install --no-audit --no-fund（lockfile 未变时秒级）。
 3. 选题优先级：① dev-docs/FEATURE-PLAN.md 的 0.38.0 待办行与最新轮次报告的遗留项；② Windows 未适配/待优化清单（首启向导 Homebrew 检查中性化、启动组导出脚本平台分支、服务版本探测 Windows 化、托管 args 引号路径、MCP 工具扩容等——以 WIN-COLLAB.md §7 选题池与 FEATURE-PLAN 记录为准）；③ win-reports/ 最新报告未修复的 ❌ 项；④ 自主立项（先写 FEATURE-PLAN 再实施，标注来源与优先级）。立项前 grep 后端命令名+前端视图双查重避免重复；每轮实施 1~3 项，小步迭代。
 4. 实施注意：Windows 专有代码用 cfg(windows) 门控，mac 行为零改动（恢复双机协同前 mac 分支仍不可破坏——将来切回时要无损回归）；serde 字段与前端 camelCase 对齐；#[tauri::command] 不定义在 crate 根模块；测试样例含引号用 raw string r#"..."#；批量编辑脚本锚点必须 grep 实际内容且唯一。Mac 暂停期间 MCP 工具扩容可自主实施（同步改 mcp.rs 断言、FEATURE-PLAN 工具数记录与 docs/guide/mcp.md）；用户宣布切回 Mac 开发后回归双机规范。
-5. 验证门槛（全部通过才算完成；失败先修复再继续）：cd src-tauri && cargo test 全绿 + cargo clippy 零告警；npm run build（vue-tsc + vite）通过；UI 改动用浏览器 mock 模式验证——vite 必须在项目根目录启动、端口 5190（5173/5174 被占用），mock 模式 localStorage.setItem('mockOs','windows') 后 reload，验证用 evaluate 关键词 + DOM 快照，截图超时改用快照。**禁止安装重型服务（MySQL/PostgreSQL/Redis/Docker/PHP-FPM 等）做验证**——只用 mock 与项目自带测试；依赖真实服务的行为按预期降级断言。
-6. 时间允许时 npx tauri build 出安装包 + 裸 exe 最小冒烟（启动等 10 秒进程存活即 PASS 并结束进程；启动即退记 FAIL）；产物路径写进报告。
+5. 验证门槛（全部通过才算完成；失败先修复再继续）：cd src-tauri && cargo test 全绿 + cargo clippy 零告警；npm run build（vue-tsc + vite）通过；UI 改动用浏览器 mock 模式验证——vite 必须在项目根目录启动、端口 5190（5173/5174 被占用），mock 模式 localStorage.setItem('mockOs','windows') 后 reload，验证用 evaluate 关键词 + DOM 快照，截图超时改用快照。**禁止安装重型服务（MySQL/PostgreSQL/Redis/Docker/PHP-FPM 等）做验证**——只用 mock 与项目自带测试；依赖真实服务的行为按预期降级断言。**本轮迭代周期追加（用户指示）：禁止安装任何程序**——scoop install / MSI / 第三方服务一律不装，验证只用 mock、单测、DOM 快照、MCP 与机器现有环境（不新增任何安装）。
+6. 时间允许时 npx tauri build 出安装包（**不重装本机安装版——用户指示本轮不自动安装程序**，安装版何时更新由用户决定）+ 裸 exe 最小冒烟（启动等 10 秒进程存活即 PASS 并结束进程；启动即退记 FAIL）；产物路径写进报告。
 7. 完成后：dev-docs/FEATURE-PLAN.md 对应项打 ✔（新增项先立项再实施，标注来源与优先级）；按 win-reports/TEMPLATE.md 写报告（命名 <日期 YYYY-MM-DD>-r<N>-<短hash>.md，N 为当日已有报告数加一；「被测 commit:」行完整 40 位 sha 固定格式不得改动；截图按 §6 存本机 shots 目录不入库，报告里只写文件名）；MANUAL-CHECKLIST.md 手动项如有新增/完成同步更新。
 8. 提交：git add 本轮实际修改的具体路径（src/ src-tauri/ dev-docs/ win-reports/ docs/ 等，禁止 git add -A）；conventional commits（Windows 相关打 [win] 前缀或 win scope；报告 message：test(win): report <日期>-r<N> <短hash>）；工具链噪音（package-lock.json version 字段回写等）不提交，git checkout -- 恢复。版本政策：0.x 预发布线，版本号只在里程碑收口时小幅递增且不得超过 1.0.0，递增时同步 package.json / tauri.conf.json / Cargo.toml / Cargo.lock / mock appInfo。git push 被拒时 git pull --rebase origin main 重试一次；再拒或 rebase 冲突则 abort 保留本地改动不推送、删锁结束并说明——绝不强推、绝不改历史。
 9. 结束：删锁，用简短文字汇报——本轮迭代项、验证结果、git 状态（提交号或未提交原因）；失败项说明原因，不留损坏代码。
