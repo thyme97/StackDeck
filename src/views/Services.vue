@@ -1026,7 +1026,7 @@ async function runScoopSetup() {
 }
 
 // WIN-MANAGED：绿色版程序路径登记（登记后 installed=true，启停走托管 spawn/taskkill）
-const managedPaths = ref<Record<string, { path: string; args: string }>>({})
+const managedPaths = ref<Record<string, { path: string; args: string; env?: string }>>({})
 // WIN-SVCQC：Windows 服务配置详情（sc qc，懒加载）
 const qcDetail = ref<{ startType: string; binaryPath: string; displayName?: string; dependencies: string[]; startAccount: string } | null>(null)
 const qcLoading = ref(false)
@@ -1063,10 +1063,10 @@ async function cfgStart(mode: string) {
     qcBusy.value = false
   }
 }
-const managedDraft = ref({ path: '', args: '' })
+const managedDraft = ref({ path: '', args: '', env: '' })
 const managedSaving = ref(false)
 // r17-42：scoop 登记建议（完整安装 + 启动表命中 → 真实 exe 路径与参数预填）
-const scoopSuggestion = ref<{ path: string; args: string } | null>(null)
+const scoopSuggestion = ref<{ path: string; args: string; env: string } | null>(null)
 // r17-43：自定义覆盖字段占位按当前服务生成（端口提示现有值；目录提示 scoop 真实路径）
 const overrideCtx = computed(() => {
   const s = selected.value
@@ -1089,17 +1089,21 @@ const defaultCreds = computed(() => {
 function applyManagedDraft(id: string) {
   const reg = managedPaths.value[id]
   if (reg) {
-    managedDraft.value = { path: reg.path, args: reg.args }
+    managedDraft.value = { path: reg.path, args: reg.args, env: reg.env ?? '' }
   } else if (scoopSuggestion.value) {
-    managedDraft.value = { path: scoopSuggestion.value.path, args: scoopSuggestion.value.args }
+    managedDraft.value = {
+      path: scoopSuggestion.value.path,
+      args: scoopSuggestion.value.args,
+      env: scoopSuggestion.value.env ?? ''
+    }
   } else {
-    managedDraft.value = { path: '', args: '' }
+    managedDraft.value = { path: '', args: '', env: '' }
   }
 }
 async function loadManagedPaths() {
   if (!isWin.value) return
   try {
-    managedPaths.value = await invoke<Record<string, { path: string; args: string }>>('custom_paths_list')
+    managedPaths.value = await invoke<Record<string, { path: string; args: string; env?: string }>>('custom_paths_list')
   } catch {
     managedPaths.value = {}
   }
@@ -1112,7 +1116,7 @@ watch(
     scoopSuggestion.value = null
     if (isWin.value && id) {
       try {
-        scoopSuggestion.value = await invoke<{ path: string; args: string } | null>('scoop_launch_suggestion', { id })
+        scoopSuggestion.value = await invoke<{ path: string; args: string; env: string } | null>('scoop_launch_suggestion', { id })
       } catch {
         /* 探测失败静默 */
       }
@@ -1124,9 +1128,9 @@ watch(
 async function saveManagedPath(s: ServiceInfo) {
   managedSaving.value = true
   try {
-    await invoke<string>('custom_path_set', { id: s.id, path: managedDraft.value.path, args: managedDraft.value.args })
+    await invoke<string>('custom_path_set', { id: s.id, path: managedDraft.value.path, args: managedDraft.value.args, env: managedDraft.value.env })
     toasts.success(t('svc.managedSaved'))
-    managedDraft.value = { path: '', args: '' }
+    managedDraft.value = { path: '', args: '', env: '' }
     await loadManagedPaths()
     await services.load()
   } catch (e) {
@@ -1769,7 +1773,7 @@ onMounted(() => {
             <span class="muted" style="font-size: 12px">{{ t('svc.managedPath') }}</span>
             <span v-if="managedPaths[selected.id]" class="tag ok mono" style="font-size: 10.5px">{{ managedPaths[selected.id].path }}</span>
             <span style="flex: 1"></span>
-            <button v-if="managedPaths[selected.id]" class="btn sm danger" style="font-size: 10.5px" :disabled="managedSaving" @click="managedDraft.path = ''; managedDraft.args = ''; saveManagedPath(selected)">
+            <button v-if="managedPaths[selected.id]" class="btn sm danger" style="font-size: 10.5px" :disabled="managedSaving" @click="managedDraft.path = ''; managedDraft.args = ''; managedDraft.env = ''; saveManagedPath(selected)">
               {{ t('svc.managedClear') }}
             </button>
           </div>
@@ -1793,6 +1797,17 @@ onMounted(() => {
               style="flex: 1; min-width: 0"
               :placeholder="scoopSuggestion?.args || managedPaths[selected.id]?.args || ''"
             />
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 8px">
+            <span class="muted" style="font-size: 12px; width: 90px; flex: none">{{ t('svc.managedEnv') }}</span>
+            <textarea
+              v-model="managedDraft.env"
+              class="input mono"
+              rows="3"
+              spellcheck="false"
+              style="flex: 1; min-width: 0; font-size: 11.5px"
+              :placeholder="scoopSuggestion?.env || managedPaths[selected.id]?.env || t('svc.managedEnvPh')"
+            ></textarea>
           </div>
           <p class="muted" style="font-size: 11px; margin: 6px 0 0">{{ t('svc.managedHint') }}</p>
         </div>

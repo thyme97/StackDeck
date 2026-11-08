@@ -1736,13 +1736,13 @@ export async function mockInvoke<T>(
     case 'custom_paths_list':
       return {} as T
     case 'scoop_launch_suggestion': {
-      // r17-42：scoop 登记建议（mock 演示启动表命中的四个服务，其余 null）
+      // r17-42/r17-45：scoop 登记建议（mock 演示启动表命中的四个服务，其余 null；env 为默认注入）
       const id = String(args?.id ?? '')
       const base = 'D:\\development\\scoop\\apps'
-      if (id === 'nginx') return { path: `${base}\\nginx\\current\\nginx.exe`, args: `-p "${base}\\nginx\\current"` } as T
-      if (id === 'caddy') return { path: `${base}\\caddy\\current\\caddy.exe`, args: `run --config "${base}\\caddy\\current\\Caddyfile"` } as T
-      if (id === 'redis') return { path: `${base}\\redis\\current\\redis-server.exe`, args: '' } as T
-      if (id === 'minio') return { path: `${base}\\minio\\current\\minio.exe`, args: `server "${base}\\minio\\current\\data" --console-address ":9001"` } as T
+      if (id === 'nginx') return { path: `${base}\\nginx\\current\\nginx.exe`, args: `-p "${base}\\nginx\\current"`, env: '' } as T
+      if (id === 'caddy') return { path: `${base}\\caddy\\current\\caddy.exe`, args: `run --config "${base}\\caddy\\current\\Caddyfile"`, env: '' } as T
+      if (id === 'redis') return { path: `${base}\\redis\\current\\redis-server.exe`, args: '', env: '' } as T
+      if (id === 'minio') return { path: `${base}\\minio\\current\\minio.exe`, args: `server "${base}\\minio\\current\\data" --console-address ":9001"`, env: 'MINIO_ROOT_USER=minioadmin\nMINIO_ROOT_PASSWORD=minioadmin' } as T
       return null as T
     }
     case 'win_group_script': {

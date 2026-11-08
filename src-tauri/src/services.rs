@@ -1513,6 +1513,9 @@ struct ManagedPid {
 pub struct ManagedReg {
     pub path: String,
     pub args: String,
+    /// r17-45：启动环境变量（每行 KEY=VALUE；serde default 兼容旧登记文件）
+    #[serde(default)]
+    pub env: String,
 }
 
 #[cfg(windows)]
@@ -1555,6 +1558,40 @@ fn managed_alive_record(id: &str) -> Option<ManagedPid> {
     }
 }
 
+/// r17-45：登记环境变量解析（每行 KEY=VALUE；空行/# 注释跳过；首个 = 分割；纯函数可断言）
+#[cfg(windows)]
+fn parse_env_pairs(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| {
+            let (k, v) = l.split_once('=')?;
+            let k = k.trim().to_string();
+            if k.is_empty() {
+                None
+            } else {
+                Some((k, v.trim().to_string()))
+            }
+        })
+        .collect()
+}
+
+/// r17-45：scoop 层环境合并（win_scoop_env 默认 + 登记覆盖——同名键登记优先）
+#[cfg(windows)]
+fn scoop_env_for(def: &ServiceDef, id: &str) -> Vec<(String, String)> {
+    let mut envs: Vec<(String, String)> = crate::catalog::win_scoop_env(def.id)
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    if let Some(reg) = load_managed_paths().get(id) {
+        for (k, v) in parse_env_pairs(&reg.env) {
+            envs.retain(|(ek, _)| ek != &k);
+            envs.push((k, v));
+        }
+    }
+    envs
+}
+
 /// WIN-MANAGED：托管启动（detached 独立进程；登记层入口——读 managed_paths.json 派生 exe/args）
 #[cfg(windows)]
 fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
@@ -1568,7 +1605,7 @@ fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     let reg = paths
         .get(id)
         .ok_or_else(|| format!("{id} 未登记程序路径（服务详情页可登记）"))?;
-    managed_spawn(id, &reg.path, &reg.args, &[])
+    managed_spawn(id, &reg.path, &reg.args, parse_env_pairs(&reg.env))
 }
 
 /// WIN-MANAGED / WIN-W2b4：托管 spawn 核心（登记层与 scoop 自动派生层共用）
@@ -1578,7 +1615,7 @@ fn managed_spawn(
     id: &str,
     exe: &str,
     args: &str,
-    envs: &[(&str, &str)],
+    envs: Vec<(String, String)>,
 ) -> Result<(bool, String), String> {
     if !std::path::Path::new(exe).is_file() {
         return Err(format!("登记的程序不存在: {exe}"));
@@ -1605,7 +1642,7 @@ fn managed_spawn(
     .ok();
     // 直接 spawn exe（无 shell）；继承隐藏控制台（AllocConsole），输出走日志文件
     let mut cmd = Command::new(exe);
-    for (k, v) in envs {
+    for (k, v) in &envs {
         cmd.env(k, v);
     }
     for a in crate::util::parse_arg_tokens(args) {
@@ -1728,12 +1765,12 @@ fn scoop_managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool,
             if let Some(rec) = managed_alive_record(id) {
                 return Ok((true, format!("{id} 已在运行（pid={}）", rec.pid)));
             }
-            managed_spawn(id, &exe_s, &args, crate::catalog::win_scoop_env(def.id))
+            managed_spawn(id, &exe_s, &args, scoop_env_for(def, id))
         }
         "stop" => scoop_managed_stop(def, id),
         "restart" => {
             let _ = scoop_managed_stop(def, id);
-            managed_spawn(id, &exe_s, &args, crate::catalog::win_scoop_env(def.id))
+            managed_spawn(id, &exe_s, &args, scoop_env_for(def, id))
         }
         _ => Err(format!("scoop 托管层不支持: {verb}")),
     }
@@ -1882,7 +1919,7 @@ pub fn win_group_script(ids: Vec<String>, group_name: String) -> Result<String, 
 
 /// WIN-MANAGED：登记/更新服务程序路径与启动参数（绿色版 exe 绝对路径；args 空串=无参）
 #[tauri::command(async)]
-pub fn custom_path_set(id: String, path: String, args: String) -> Result<String, String> {
+pub fn custom_path_set(id: String, path: String, args: String, env: Option<String>) -> Result<String, String> {
     #[cfg(windows)]
     {
         if catalog::find(&id).is_none() {
@@ -1902,6 +1939,7 @@ pub fn custom_path_set(id: String, path: String, args: String) -> Result<String,
                 ManagedReg {
                     path: p,
                     args: args.trim().to_string(),
+                    env: env.unwrap_or_default().trim().to_string(),
                 },
             );
         }
@@ -1914,12 +1952,12 @@ pub fn custom_path_set(id: String, path: String, args: String) -> Result<String,
     }
     #[cfg(not(windows))]
     {
-        let _ = (id, path);
+        let _ = (id, path, env);
         Err("Windows 专有功能".into())
     }
 }
 
-/// WIN-MANAGED：全部登记（前端服务详情展示；HashMap<id, {path, args}>）
+/// WIN-MANAGED：全部登记（前端服务详情展示；HashMap<id, {path, args, env}>）
 #[tauri::command(async)]
 pub fn custom_paths_list() -> HashMap<String, ManagedReg> {
     #[cfg(windows)]
@@ -2533,6 +2571,12 @@ pub fn scoop_launch_suggestion(id: String) -> Option<serde_json::Value> {
         return Some(serde_json::json!({
             "path": exe.to_string_lossy(),
             "args": args_t.replace("{dir}", &dir.to_string_lossy()),
+            "env": crate::catalog::win_scoop_env(def.id)
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("
+"),
         }));
     }
     #[cfg(not(windows))]
@@ -2882,6 +2926,7 @@ mod tests {
             ManagedReg {
                 path: "C:\\Windows\\System32\\ping.exe".into(),
                 args: "-n 30 127.0.0.1".into(),
+                env: String::new(),
             },
         );
         save_managed_paths(&paths).unwrap();
@@ -3027,6 +3072,27 @@ mod tests {
         let mysql_i = s.find("net start").unwrap();
         let caddy_i = s.find("caddy.exe").unwrap();
         assert!(mysql_i < caddy_i);
+    }
+
+    /// r17-45：登记环境变量解析（KEY=VALUE 行 / 注释跳过 / 空 key 剔除 / 首个 = 分割）
+    #[test]
+    fn test_parse_env_pairs() {
+        let text = "MINIO_ROOT_USER=admin
+
+# 注释行
+MINIO_ROOT_PASSWORD=s3cret with spaces
+BADLINE
+ = empty key
+";
+        let pairs = parse_env_pairs(text);
+        assert_eq!(
+            pairs,
+            vec![
+                ("MINIO_ROOT_USER".to_string(), "admin".to_string()),
+                ("MINIO_ROOT_PASSWORD".to_string(), "s3cret with spaces".to_string()),
+            ]
+        );
+        assert!(parse_env_pairs("").is_empty());
     }
 
     /// WIN-SVCCFG：启动类型切换参数——四态映射 / 非法拒绝 / sc config 参数序

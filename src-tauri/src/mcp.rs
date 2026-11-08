@@ -734,10 +734,11 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let margs = args.get("args").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let menv = args.get("env").and_then(|v| v.as_str()).map(|s| s.to_string());
             if id.is_empty() {
                 return Err((-32602, "id 必填".into()));
             }
-            match crate::services::custom_path_set(id, path, margs) {
+            match crate::services::custom_path_set(id, path, margs, menv) {
                 Ok(r) => Ok(text_content(json!({ "ok": true, "output": r }))),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
