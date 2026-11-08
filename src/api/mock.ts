@@ -1735,7 +1735,16 @@ export async function mockInvoke<T>(
       return '程序路径已登记（mock）' as T
     case 'custom_paths_list':
       return {} as T
-      return {} as T
+    case 'scoop_launch_suggestion': {
+      // r17-42：scoop 登记建议（mock 演示启动表命中的四个服务，其余 null）
+      const id = String(args?.id ?? '')
+      const base = 'D:\\development\\scoop\\apps'
+      if (id === 'nginx') return { path: `${base}\\nginx\\current\\nginx.exe`, args: `-p "${base}\\nginx\\current"` } as T
+      if (id === 'caddy') return { path: `${base}\\caddy\\current\\caddy.exe`, args: `run --config "${base}\\caddy\\current\\Caddyfile"` } as T
+      if (id === 'redis') return { path: `${base}\\redis\\current\\redis-server.exe`, args: '' } as T
+      if (id === 'minio') return { path: `${base}\\minio\\current\\minio.exe`, args: `server "${base}\\minio\\current\\data" --console-address ":9001"` } as T
+      return null as T
+    }
     case 'win_group_script': {
       // WIN-MANAGED：mock 生成样例 .cmd 内容（真实版走 SCM/托管数据）
       const name = String(args?.groupName ?? '启动组')

@@ -519,6 +519,7 @@ pub fn run() {
             services::service_action,
             services::install_service,
             services::scoop_uninstall,
+            services::scoop_launch_suggestion,
             services::refresh_versions,
             services::app_info,
             services::list_versions,

@@ -556,6 +556,7 @@ textarea.input {
 
 .path-row {
   display: flex;
+  flex-wrap: wrap; /* r17-42：路径长 + 按钮多时换行排列，按钮不再溢出窗口 */
   align-items: center;
   gap: 10px;
   padding: 10px 13px;
@@ -566,9 +567,16 @@ textarea.input {
 }
 .path-row .path {
   flex: 1;
+  min-width: 0;
   font-size: 12px;
   word-break: break-all;
   user-select: text;
+}
+.path-row .btn {
+  flex-shrink: 0;
+}
+.path-row .input {
+  min-width: 0;
 }
 /* 已定义但尚未生成的路径（如 minio 首次启动前的数据目录） */
 .path-row.path-missing {

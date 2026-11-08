@@ -2505,6 +2505,35 @@ pub fn scoop_uninstall_inner(
     }
 }
 
+/// WIN-W2b4/r17-42：scoop 形态服务的登记建议（完整安装 + 启动表命中）——
+/// 返回 {path, args} 供前端登记卡预填真实路径；未装/半成品/无表项 → None
+#[tauri::command]
+pub fn scoop_launch_suggestion(id: String) -> Option<serde_json::Value> {
+    #[cfg(windows)]
+    {
+        let def = catalog::find(&id)?;
+        if !scoop_installed_set().contains(&def.id.to_ascii_lowercase()) {
+            return None;
+        }
+        let (rel_exe, args_t) = crate::catalog::win_scoop_launch(def.id)?;
+        let root = scoop_root_dir()?;
+        let dir = root.join("apps").join(def.id).join("current");
+        let exe = dir.join(rel_exe);
+        if !exe.is_file() {
+            return None;
+        }
+        return Some(serde_json::json!({
+            "path": exe.to_string_lossy(),
+            "args": args_t.replace("{dir}", &dir.to_string_lossy()),
+        }));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = id;
+        None
+    }
+}
+
 /// WIN-UNINST：scoop 卸载（流式进度同安装——卸载输出经事件回传前端进度弹窗）
 #[tauri::command(async)]
 pub async fn scoop_uninstall(
@@ -2512,8 +2541,7 @@ pub async fn scoop_uninstall(
     state: State<'_, AppState>,
     id: String,
     formula: Option<String>,
-) -> Result<serde_json::Value, String> {
-    let app2 = app.clone();
+) -> Result<serde_json::Value, String> {    let app2 = app.clone();
     let id2 = id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let r = scoop_uninstall_inner(&id2, formula);

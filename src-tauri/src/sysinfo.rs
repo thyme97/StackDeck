@@ -236,7 +236,12 @@ fn read_memory() -> (Option<u64>, Option<u64>) {
             .output()
             .ok();
         match out {
-            Some(o) => parse_cim_os_csv(&String::from_utf8_lossy(&o.stdout)),
+            // r17-42 修复：parse_cim_os_csv 返回 (total, used)，调用方约定 (used, total)——
+            // 原直接透传致两字段互换（主页内存恒 100%+ 实测 127.8%：17.0GB 当已用/13.3GB 当总量）
+            Some(o) => {
+                let (total, used) = parse_cim_os_csv(&String::from_utf8_lossy(&o.stdout));
+                (used, total)
+            }
             None => (None, None),
         }
     }

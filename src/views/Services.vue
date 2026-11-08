@@ -1065,6 +1065,18 @@ async function cfgStart(mode: string) {
 }
 const managedDraft = ref({ path: '', args: '' })
 const managedSaving = ref(false)
+// r17-42：scoop 登记建议（完整安装 + 启动表命中 → 真实 exe 路径与参数预填）
+const scoopSuggestion = ref<{ path: string; args: string } | null>(null)
+function applyManagedDraft(id: string) {
+  const reg = managedPaths.value[id]
+  if (reg) {
+    managedDraft.value = { path: reg.path, args: reg.args }
+  } else if (scoopSuggestion.value) {
+    managedDraft.value = { path: scoopSuggestion.value.path, args: scoopSuggestion.value.args }
+  } else {
+    managedDraft.value = { path: '', args: '' }
+  }
+}
 async function loadManagedPaths() {
   if (!isWin.value) return
   try {
@@ -1072,7 +1084,24 @@ async function loadManagedPaths() {
   } catch {
     managedPaths.value = {}
   }
+  applyManagedDraft(selected.value?.id ?? '')
 }
+// r17-42：切换服务时登记卡按服务重置（原草稿跨选择保留——用户看到 redis 配置串台）
+watch(
+  () => selected.value?.id,
+  async (id) => {
+    scoopSuggestion.value = null
+    if (isWin.value && id) {
+      try {
+        scoopSuggestion.value = await invoke<{ path: string; args: string } | null>('scoop_launch_suggestion', { id })
+      } catch {
+        /* 探测失败静默 */
+      }
+    }
+    applyManagedDraft(id ?? '')
+  },
+  { immediate: true }
+)
 async function saveManagedPath(s: ServiceInfo) {
   managedSaving.value = true
   try {
@@ -1289,41 +1318,7 @@ onMounted(() => {
       <div v-if="!selected.installed && selected.kind === 'service'" class="muted" style="margin-bottom: 12px">
         {{ isWin ? t('svc.notInstalledHintWin') : t('svc.notInstalledHint') }}
       </div>
-      <!-- WIN-MANAGED：绿色版程序路径登记（登记后 installed=true，启停走托管） -->
-      <div v-if="isWin && selected.kind === 'service'" class="card" style="margin-bottom: 12px; padding: 10px 14px">
-        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
-          <span class="muted" style="font-size: 12px">{{ t('svc.managedPath') }}</span>
-          <span v-if="managedPaths[selected.id]" class="tag ok mono" style="font-size: 10.5px">{{ managedPaths[selected.id].path }}</span>
-          <span style="flex: 1"></span>
-          <button v-if="managedPaths[selected.id]" class="btn sm danger" style="font-size: 10.5px" :disabled="managedSaving" @click="managedDraft.path = ''; managedDraft.args = ''; saveManagedPath(selected)">
-            {{ t('svc.managedClear') }}
-          </button>
-        </div>
-        <div style="display: flex; gap: 8px; margin-top: 8px">
-          <input
-            v-model="managedDraft.path"
-            class="input mono"
-            style="flex: 1"
-            :placeholder="managedPaths[selected.id]?.path || t('svc.managedPathPh')"
-          />
-          <button class="btn sm primary" :disabled="managedSaving || !managedDraft.path.trim()" @click="saveManagedPath(selected)">
-            <span v-if="managedSaving" class="spin"></span>
-            {{ t('common.save') }}
-          </button>
-        </div>
-        <div style="display: flex; gap: 8px; margin-top: 8px">
-          <span class="muted" style="font-size: 12px; width: 90px; flex: none">{{ t('svc.managedArgs') }}</span>
-          <input
-            v-model="managedDraft.args"
-            class="input mono"
-            style="flex: 1"
-            :placeholder="managedPaths[selected.id]?.args || '--port 6379'"
-            @focus="managedDraft.path = managedDraft.path || managedPaths[selected.id]?.path || ''"
-          />
-        </div>
-        <p class="muted" style="font-size: 11px; margin: 6px 0 0">{{ t('svc.managedHint') }}</p>
-      </div>
-      <div v-else-if="selected.kind === 'runtime'" class="muted" style="margin-bottom: 12px">
+      <div v-if="selected.kind === 'runtime'" class="muted" style="margin-bottom: 12px">
         {{ t('svc.runtimeHint') }}
       </div>
 
@@ -1732,6 +1727,40 @@ onMounted(() => {
 
       <!-- 自定义覆盖（按服务 schema 渲染字段） -->
       <div v-else-if="tab === 'custom'">
+        <!-- WIN-MANAGED（r17-42 移入自定义页）：绿色版程序路径登记（登记后 installed=true，启停走托管）；
+             scoop 完整安装且启动表命中时预填真实 exe 路径与参数 -->
+        <div v-if="isWin && selected.kind === 'service'" class="card" style="margin-bottom: 14px; padding: 10px 14px">
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+            <span class="muted" style="font-size: 12px">{{ t('svc.managedPath') }}</span>
+            <span v-if="managedPaths[selected.id]" class="tag ok mono" style="font-size: 10.5px">{{ managedPaths[selected.id].path }}</span>
+            <span style="flex: 1"></span>
+            <button v-if="managedPaths[selected.id]" class="btn sm danger" style="font-size: 10.5px" :disabled="managedSaving" @click="managedDraft.path = ''; managedDraft.args = ''; saveManagedPath(selected)">
+              {{ t('svc.managedClear') }}
+            </button>
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 8px">
+            <input
+              v-model="managedDraft.path"
+              class="input mono"
+              style="flex: 1; min-width: 0"
+              :placeholder="scoopSuggestion?.path || managedPaths[selected.id]?.path || t('svc.managedPathPh')"
+            />
+            <button class="btn sm primary" :disabled="managedSaving || !managedDraft.path.trim()" @click="saveManagedPath(selected)">
+              <span v-if="managedSaving" class="spin"></span>
+              {{ t('common.save') }}
+            </button>
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 8px">
+            <span class="muted" style="font-size: 12px; width: 90px; flex: none">{{ t('svc.managedArgs') }}</span>
+            <input
+              v-model="managedDraft.args"
+              class="input mono"
+              style="flex: 1; min-width: 0"
+              :placeholder="scoopSuggestion?.args || managedPaths[selected.id]?.args || ''"
+            />
+          </div>
+          <p class="muted" style="font-size: 11px; margin: 6px 0 0">{{ t('svc.managedHint') }}</p>
+        </div>
         <p class="muted" style="font-size: 12px; margin-bottom: 12px">{{ t('svc.customHint') }}</p>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px">
           <div v-for="f in overrideFields(selected.id)" :key="f.key">
