@@ -32,6 +32,12 @@
 - [ ] 新建/编辑变量真实 setx：保存后重开应用确认持久化（mock 已验 ✓；真实链路 setx→reg query→delete 已验 ✓）
 - [ ] PATH 等保护名单变量：编辑/删除按钮应报「系统关键变量，禁止编辑/删除」
 
+## 服务页（r17-36 W2b4 scoop 一键启停余项）
+
+- [ ] caddy 真机启停：下载恢复后 scoop install caddy → 服务页启动/停止（nginx 已实测 ✓；caddy 表项 `run --config "{dir}\Caddyfile"` 待验——需先放一个 Caddyfile）
+- [ ] GUI 全链复测：服务页 nginx 安装 → 启动 → 状态变绿（started/running）→ 停止（r36 为 MCP/后端实测，GUI 按钮链路待用户复测）
+- [ ] 无表项 scoop 服务（如 mysql）点启动应显示登记卡引导文案（非 SCM 报错）
+
 ## 环境依赖项（不装重型服务则跳过）
 
 - [ ] E 组：scoop install sqlite 后 SQLite 工具实测（scoop 本机未装）

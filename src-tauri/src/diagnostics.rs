@@ -1465,7 +1465,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[test]
     fn test_parse_df_free() {
         // df -k 格式（mac）：表头 + 数据行第 4 列 KB
         let df = "Filesystem  1024-blocks  Used Available Capacity iused\n/dev/disk1s1  976762584  700000000  200000000    78%       5  \n";
@@ -1478,6 +1477,7 @@ mod tests {
         assert_eq!(parse_df_free("not-a-number\n"), None);
     }
 
+    #[test]
     fn test_is_cleanable_report() {
         assert!(is_cleanable_report("checkup-20261101.md"));
         assert!(is_cleanable_report("auto-checkup-20261101.md"));

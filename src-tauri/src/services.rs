@@ -1460,7 +1460,7 @@ fn tasklist_image_set() -> std::collections::HashSet<String> {
         .unwrap_or_default();
     crate::ports::parse_tasklist_rows(&table)
         .into_iter()
-        .map(|(_, image, _)| image.trim_end_matches(".exe").to_ascii_lowercase())
+        .map(|(_, image, _)| image.to_ascii_lowercase().trim_end_matches(".exe").to_string())
         .collect()
 }
 
@@ -1529,7 +1529,7 @@ fn save_managed_pids(m: &HashMap<String, ManagedPid>) -> Result<(), String> {
     std::fs::write(managed_pids_file(), json).map_err(|e| e.to_string())
 }
 
-/// WIN-MANAGED：托管启动（detached 独立进程；输出重定向 logs\<id>.log；pid 落盘；登记 args 按空白切分传入）
+/// WIN-MANAGED：托管启动（detached 独立进程；登记层入口——读 managed_paths.json 派生 exe/args）
 #[cfg(windows)]
 fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     let _ = def; // 预留：按 def.id 关联 catalog 默认参数
@@ -1537,8 +1537,14 @@ fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     let reg = paths
         .get(id)
         .ok_or_else(|| format!("{id} 未登记程序路径（服务详情页可登记）"))?;
-    let exe = reg.path.clone();
-    if !std::path::Path::new(&exe).is_file() {
+    managed_spawn(id, &reg.path, &reg.args)
+}
+
+/// WIN-MANAGED / WIN-W2b4：托管 spawn 核心（登记层与 scoop 自动派生层共用）
+/// exe 存在校验 + 日志重定向 logs\<id>.log + pid 落盘（managed_pids.json，stop 侧映像校验防误杀）
+#[cfg(windows)]
+fn managed_spawn(id: &str, exe: &str, args: &str) -> Result<(bool, String), String> {
+    if !std::path::Path::new(exe).is_file() {
         return Err(format!("登记的程序不存在: {exe}"));
     }
     let data = crate::mcp_data_dir();
@@ -1562,16 +1568,18 @@ fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     )
     .ok();
     // 直接 spawn exe（无 shell）；继承隐藏控制台（AllocConsole），输出走日志文件
-    let mut cmd = Command::new(&exe);
-    for a in crate::util::parse_arg_tokens(&reg.args) {
+    let mut cmd = Command::new(exe);
+    for a in crate::util::parse_arg_tokens(args) {
         cmd.arg(a);
     }
     cmd.stdout(std::process::Stdio::from(log_file.try_clone().map_err(|e| e.to_string())?))
         .stderr(std::process::Stdio::from(log_file_err));
     let child = cmd.spawn().map_err(|e| format!("启动失败: {e}"))?;
-    let image = std::path::Path::new(&exe)
+    // r17-36：写入侧归一（小写 + 剥 .exe）——与 tasklist 映像比对/前端语义一致
+    let image = std::path::Path::new(exe)
         .file_name()
         .map(|f| f.to_string_lossy().to_ascii_lowercase())
+        .map(|s| s.trim_end_matches(".exe").to_string())
         .unwrap_or_default();
     let mut pids = load_managed_pids();
     pids.insert(
@@ -1598,12 +1606,16 @@ fn managed_stop(id: &str) -> Result<(bool, String), String> {
         .output()
         .map_err(|e| format!("执行失败: {e}"))?;
     let table = String::from_utf8_lossy(&out.stdout);
+    // r17-36 修复：映像比对两侧归一（先小写再剥 .exe）——tasklist 对隐藏窗口派生进程返回
+    // 大写映像（PING.EXE 实测），大小写敏感剥壳失效 → 恒判「PID 复用」→ 停止只清记录不杀进程
     let image_now = crate::ports::parse_tasklist_rows(&table)
         .into_iter()
         .find(|(pid, _, _)| *pid == rec.pid)
-        .map(|(_, image, _)| image.trim_end_matches(".exe").to_ascii_lowercase());
+        .map(|(_, image, _)| image.to_ascii_lowercase());
+    let rec_img = rec.image.to_ascii_lowercase();
     match image_now {
-        Some(img) if img == rec.image => {}
+        Some(img) if img.trim_end_matches(".exe") == rec_img.trim_end_matches(".exe") => {}
+        Some(img) if img == rec_img => {}
         Some(img) => {
             pids.remove(id);
             save_managed_pids(&pids).ok();
@@ -1647,6 +1659,76 @@ fn managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, Strin
         }
         _ => Err(format!("托管层不支持: {verb}")),
     }
+}
+
+/// WIN-W2b4（r17-36）：scoop 形态服务进程级启停（SCM 未注册时兜底，nginx/caddy 等绿色形态）
+/// start：catalog::win_scoop_launch 表派生 apps/<id>/current/<exe> + 参数模板（{dir}=current
+/// 目录），复用托管 spawn 核心（日志重定向 + pid 落盘）；stop/restart：托管层同款
+/// （pid + 映像校验 taskkill 树）。表无该服务或 exe 缺失 → Err（调用方回落 SCM 后端文案）。
+#[cfg(windows)]
+fn scoop_managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, String), String> {
+    let Some((rel_exe, args_t)) = crate::catalog::win_scoop_launch(def.id) else {
+        return Err(format!("{id} 暂无 scoop 一键启动参数（win_scoop_launch 无表项）"));
+    };
+    let root = scoop_root_dir().ok_or("无法定位 scoop 根目录（SCOOP/HOME 均未设置）")?;
+    let dir = root.join("apps").join(def.id).join("current");
+    let exe = dir.join(rel_exe);
+    if !exe.is_file() {
+        return Err(format!(
+            "scoop 目录缺少 {rel_exe}（{} 未安装或形态不同）",
+            dir.display()
+        ));
+    }
+    let args = args_t.replace("{dir}", &dir.to_string_lossy());
+    let exe_s = exe.to_string_lossy().into_owned();
+    match verb {
+        "start" => managed_spawn(id, &exe_s, &args),
+        "stop" => scoop_managed_stop(def, id),
+        "restart" => {
+            let _ = scoop_managed_stop(def, id);
+            managed_spawn(id, &exe_s, &args)
+        }
+        _ => Err(format!("scoop 托管层不支持: {verb}")),
+    }
+}
+
+/// WIN-W2b4：scoop 服务清扫停止——托管 pid 记录杀 + 命令行标记清扫兜底。
+/// nginx/Windows 实测：初始进程 spawn 真实 master+worker 对后自行退出，taskkill /T
+/// 对已死 pid 是空操作（报「已停止」但存活对仍在）——按 CommandLine 含 apps/<id>/current
+/// 前缀圈定本工具派生的实例逐一 Stop-Process（用户自起的不带该标记，不误杀）。
+#[cfg(windows)]
+fn scoop_managed_stop(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
+    let (pid_ok, pid_msg) = managed_stop(id).unwrap_or_else(|e| (false, e));
+    let Some((rel_exe, _)) = crate::catalog::win_scoop_launch(def.id) else {
+        return Ok((pid_ok, pid_msg));
+    };
+    let root = scoop_root_dir().ok_or("无法定位 scoop 根目录（SCOOP/HOME 均未设置）")?;
+    let dir = root.join("apps").join(def.id).join("current");
+    let exe = std::path::Path::new(rel_exe)
+        .file_name()
+        .map(|f| f.to_string_lossy().replace('\'', "''"))
+        .unwrap_or_default();
+    let marker = dir.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "$ps = Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | Where-Object {{ $_.CommandLine -ne $null -and $_.CommandLine.ToLower().Contains('{marker}') }}; $n = ($ps | Measure-Object).Count; $ps | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; Write-Output $n"
+    );
+    let out = Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .output()
+        .map_err(|e| format!("清扫执行失败: {e}"))?;
+    let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+    let swept: u32 = text
+        .trim()
+        .lines()
+        .last()
+        .and_then(|l| l.trim().parse().ok())
+        .unwrap_or(0);
+    let msg = if swept > 0 {
+        format!("已停止（清扫 {swept} 个实例；{pid_msg}）")
+    } else {
+        pid_msg
+    };
+    Ok((pid_ok || swept > 0, msg))
 }
 
 /// WIN-MANAGED：启动组导出脚本构造（纯函数，可断言）——总览页「导出启动组」Windows 分支
@@ -1900,11 +1982,30 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
         _ => return Err(format!("不支持的操作: {action}")),
     };
     // WIN-MANAGED：登记了托管路径的服务走进程托管（绿色版），其余走 SCM/brew 后端
+    // W2b4（r17-36）：SCM 未注册且 scoop 已装（shim 探测命中）→ scoop 进程级托管兜底；
+    // 无启动表项的服务（如 mysql 需 datadir 初始化）给出登记卡引导文案
     #[cfg(windows)]
     let (ok, output) = if load_managed_paths().contains_key(id) {
         managed_action(def, id, verb)?
     } else {
-        service_backend().action(def, verb)?
+        let scm_name = crate::catalog::win_scm_name(def.id)
+            .or_else(|| def.brew.first().copied())
+            .unwrap_or(def.id)
+            .to_string();
+        let q = run_sc(&["query", &scm_name]).unwrap_or_default();
+        let scm_found = !q.trim().is_empty() && !q.contains("1060");
+        match crate::catalog::win_presence_with(scm_found, def) {
+            crate::catalog::WinPresence::ScoopShim(_) => {
+                if crate::catalog::win_scoop_launch(def.id).is_some() {
+                    scoop_managed_action(def, id, verb)?
+                } else {
+                    return Err(format!(
+                        "{id} 已由 scoop 安装（无 SCM 注册）；一键启动暂未适配该服务，可在服务详情登记程序路径后启动"
+                    ));
+                }
+            }
+            _ => service_backend().action(def, verb)?,
+        }
     };
     #[cfg(not(windows))]
     let (ok, output) = service_backend().action(def, verb)?;
@@ -2147,13 +2248,20 @@ pub async fn install_service(
         let script = build_win_install_script(&formula, scoop_ps1.as_deref());
         #[cfg(not(windows))]
         let script = build_install_script(&brew_s, &formula);
-        let (prog, shell_arg): (&str, &str) = if cfg!(windows) {
-            ("powershell", "-Command")
+        // r17-36：-ExecutionPolicy Bypass 进程级放行（不改系统策略）——scoop shim 即 scoop.ps1
+        // 脚本文件，Restricted 执行策略下 spawn 的 powershell 默认拒绝运行（用户报告
+        // 「nginx 等服务安装一直失败」根因）；scoop 代装（run_scoop_setup）此前已带同参数
+        let (prog, shell_args): (&str, &[&str]) = if cfg!(windows) {
+            (
+                "powershell",
+                &["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"],
+            )
         } else {
-            ("/bin/sh", "-c")
+            ("/bin/sh", &["-c"])
         };
         let child = Command::new(prog)
-            .args([shell_arg, &script])
+            .args(shell_args)
+            .arg(&script)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null()) // 已被脚本 2>&1 并入 stdout
             .spawn();
@@ -2674,8 +2782,6 @@ mod tests {
         assert!(mysql_i < caddy_i);
     }
 
-    /// WIN-ScoopSetup：代装脚本构造——SCOOP 持久化 / 双源 fallback / 空目录=官方默认
-    #[test]
     /// WIN-SVCCFG：启动类型切换参数——四态映射 / 非法拒绝 / sc config 参数序
     #[test]
     fn test_build_sc_config_args() {
@@ -2690,6 +2796,8 @@ mod tests {
         assert!(build_sc_config_args("X", "").is_err());
     }
 
+    /// WIN-ScoopSetup：代装脚本构造——SCOOP 持久化 / 双源 fallback / 空目录=官方默认
+    #[test]
     fn test_build_scoop_setup_script() {
         // 自定义目录：SCOOP 用户变量持久化 + -ScoopDir 参数 + 官方源（失败自动 gitee）
         let s = build_scoop_setup_script(Some("D:\\scoop"), false);

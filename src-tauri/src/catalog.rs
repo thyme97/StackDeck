@@ -39,7 +39,8 @@ pub enum Kind {
 
 /// WIN-W2b：Windows SCM 服务名映射（id → SCM 服务名；未列出则 ScmBackend 回退 brew 名）。
 /// 初版为发行版默认安装名（MySQL MSI=MySQL80 等），由 Windows 实测报告回填修正。
-#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
+/// r17-36 W2b4 转正：services::service_action_inner / build_catalog / win_group_script 运行时调用
+#[cfg_attr(not(windows), allow(dead_code))] // mac 构建无调用点（调用全在 cfg(windows) 块）
 pub fn win_scm_name(id: &str) -> Option<&'static str> {
     match id {
         "mysql" => Some("MySQL80"),
@@ -50,19 +51,31 @@ pub fn win_scm_name(id: &str) -> Option<&'static str> {
     }
 }
 
-/// WIN-W2b3：scoop shim 可执行文件探测（SCOOP 环境变量 → HOME → USERPROFILE 三级回退）
-/// 纯函数层：运行时接线（ScmBackend 未装 SCM 时的备选启动路径）待 Windows 实测数据后启用
-#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
+/// WIN-W2b3：scoop shim 可执行文件探测（SCOOP 环境变量 → 注册表用户 SCOOP → HOME → USERPROFILE 回退）
+/// r17-36 加注册表直读：代装完（变量写注册表）本进程 env 未刷新时探测不假阴（与 services::scoop_root_dir 同链）
+/// r17-36 W2b4 转正：win_presence_with 运行时接线（services::service_action_inner 调用）
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn scoop_shim_path(name: &str) -> Option<std::path::PathBuf> {
     let base = std::env::var("SCOOP")
         .ok()
-        .map(|s| std::path::PathBuf::from(s).join("shims"))
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            #[cfg(windows)]
+            {
+                crate::util::registry_user_env("SCOOP").map(std::path::PathBuf::from)
+            }
+            #[cfg(not(windows))]
+            {
+                None
+            }
+        })
         .or_else(|| {
             std::env::var("HOME")
                 .or_else(|_| std::env::var("USERPROFILE"))
                 .ok()
-                .map(|h| std::path::PathBuf::from(h).join("scoop").join("shims"))
-        })?;
+                .map(|h| std::path::PathBuf::from(h).join("scoop"))
+        })
+        .map(|r| r.join("shims"))?;
     let p = base.join(format!("{name}.exe"));
     if p.is_file() {
         Some(p)
@@ -72,7 +85,7 @@ pub fn scoop_shim_path(name: &str) -> Option<std::path::PathBuf> {
 }
 
 /// WIN-W2b3：Windows 服务存在形态（SCM 服务 / scoop shim / 未安装）
-#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq)]
 pub enum WinPresence {
     /// SCM 服务名（sc query 可控）
@@ -85,7 +98,7 @@ pub enum WinPresence {
 
 /// WIN-W2b3：结构化判定（SCM 名映射优先，未命中且 shim 存在则 scoop 形态）
 /// SCM 查询本身需 Windows 运行时——查询结果由调用方传入（本函数保持纯函数可测）
-#[allow(dead_code)] // TODO(W2b4 接线后移除)：数据层先于运行时启用，两平台暂时均无调用点
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn win_presence_with(scm_query_found: bool, def: &ServiceDef) -> WinPresence {
     if scm_query_found {
         let name = win_scm_name(def.id)
@@ -98,6 +111,22 @@ pub fn win_presence_with(scm_query_found: bool, def: &ServiceDef) -> WinPresence
             .map(WinPresence::ScoopShim)
             .unwrap_or(WinPresence::None),
         None => WinPresence::None,
+    }
+}
+
+/// WIN-W2b4（r17-36）：scoop 形态服务的进程级启动参数表
+/// 返回 (exe 相对 apps/<id>/current 的路径, 参数模板)；模板中 {dir} = current 目录绝对路径。
+/// exe 缺省取同名（<id>.exe）由 services 层兜底；无表项的服务（mysql 等需 datadir 初始化）
+/// 不进一键启动，回落 SCM/登记卡路径。
+/// 实测数据：nginx（-p 前缀指向 persist 后的 conf/logs）、caddy（--config 显式指定）；
+/// redis 为 main bucket 便携版常识形态，待装机实测后校准。
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn win_scoop_launch(id: &str) -> Option<(&'static str, &'static str)> {
+    match id {
+        "nginx" => Some(("nginx.exe", "-p \"{dir}\"")),
+        "caddy" => Some(("caddy.exe", "run --config \"{dir}\\Caddyfile\"")),
+        "redis" => Some(("redis-server.exe", "")),
+        _ => None,
     }
 }
 
@@ -777,6 +806,23 @@ mod w2b3_tests {
             win_presence_with(true, &d),
             WinPresence::Scm("Memurai".to_string())
         );
+    }
+
+    /// W2b4（r17-36）：scoop 启动参数表——实测三项 + 未适配项 None
+    #[test]
+    fn test_win_scoop_launch_table() {
+        let (exe, args) = win_scoop_launch("nginx").unwrap();
+        assert_eq!(exe, "nginx.exe");
+        assert_eq!(args, "-p \"{dir}\"");
+        let (exe, args) = win_scoop_launch("caddy").unwrap();
+        assert_eq!(exe, "caddy.exe");
+        assert_eq!(args, "run --config \"{dir}\\Caddyfile\"");
+        let (exe, args) = win_scoop_launch("redis").unwrap();
+        assert_eq!(exe, "redis-server.exe");
+        assert_eq!(args, "");
+        // 需 datadir 初始化的服务不进一键启动（回落 SCM/登记卡）
+        assert_eq!(win_scoop_launch("mysql"), None);
+        assert_eq!(win_scoop_launch("nonexistent"), None);
     }
 }
 
