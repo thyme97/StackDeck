@@ -985,9 +985,11 @@ async function startInstall(s: ServiceInfo, formula?: string) {
   } catch (e) {
     installDone.value = false
     // WIN-ScoopSetup：scoop 缺失（后端 SCOOP_SETUP_REQUIRED 标记）→ 弹「一键安装 scoop」代装窗，装完自动重试
+    // r17-35 修复：installTarget 置空关闭底下的安装弹窗——否则遮罩关掉代装窗后安装弹窗仍挂在后面
     const msg = errText(e)
     if (isWin.value && msg.includes('SCOOP_SETUP_REQUIRED')) {
       pendingInstall.value = { id: s.id, formula: formula ?? null }
+      installTarget.value = null
       showScoopSetup.value = true
       installLogs.value = []
       return

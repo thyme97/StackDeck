@@ -1925,11 +1925,13 @@ pub fn build_win_install_script(pkg: &str, scoop_ps1: Option<&str>) -> String {
     }
 }
 
-/// WIN-ScoopSetup：scoop 根目录定位（SCOOP 环境变量 → HOME\scoop → USERPROFILE\scoop；目录可不存在）
+/// WIN-ScoopSetup：scoop 根目录定位（SCOOP 环境变量 → 注册表用户 SCOOP → HOME\scoop → USERPROFILE\scoop）
+/// r17-35 加注册表直读：代装完（变量写注册表）本进程 env 未刷新的场景
 #[cfg(windows)]
 fn scoop_root_dir() -> Option<std::path::PathBuf> {
     std::env::var("SCOOP")
         .ok()
+        .or_else(|| crate::util::registry_user_env("SCOOP"))
         .map(std::path::PathBuf::from)
         .or_else(|| {
             std::env::var("HOME")
@@ -1954,36 +1956,87 @@ fn scoop_installed_set() -> std::collections::HashSet<String> {
 }
 
 /// WIN-ScoopSetup：scoop 代装脚本构造（纯函数，可断言；双源：官方失败自动 gitee 镜像）
-/// dir 指定时持久化 SCOOP 用户变量（免提权，用户级安装语义）
+/// dir 指定时持久化 SCOOP 用户变量 + 以 -ScoopDir 参数传入安装器（官方与 gitee 脚本同签名）
 pub fn build_scoop_setup_script(dir: Option<&str>, gitee: bool) -> String {
     let ps_quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
-    let lines: Vec<String> = vec![
-        "$ErrorActionPreference = 'Stop'".into(),
-        match dir {
-            Some(d) if !d.trim().is_empty() => {
-                let q = ps_quote(d.trim());
-                format!(
-                    "[Environment]::SetEnvironmentVariable('SCOOP',{q},'User'); $env:SCOOP={q}"
-                )
-            }
-            _ => String::new(),
-        },
-        if gitee {
-            "iex (irm 'https://gitee.com/scoop-installer/install/raw/main/install.ps1')".into()
+    const OFFICIAL: &str = "https://get.scoop.sh";
+    // r17-35 修正：gitee 镜像分支为 master（raw/main 404）
+    const GITEE: &str = "https://gitee.com/scoop-installer/install/raw/master/install.ps1";
+    let mut lines: Vec<String> = vec!["$ErrorActionPreference = 'Stop'".into()];
+    if let Some(d) = dir {
+        if !d.trim().is_empty() {
+            let q = ps_quote(d.trim());
+            lines.push(format!(
+                "[Environment]::SetEnvironmentVariable('SCOOP',{q},'User'); $env:SCOOP={q}"
+            ));
+        }
+    }
+    let install_param = match dir {
+        Some(d) if !d.trim().is_empty() => format!(" -ScoopDir {}", ps_quote(d.trim())),
+        _ => String::new(),
+    };
+    let run = |url: &str| -> String {
+        if install_param.is_empty() {
+            format!("iex (irm {})", ps_quote(url))
         } else {
-            "try { iex (irm 'https://get.scoop.sh') } catch { iex (irm 'https://gitee.com/scoop-installer/install/raw/main/install.ps1') }".into()
-        },
-    ];
-    lines.into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("; ")
+            format!("iex \"& {{$(irm {})}}{}\"", ps_quote(url), install_param)
+        }
+    };
+    lines.push(if gitee {
+        run(GITEE)
+    } else {
+        format!("try {{ {} }} catch {{ {} }}", run(OFFICIAL), run(GITEE))
+    });
+    lines.join("; ")
+}
+
+/// WIN-ScoopSetup：目标目录就绪检查——已装则跳过；空/不存在放行；上次失败残留（仅 scoop 骨架子项）清理；其他非空报错
+#[cfg(windows)]
+fn ensure_scoop_target(target: &std::path::Path) -> Result<String, String> {
+    if target.join("shims").join("scoop.ps1").is_file() {
+        return Ok(format!("scoop 已存在于 {}（跳过安装）", target.display()));
+    }
+    if !target.exists() {
+        return Ok(String::new()); // 新目录，安装器自行创建
+    }
+    let entries: Vec<String> = match std::fs::read_dir(target) {
+        Ok(rd) => rd
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+            .collect(),
+        Err(e) => return Err(format!("读取目录失败: {e}")),
+    };
+    if entries.is_empty() {
+        return Ok(String::new()); // 空目录，安装器接受
+    }
+    const KNOWN: [&str; 6] = ["apps", "buckets", "cache", "persist", "shims", "workspace"];
+    if entries.iter().all(|e| KNOWN.contains(&e.as_str())) {
+        // 上次失败安装的 scoop 骨架残留 → 清理后重装（内容均由安装器生成，无用户数据）
+        std::fs::remove_dir_all(target).map_err(|e| format!("清理上次失败残留失败: {e}"))?;
+        return Ok(format!("已清理上次失败残留 {}；", target.display()));
+    }
+    Err(format!(
+        "所选目录 {} 已存在且非空（非 scoop 残留）——请换一个空目录，或改用官方默认",
+        target.display()
+    ))
 }
 
 /// WIN-ScoopSetup：代装 scoop（用户级免提权；dir 由前端选择，空 = 官方默认 %USERPROFILE%\scoop）
-/// 装完验证 shims\scoop.ps1 存在；返回执行输出供前端展示
+/// 装完验证 <目标>\shims\scoop.ps1 存在；返回执行输出供前端展示
 #[tauri::command(async)]
 #[allow(clippy::needless_return)]
 pub fn scoop_setup(dir: Option<String>, gitee: Option<bool>) -> Result<String, String> {
     #[cfg(windows)]
     {
+        // 校验用所选目录（r17-35 修正：原 scoop_root_dir() 读父进程 env——
+        // 自定义目录时 SCOOP 变量由子进程/注册表设置，父进程读不到 → 假失败）
+        let dir_s = dir.clone().filter(|d| !d.trim().is_empty());
+        let target: std::path::PathBuf = dir_s
+            .as_deref()
+            .map(std::path::PathBuf::from)
+            .or_else(scoop_root_dir)
+            .ok_or_else(|| "无法定位 scoop 目标目录（HOME/USERPROFILE 均未设置）".to_string())?;
+        let pre = ensure_scoop_target(&target)?;
         let script = build_scoop_setup_script(dir.as_deref(), gitee.unwrap_or(false));
         let out = std::process::Command::new("powershell")
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
@@ -1991,12 +2044,11 @@ pub fn scoop_setup(dir: Option<String>, gitee: Option<bool>) -> Result<String, S
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
         let (errt, _, _) = encoding_rs::GBK.decode(&out.stderr);
-        let shim_ok = scoop_root_dir()
-            .map(|r| r.join("shims").join("scoop.ps1").is_file())
-            .unwrap_or(false);
+        let shim_ok = target.join("shims").join("scoop.ps1").is_file();
         if shim_ok && out.status.success() {
             Ok(format!(
-                "scoop 安装成功{}\n{}",
+                "{}scoop 安装成功{}\n{}",
+                pre,
                 dir.as_deref()
                     .filter(|d| !d.trim().is_empty())
                     .map(|d| format!("（SCOOP={d}）"))
@@ -2639,14 +2691,20 @@ mod tests {
     }
 
     fn test_build_scoop_setup_script() {
-        // 自定义目录：SCOOP 用户变量持久化 + 官方源（失败自动 gitee）
+        // 自定义目录：SCOOP 用户变量持久化 + -ScoopDir 参数 + 官方源（失败自动 gitee）
         let s = build_scoop_setup_script(Some("D:\\scoop"), false);
         assert!(s.contains("SetEnvironmentVariable('SCOOP','D:\\scoop','User')"), "{s}");
+        assert!(s.contains("-ScoopDir 'D:\\scoop'"), "{s}");
         assert!(s.contains("get.scoop.sh") && s.contains("gitee.com"), "{s}");
-        // gitee 直连源
+        // r17-35：gitee 镜像分支为 master（raw/main 404）
+        assert!(s.contains("gitee.com/scoop-installer/install/raw/master/install.ps1"), "{s}");
+        assert!(!s.contains("raw/main/install.ps1"), "{s}");
+        // gitee 直连源（raw/master）
         let g = build_scoop_setup_script(None, true);
-        assert!(g.contains("gitee.com/scoop-installer/install"), "{g}");
+        assert!(g.contains("gitee.com/scoop-installer/install/raw/master/install.ps1"), "{g}");
         assert!(!g.contains("get.scoop.sh"), "{g}");
+        // 无目录：无 -ScoopDir 参数
+        assert!(!build_scoop_setup_script(None, false).contains("-ScoopDir"));
         // PS 单引号转义
         let q = build_scoop_setup_script(Some("C:\\O'Brien"), false);
         assert!(q.contains("'C:\\O''Brien'"), "{q}");

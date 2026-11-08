@@ -85,12 +85,15 @@ pub fn find_binary(name: &str, force: bool) -> Option<PathBuf> {
         }
     }
     let mut found = None;
-    // WIN-VER1：Windows 目录表追加动态源（scoop shims 双路径 + winget Links）——
-    // SEARCH_DIRS 为静态表无法含环境变量路径
+    // WIN-VER1 + r17-35：Windows 目录表追加动态源（scoop shims 双路径 + winget Links + 注册表用户 PATH）
+    // SEARCH_DIRS 为静态表无法含环境变量路径；注册表直读解决「scoop/PATH 刚装完、本进程 env 未刷新」staleness
     #[cfg(windows)]
     let win_extra: Vec<PathBuf> = {
         let mut v = Vec::new();
-        if let Ok(s) = std::env::var("SCOOP") {
+        if let Some(s) = std::env::var("SCOOP")
+            .ok()
+            .or_else(|| registry_user_env("SCOOP"))
+        {
             v.push(PathBuf::from(s).join("shims"));
         }
         if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
@@ -98,6 +101,15 @@ pub fn find_binary(name: &str, force: bool) -> Option<PathBuf> {
         }
         if let Ok(la) = std::env::var("LOCALAPPDATA") {
             v.push(PathBuf::from(la).join("Microsoft").join("WinGet").join("Links"));
+        }
+        // 注册表用户 PATH 直读（进程 PATH 未刷新时兜底——scoop 安装器写入 shims 后同进程读不到）
+        if let Some(path_val) = registry_user_env("Path") {
+            for seg in path_val.split(';') {
+                let seg = seg.trim();
+                if !seg.is_empty() {
+                    v.push(PathBuf::from(seg));
+                }
+            }
         }
         v
     };
@@ -261,6 +273,34 @@ pub fn parse_arg_tokens(line: &str) -> Vec<String> {
         out.push(cur);
     }
     out
+}
+
+/// WIN-ScoopSetup：注册表用户级环境变量直读（HKCU\Environment /v <name> → 值）
+/// 解决「变量刚写入注册表、当前进程 env 未刷新」staleness——scoop/PATH 装完即查场景
+#[cfg(windows)]
+pub fn registry_user_env(name: &str) -> Option<String> {
+    let out = Command::new("reg")
+        .args(["query", "HKCU\\Environment", "/v", name])
+        .output()
+        .ok()?;
+    let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+    for line in text.lines() {
+        let l = line.trim_start();
+        if l.to_ascii_uppercase().starts_with(&name.to_ascii_uppercase()) {
+            // 格式：Name    REG_SZ|REG_EXPAND_SZ    <value>
+            let seg = l
+                .split("REG_SZ")
+                .nth(1)
+                .or_else(|| l.split("REG_EXPAND_SZ").nth(1))?;
+            return Some(seg.trim().to_string());
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn registry_user_env(_name: &str) -> Option<String> {
+    None
 }
 
 pub fn run_capture(program: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
