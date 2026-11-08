@@ -1756,6 +1756,17 @@ export async function mockInvoke<T>(
         ],
         ok: true
       } as T
+    case 'cfg_snapshots_list':
+      return [
+        { ts: Date.now() - 86400000, size: 2411 },
+        { ts: Date.now() - 172800000, size: 2380 }
+      ] as T
+    case 'cfg_snapshot_read':
+      return '# mock 快照内容\nserver {\n  listen 80;\n}' as T
+    case 'cfg_snapshot_restore':
+      return 'mock：已回滚（当前状态已先快照）' as T
+    case 'cfg_snapshot_take':
+      return 'mock：快照已生成' as T
     case 'dotenv_list':
       return [
         { name: '.env', exists: true, varCount: 3 },

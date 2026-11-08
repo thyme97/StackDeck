@@ -102,6 +102,16 @@ fn tool_defs() -> Vec<Value> {
             &["id"],
         ),
         tool(
+            "stackdeck_cfg_snapshot",
+            "配置文件版本历史：write_file 覆盖配置类文件（conf/ini/yaml/json/toml/.env* 等）时自动快照旧内容，每文件保留最近 20 份；list=历史清单（默认）/read=读取快照内容/restore=回滚（破坏性，恢复前自动再快照）/take=手动快照",
+            json!({
+                "path": { "type": "string", "description": "配置文件绝对路径" },
+                "action": { "type": "string", "enum": ["list", "read", "restore", "take"], "description": "缺省 list" },
+                "ts": { "type": "number", "description": "快照毫秒时间戳（list 返回中取；read/restore 必填）" }
+            }),
+            &["path"],
+        ),
+        tool(
             "stackdeck_uninstall_service",
             "卸载一个本地服务（Windows=scoop uninstall 停服前置 / macOS=brew uninstall；破坏性操作）",
             json!({
@@ -613,6 +623,46 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             match crate::svc_diagnose::service_diagnose_inner(id) {
                 Ok(r) => Ok(text_content(r)),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+            }
+        }
+        "stackdeck_cfg_snapshot" => {
+            let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            if path.is_empty() {
+                return Err((-32602, "path 必填".into()));
+            }
+            let action = args
+                .get("action")
+                .and_then(|v| v.as_str())
+                .unwrap_or("list");
+            let ts = args
+                .get("ts")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as u128);
+            match action {
+                "list" => Ok(text_content(json!({
+                    "ok": true,
+                    "path": path,
+                    "snapshots": crate::cfgsnap::snapshots_list(path)
+                }))),
+                "read" => match ts {
+                    Some(t) => match crate::cfgsnap::snapshot_read(path, t) {
+                        Ok(c) => Ok(text_content(json!({ "ok": true, "ts": t, "content": c }))),
+                        Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+                    },
+                    None => Err((-32602, "read 需要 ts（先 list 取时间戳）".into())),
+                },
+                "restore" => match ts {
+                    Some(t) => match crate::cfgsnap::snapshot_restore(path, t) {
+                        Ok(msg) => Ok(text_content(json!({ "ok": true, "message": msg }))),
+                        Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+                    },
+                    None => Err((-32602, "restore 需要 ts（先 list 取时间戳）".into())),
+                },
+                "take" => match crate::cfgsnap::snapshot_file(path) {
+                    Ok(sp) => Ok(text_content(json!({ "ok": true, "snapshot": sp }))),
+                    Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
+                },
+                _ => Err((-32602, "action 仅限 list/read/restore/take".into())),
             }
         }
         "stackdeck_uninstall_service" => {
@@ -1358,7 +1408,7 @@ mod tests {
     fn test_tools_list_has_all() {
         let r = msg(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 55);
+        assert_eq!(tools.len(), 56);
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert!(names.contains(&"stackdeck_service_action"));
         assert!(names.contains(&"stackdeck_kill_port"));
@@ -1496,6 +1546,10 @@ mod tests {
             (
                 "stackdeck_write_file",
                 json!({"path":"/tmp/stackdeck-smoke.txt","content":"x"}),
+            ),
+            (
+                "stackdeck_cfg_snapshot",
+                json!({"path":"/tmp/stackdeck-smoke.txt"}),
             ),
         ];
         for n in &names {

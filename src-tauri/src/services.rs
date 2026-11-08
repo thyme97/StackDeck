@@ -2564,7 +2564,7 @@ pub fn scoop_uninstall_inner(
         if pids.remove(id).is_some() {
             save_managed_pids(&pids).ok();
         }
-        return Ok(serde_json::json!({ "ok": ok, "output": combined }));
+        Ok(serde_json::json!({ "ok": ok, "output": combined }))
     }
     #[cfg(not(windows))]
     {
@@ -2590,7 +2590,7 @@ pub fn scoop_launch_suggestion(id: String) -> Option<serde_json::Value> {
         if !exe.is_file() {
             return None;
         }
-        return Some(serde_json::json!({
+        Some(serde_json::json!({
             "path": exe.to_string_lossy(),
             "args": args_t.replace("{dir}", &dir.to_string_lossy()),
             "env": crate::catalog::win_scoop_env(def.id)
@@ -2599,7 +2599,7 @@ pub fn scoop_launch_suggestion(id: String) -> Option<serde_json::Value> {
                 .collect::<Vec<_>>()
                 .join("
 "),
-        }));
+        }))
     }
     #[cfg(not(windows))]
     {

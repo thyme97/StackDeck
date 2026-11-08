@@ -3,6 +3,7 @@
 mod aesmodes;
 mod brew_maintain;
 mod catalog;
+mod cfgsnap;
 mod certs;
 mod clipboard_watch;
 mod config_check;
@@ -530,6 +531,10 @@ pub fn run() {
             envfiles::dotenv_apply,
             templates::env_templates_list,
             svc_diagnose::service_diagnose,
+            cfgsnap::cfg_snapshots_list,
+            cfgsnap::cfg_snapshot_read,
+            cfgsnap::cfg_snapshot_restore,
+            cfgsnap::cfg_snapshot_take,
             templates::env_template_apply,
             services::refresh_versions,
             services::app_info,

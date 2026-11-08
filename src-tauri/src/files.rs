@@ -143,6 +143,8 @@ pub fn write_file(path: String, content: String) -> Result<String, String> {
     if p.exists() && !p.is_file() {
         return Err("目标路径是目录".into());
     }
+    // ROADMAP B3：配置类已存在文件覆盖前自动快照旧内容（历史可回滚）
+    let _ = crate::cfgsnap::snapshot_if_config(&path, &content);
     std::fs::write(p, content).map_err(|e| format!("写入失败: {e}"))?;
     Ok(path)
 }

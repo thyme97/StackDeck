@@ -1063,6 +1063,51 @@ async function cfgStart(mode: string) {
     qcBusy.value = false
   }
 }
+// ROADMAP B3（r17-61）：配置文件版本化（快照历史 + 查看 + 回滚）
+interface CfgSnap { ts: number; size: number }
+const cfgHistOpen = ref(false)
+const cfgHistPath = ref('')
+const cfgHistBusy = ref(false)
+const cfgHistList = ref<CfgSnap[]>([])
+const cfgViewTs = ref<number | null>(null)
+const cfgViewContent = ref('')
+async function openCfgHist(path: string) {
+  cfgHistPath.value = path
+  cfgViewTs.value = null
+  cfgViewContent.value = ''
+  cfgHistOpen.value = true
+  await loadCfgHist()
+}
+async function loadCfgHist() {
+  cfgHistBusy.value = true
+  try {
+    cfgHistList.value = await invoke<CfgSnap[]>('cfg_snapshots_list', { path: cfgHistPath.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    cfgHistBusy.value = false
+  }
+}
+async function viewSnap(ts: number) {
+  try {
+    cfgViewContent.value = await invoke<string>('cfg_snapshot_read', { path: cfgHistPath.value, ts })
+    cfgViewTs.value = ts
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function restoreSnap(ts: number) {
+  if (!(await confirmDialog(t('cfg.restoreConfirm', { path: cfgHistPath.value })))) return
+  try {
+    const out = await invoke<string>('cfg_snapshot_restore', { path: cfgHistPath.value, ts })
+    toasts.success(out)
+    await loadCfgHist()
+    cfgViewTs.value = null
+    cfgViewContent.value = ''
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
 // ROADMAP A1（r17-60）：服务诊断面板
 interface DiagPort { port: number; listening: boolean; owner: string; pid: number }
 interface DiagEvent { timeMs: number; action: string; source: string; ok: boolean }
@@ -1724,6 +1769,7 @@ onMounted(() => {
             <button class="btn sm" @click="invoke('reveal_path', { path: c.path }).catch((e) => toasts.error(String(e)))">
               {{ t('svc.reveal') }}
             </button>
+            <button v-if="isWin" class="btn sm" :title="t('cfg.histTitle')" @click="openCfgHist(c.path)">⏱</button>
           </template>
         </div>
       </div>
@@ -1878,6 +1924,37 @@ onMounted(() => {
   </div>
 
   </div>
+
+  <!-- ROADMAP B3（r17-61）：配置文件快照历史（查看 + 回滚） -->
+  <Modal v-if="cfgHistOpen" :title="t('cfg.histTitleFor', { path: cfgHistPath })" @close="cfgHistOpen = false">
+    <div style="display: grid; gap: 12px">
+      <div v-if="cfgHistBusy" class="muted" style="font-size: 12px">{{ t('common.loading') }}</div>
+      <div v-else-if="!cfgHistList.length" class="empty" style="font-size: 12px">{{ t('cfg.noSnaps') }}</div>
+      <template v-else>
+        <table class="table mono" style="font-size: 12px">
+          <tbody>
+            <tr v-for="sn in cfgHistList" :key="sn.ts">
+              <td style="white-space: nowrap">{{ new Date(sn.ts).toLocaleString() }}</td>
+              <td style="width: 90px">{{ sn.size }} B</td>
+              <td style="text-align: right; white-space: nowrap">
+                <button class="btn sm" style="font-size: 10px; padding: 1px 8px" @click="viewSnap(sn.ts)">{{ t('common.view') }}</button>
+                <button class="btn sm danger" style="font-size: 10px; padding: 1px 8px" @click="restoreSnap(sn.ts)">{{ t('cfg.restore') }}</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-if="cfgViewTs != null">
+          <div class="muted" style="font-size: 11px; margin-bottom: 6px">
+            {{ t('cfg.viewing', { ts: new Date(cfgViewTs).toLocaleString() }) }}
+          </div>
+          <div class="log-box" style="max-height: 240px; overflow-y: auto">
+            <div class="mono" style="white-space: pre-wrap; word-break: break-all; line-height: 1.5">{{ cfgViewContent || ' ' }}</div>
+          </div>
+        </div>
+        <p class="muted" style="font-size: 11px; margin: 0">{{ t('cfg.hint') }}</p>
+      </template>
+    </div>
+  </Modal>
 
   <!-- ROADMAP A1（r17-60）：服务诊断面板 -->
   <Modal v-if="diagOpen" :title="t('diag.titleFor', { id: diagService })" @close="diagOpen = false">
