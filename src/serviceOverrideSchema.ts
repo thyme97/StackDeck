@@ -55,6 +55,40 @@ const GENERIC: OverrideFieldSpec[] = [
   { key: 'logFile', ...LOG }
 ]
 
-export function overrideFields(id: string): OverrideFieldSpec[] {
-  return SCHEMAS[id] ?? GENERIC
+export function overrideFields(id: string, ctx?: OverrideCtx): OverrideFieldSpec[] {
+  const base = SCHEMAS[id] ?? GENERIC
+  if (!ctx) return base
+  // r17-43：占位按当前服务真实值生成（端口提示现有值、目录提示 scoop 真实路径），不再全局通用示例
+  return base.map((f) => ({ ...f, placeholder: placeholderFor(f.key, ctx) }))
+}
+
+export interface OverrideCtx {
+  ports?: number[]
+  configs?: string[]
+  logs?: string[]
+  /** scoop 建议派生的 current 目录（有则目录类字段提示真实路径） */
+  scoopDir?: string
+}
+
+function placeholderFor(key: string, ctx: OverrideCtx): string {
+  const ports = ctx.ports ?? []
+  const nextPort = ports.length ? Math.max(...ports) + 1 : 6380
+  switch (key) {
+    case 'port':
+      return ports.length ? `现有 ${ports.join('/')}；追加如 ${nextPort}` : PORT.placeholder
+    case 'consolePort':
+      return ports.length ? `现有 ${ports.join('/')}；追加如 ${nextPort}` : CONSOLE_PORT.placeholder
+    case 'confFile':
+      return ctx.configs?.[0] ?? CONF.placeholder
+    case 'logFile':
+      return ctx.logs?.[0] ?? LOG.placeholder
+    case 'logDir':
+      return ctx.logs?.[0] ?? LOG_DIR.placeholder
+    case 'dataDir':
+      return ctx.scoopDir ? `${ctx.scoopDir}\\data` : DATA.placeholder
+    case 'certsDir':
+      return ctx.scoopDir ? `${ctx.scoopDir}\\certs` : CERTS.placeholder
+    default:
+      return GENERIC.find((f) => f.key === key)?.placeholder ?? ''
+  }
 }

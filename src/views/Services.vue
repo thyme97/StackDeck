@@ -1067,6 +1067,25 @@ const managedDraft = ref({ path: '', args: '' })
 const managedSaving = ref(false)
 // r17-42：scoop 登记建议（完整安装 + 启动表命中 → 真实 exe 路径与参数预填）
 const scoopSuggestion = ref<{ path: string; args: string } | null>(null)
+// r17-43：自定义覆盖字段占位按当前服务生成（端口提示现有值；目录提示 scoop 真实路径）
+const overrideCtx = computed(() => {
+  const s = selected.value
+  if (!s) return undefined
+  let scoopDir: string | undefined
+  const p = scoopSuggestion.value?.path
+  if (p) scoopDir = p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')))
+  return {
+    ports: s.ports,
+    configs: s.configs.map((c) => c.path),
+    logs: s.logs.map((l) => l.path),
+    scoopDir
+  }
+})
+// r17-43：服务 Web 控制台默认凭据（minio 官方默认；与托管启动注入的环境变量一致）
+const defaultCreds = computed(() => {
+  const map: Record<string, [string, string]> = { minio: ['minioadmin', 'minioadmin'] }
+  return selected.value ? map[selected.value.id] ?? null : null
+})
 function applyManagedDraft(id: string) {
   const reg = managedPaths.value[id]
   if (reg) {
@@ -1381,6 +1400,22 @@ onMounted(() => {
             <div v-for="b in selected.binaries" :key="b">{{ b }}</div>
           </template>
           <template v-else>—</template>
+        </span></div>
+        <!-- r17-43：控制台默认凭据（minio 等；与托管启动注入的环境变量一致，点复制） -->
+        <div class="kv" v-if="defaultCreds"><span class="k">{{ t('svc.consoleCreds') }}</span><span class="v mono">
+          <span
+            class="tag mono"
+            style="margin-right: 6px; font-size: 10.5px; cursor: pointer"
+            :title="t('svc.portCopy')"
+            @click="copy(String(defaultCreds![0]))"
+          >{{ t('svc.credsUser') }}: {{ defaultCreds![0] }} ⧉</span>
+          <span
+            class="tag mono"
+            style="font-size: 10.5px; cursor: pointer"
+            :title="t('svc.portCopy')"
+            @click="copy(String(defaultCreds![1]))"
+          >{{ t('svc.credsPass') }}: {{ defaultCreds![1] }} ⧉</span>
+          <span class="muted" style="font-size: 10.5px; margin-left: 4px">{{ t('svc.credsHint') }}</span>
         </span></div>
         <!-- WIN-SVCQC：Windows 服务配置详情（sc qc，懒加载；SCM/托管已装才有） -->
         <template v-if="isWin && selected.kind === 'service'">
@@ -1763,7 +1798,7 @@ onMounted(() => {
         </div>
         <p class="muted" style="font-size: 12px; margin-bottom: 12px">{{ t('svc.customHint') }}</p>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px">
-          <div v-for="f in overrideFields(selected.id)" :key="f.key">
+          <div v-for="f in overrideFields(selected.id, overrideCtx)" :key="f.key">
             <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t(f.labelKey) }}</div>
             <input
               v-model="customFields[f.key]"

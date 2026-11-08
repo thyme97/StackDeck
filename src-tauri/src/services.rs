@@ -1568,13 +1568,18 @@ fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     let reg = paths
         .get(id)
         .ok_or_else(|| format!("{id} 未登记程序路径（服务详情页可登记）"))?;
-    managed_spawn(id, &reg.path, &reg.args)
+    managed_spawn(id, &reg.path, &reg.args, &[])
 }
 
 /// WIN-MANAGED / WIN-W2b4：托管 spawn 核心（登记层与 scoop 自动派生层共用）
 /// exe 存在校验 + 日志重定向 logs\<id>.log + pid 落盘（managed_pids.json，stop 侧映像校验防误杀）
 #[cfg(windows)]
-fn managed_spawn(id: &str, exe: &str, args: &str) -> Result<(bool, String), String> {
+fn managed_spawn(
+    id: &str,
+    exe: &str,
+    args: &str,
+    envs: &[(&str, &str)],
+) -> Result<(bool, String), String> {
     if !std::path::Path::new(exe).is_file() {
         return Err(format!("登记的程序不存在: {exe}"));
     }
@@ -1600,6 +1605,9 @@ fn managed_spawn(id: &str, exe: &str, args: &str) -> Result<(bool, String), Stri
     .ok();
     // 直接 spawn exe（无 shell）；继承隐藏控制台（AllocConsole），输出走日志文件
     let mut cmd = Command::new(exe);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
     for a in crate::util::parse_arg_tokens(args) {
         cmd.arg(a);
     }
@@ -1720,12 +1728,12 @@ fn scoop_managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool,
             if let Some(rec) = managed_alive_record(id) {
                 return Ok((true, format!("{id} 已在运行（pid={}）", rec.pid)));
             }
-            managed_spawn(id, &exe_s, &args)
+            managed_spawn(id, &exe_s, &args, crate::catalog::win_scoop_env(def.id))
         }
         "stop" => scoop_managed_stop(def, id),
         "restart" => {
             let _ = scoop_managed_stop(def, id);
-            managed_spawn(id, &exe_s, &args)
+            managed_spawn(id, &exe_s, &args, crate::catalog::win_scoop_env(def.id))
         }
         _ => Err(format!("scoop 托管层不支持: {verb}")),
     }

@@ -132,6 +132,19 @@ pub fn win_scoop_launch(id: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// r17-43：scoop 托管启动需注入的环境变量（minio RELEASE 版要求 root 凭据；
+/// minioadmin/minioadmin 为 MinIO 官方默认值，与详情页展示的默认凭据一致）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn win_scoop_env(id: &str) -> &'static [(&'static str, &'static str)] {
+    match id {
+        "minio" => &[
+            ("MINIO_ROOT_USER", "minioadmin"),
+            ("MINIO_ROOT_PASSWORD", "minioadmin"),
+        ],
+        _ => &[],
+    }
+}
+
 pub struct ServiceDef {
     /// 唯一 id，如 "redis"
     pub id: &'static str,
