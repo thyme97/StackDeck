@@ -126,6 +126,8 @@ pub fn win_scoop_launch(id: &str) -> Option<(&'static str, &'static str)> {
         "nginx" => Some(("nginx.exe", "-p \"{dir}\"")),
         "caddy" => Some(("caddy.exe", "run --config \"{dir}\\Caddyfile\"")),
         "redis" => Some(("redis-server.exe", "")),
+        // r17-37：minio manifest 无 persist——数据落 {dir}\\data（scoop 更新切 current 前需备份，开发场景够用）
+        "minio" => Some(("minio.exe", "server \"{dir}\\data\" --console-address \":9001\"")),
         _ => None,
     }
 }
@@ -820,6 +822,10 @@ mod w2b3_tests {
         let (exe, args) = win_scoop_launch("redis").unwrap();
         assert_eq!(exe, "redis-server.exe");
         assert_eq!(args, "");
+        // r17-37：minio（manifest 无 persist，数据落 {dir}\data）
+        let (exe, args) = win_scoop_launch("minio").unwrap();
+        assert_eq!(exe, "minio.exe");
+        assert!(args.contains("server \"{dir}\\data\"") && args.contains(":9001"));
         // 需 datadir 初始化的服务不进一键启动（回落 SCM/登记卡）
         assert_eq!(win_scoop_launch("mysql"), None);
         assert_eq!(win_scoop_launch("nonexistent"), None);

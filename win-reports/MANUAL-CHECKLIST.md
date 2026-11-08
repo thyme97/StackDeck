@@ -34,6 +34,7 @@
 
 ## 服务页（r17-36 W2b4 scoop 一键启停余项）
 
+- [ ] minio 真机启停（r17-37 待办）：scoop 安装完成后（270MB 下载 + shim/current 阶段）服务页启动 → 9000/9001 端口监听 → 停止零残留（redis/nginx 已实测 ✓）
 - [ ] caddy 真机启停：下载恢复后 scoop install caddy → 服务页启动/停止（nginx 已实测 ✓；caddy 表项 `run --config "{dir}\Caddyfile"` 待验——需先放一个 Caddyfile）
 - [ ] GUI 全链复测：服务页 nginx 安装 → 启动 → 状态变绿（started/running）→ 停止（r36 为 MCP/后端实测，GUI 按钮链路待用户复测）
 - [ ] 无表项 scoop 服务（如 mysql）点启动应显示登记卡引导文案（非 SCM 报错）

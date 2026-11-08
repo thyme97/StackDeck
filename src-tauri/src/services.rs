@@ -1982,8 +1982,9 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
         _ => return Err(format!("不支持的操作: {action}")),
     };
     // WIN-MANAGED：登记了托管路径的服务走进程托管（绿色版），其余走 SCM/brew 后端
-    // W2b4（r17-36）：SCM 未注册且 scoop 已装（shim 探测命中）→ scoop 进程级托管兜底；
-    // 无启动表项的服务（如 mysql 需 datadir 初始化）给出登记卡引导文案
+    // W2b4（r17-36）：SCM 未注册且 scoop 已装 → scoop 进程级托管兜底。
+    // r17-37 修正：scoop 形态判定改 apps/<id> 直探（scoop_installed_set）——shim 名 ≠ 包名时
+    // （redis → redis-server.exe）按 brew 名找 shim 恒扑空 → 误落 SCM 后端报「未安装」
     #[cfg(windows)]
     let (ok, output) = if load_managed_paths().contains_key(id) {
         managed_action(def, id, verb)?
@@ -1994,17 +1995,20 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
             .to_string();
         let q = run_sc(&["query", &scm_name]).unwrap_or_default();
         let scm_found = !q.trim().is_empty() && !q.contains("1060");
-        match crate::catalog::win_presence_with(scm_found, def) {
-            crate::catalog::WinPresence::ScoopShim(_) => {
-                if crate::catalog::win_scoop_launch(def.id).is_some() {
-                    scoop_managed_action(def, id, verb)?
-                } else {
-                    return Err(format!(
-                        "{id} 已由 scoop 安装（无 SCM 注册）；一键启动暂未适配该服务，可在服务详情登记程序路径后启动"
-                    ));
-                }
-            }
-            _ => service_backend().action(def, verb)?,
+        let in_scoop = !scm_found && scoop_installed_set().contains(&def.id.to_ascii_lowercase());
+        if in_scoop && crate::catalog::win_scoop_launch(def.id).is_some() {
+            scoop_managed_action(def, id, verb)?
+        } else if in_scoop
+            || matches!(
+                crate::catalog::win_presence_with(scm_found, def),
+                crate::catalog::WinPresence::ScoopShim(_)
+            )
+        {
+            return Err(format!(
+                "{id} 已由 scoop 安装（无 SCM 注册）；一键启动暂未适配该服务，可在服务详情登记程序路径后启动"
+            ));
+        } else {
+            service_backend().action(def, verb)?
         }
     };
     #[cfg(not(windows))]
