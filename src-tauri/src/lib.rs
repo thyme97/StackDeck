@@ -52,6 +52,7 @@ mod sites;
 mod sqlite_tool;
 mod svcport;
 mod sysinfo;
+mod envfiles;
 mod templates;
 mod tools;
 mod tray;
@@ -521,6 +522,11 @@ pub fn run() {
             services::install_service,
             services::scoop_uninstall,
             services::scoop_launch_suggestion,
+            envfiles::dotenv_list,
+            envfiles::dotenv_read,
+            envfiles::dotenv_set,
+            envfiles::dotenv_delete,
+            envfiles::dotenv_apply,
             templates::env_templates_list,
             templates::env_template_apply,
             services::refresh_versions,

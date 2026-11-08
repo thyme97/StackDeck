@@ -1735,6 +1735,26 @@ export async function mockInvoke<T>(
       return '程序路径已登记（mock）' as T
     case 'custom_paths_list':
       return {} as T
+    case 'dotenv_list':
+      return [
+        { name: '.env', exists: true, varCount: 3 },
+        { name: '.env.local', exists: true, varCount: 2 },
+        { name: '.env.staging', exists: true, varCount: 4 },
+        { name: '.env.example', exists: false, varCount: 0 }
+      ] as T
+    case 'dotenv_read':
+      return { vars: [
+        { key: 'APP_NAME', value: 'stackdeck-demo', secret: false },
+        { key: 'DB_HOST', value: 'localhost', secret: false },
+        { key: 'DB_PASSWORD', value: 'abc••••', secret: true },
+        { key: 'API_TOKEN', value: 'tok••••', secret: true }
+      ] } as T
+    case 'dotenv_set':
+      return 'mock：变量已保存' as T
+    case 'dotenv_delete':
+      return 'mock：变量已删除' as T
+    case 'dotenv_apply':
+      return 'mock：配置集已应用（原 .env 已备份）' as T
     case 'env_templates_list': {
       // ROADMAP B1：模板清单（mock：与 mock catalog 安装态对齐——minio/redis/nginx 已装）
       const inst = (id: string) => ['nginx', 'redis', 'minio'].includes(id)

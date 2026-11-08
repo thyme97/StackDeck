@@ -13,6 +13,104 @@ import Modal from '../components/Modal.vue'
 import EmptyState from '../components/EmptyState.vue'
 
 const toasts = useToastStore()
+
+// ROADMAP B2（r17-59）：项目 .env 管理（脱敏读 + 行内增删改 + 配置集切换）
+interface DotenvVar { key: string; value: string; secret: boolean }
+interface DotenvFile { name: string; exists: boolean; varCount: number }
+const envOpen = ref(false)
+const envDir = ref('')
+const envProject = ref('')
+const envFiles = ref<DotenvFile[]>([])
+const envName = ref('.env')
+const envVars = ref<DotenvVar[]>([])
+const envSaving = ref(false)
+const envNewKey = ref('')
+const envNewVal = ref('')
+async function openEnv(p: Project) {
+  envDir.value = p.path
+  envProject.value = p.name
+  envOpen.value = true
+  await loadEnvFiles()
+  if (envFiles.value.some((f) => f.name === '.env' && f.exists)) {
+    envName.value = '.env'
+    await loadEnvVars()
+  } else {
+    envName.value = ''
+    envVars.value = []
+  }
+}
+async function loadEnvFiles() {
+  try {
+    envFiles.value = await invoke<DotenvFile[]>('dotenv_list', { dir: envDir.value })
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function loadEnvVars() {
+  if (!envName.value) { envVars.value = []; return }
+  try {
+    const r = await invoke<{ vars: DotenvVar[] }>('dotenv_read', { dir: envDir.value, name: envName.value })
+    envVars.value = r.vars
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+async function selectEnvFile(name: string) {
+  envName.value = name
+  await loadEnvVars()
+}
+async function envSave(key: string, value: string) {
+  if (!envName.value) { toasts.error(t('envf.pickFile')); return }
+  envSaving.value = true
+  try {
+    const out = await invoke<string>('dotenv_set', { dir: envDir.value, name: envName.value, key, value })
+    toasts.success(out)
+    envNewKey.value = ''
+    envNewVal.value = ''
+    await loadEnvVars()
+    await loadEnvFiles()
+  } catch (e) {
+    toasts.error(errText(e))
+  } finally {
+    envSaving.value = false
+  }
+}
+async function envDel(key: string) {
+  if (!(await confirmDialog(t('envf.delConfirm', { key })))) return
+  try {
+    const out = await invoke<string>('dotenv_delete', { dir: envDir.value, name: envName.value, key })
+    toasts.success(out)
+    await loadEnvVars()
+    await loadEnvFiles()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
+// secret 行内联覆盖：✎ → 行内输入新值 → 保存（原值不回显——安全优先）
+const envEditKey = ref('')
+const envEditVal = ref('')
+function startSecretEdit(key: string) {
+  envEditKey.value = key
+  envEditVal.value = ''
+}
+async function saveSecretEdit() {
+  const k = envEditKey.value
+  await envSave(k, envEditVal.value)
+  envEditKey.value = ''
+  envEditVal.value = ''
+}
+async function envApply(src: string) {
+  const dst = '.env'
+  if (!(await confirmDialog(t('envf.applyConfirm', { src, dst })))) return
+  try {
+    const out = await invoke<string>('dotenv_apply', { dir: envDir.value, src, dst })
+    toasts.success(out)
+    if (envName.value === dst) await loadEnvVars()
+    await loadEnvFiles()
+  } catch (e) {
+    toasts.error(errText(e))
+  }
+}
 const settings = useSettingsStore()
 const projects = ref<ProjectWithState[]>([])
 const loading = ref(false)
@@ -485,6 +583,7 @@ onBeforeUnmount(() => {
         {{ lastLogs[p.id] }}
       </span>
       <button class="btn sm" :title="t('svc.reveal')" @click="invoke('reveal_path', { path: p.path }).catch((e) => toasts.error(String(e)))">📂</button>
+      <button class="btn sm" title=".env" @click="openEnv(p)">🔑</button>
       <button v-if="p.command && !p.running" class="btn sm primary" @click="start(p)">
         {{ t('projects.start') }}
       </button>
@@ -561,6 +660,82 @@ onBeforeUnmount(() => {
         {{ t('common.close') }}
       </button>
     </template>
+  </Modal>
+
+  <!-- ROADMAP B2（r17-59）：项目 .env 管理（脱敏读 + 行内增删改 + 配置集切换） -->
+  <Modal v-if="envOpen" :title="t('envf.title', { name: envProject })" @close="envOpen = false">
+    <div style="display: grid; gap: 12px">
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+        <span
+          v-for="f in envFiles"
+          :key="f.name"
+          class="fw-chip"
+          :class="{ on: envName === f.name }"
+          style="opacity: f.exists ? 1 : 0.5"
+          :title="f.exists ? t('envf.vars', { n: f.varCount }) : t('envf.notCreated')"
+          @click="f.exists && selectEnvFile(f.name)"
+        >{{ f.name }}{{ f.exists ? ' (' + f.varCount + ')' : '' }}</span>
+      </div>
+      <template v-if="envName">
+        <table class="table mono" style="font-size: 12px">
+          <tbody>
+            <tr v-for="v in envVars" :key="v.key">
+              <td style="width: 220px; font-weight: 600; user-select: text">
+                <span v-if="v.secret" class="muted" style="margin-right: 4px">🔒</span>{{ v.key }}
+              </td>
+              <td style="user-select: text; word-break: break-all">
+                <template v-if="envEditKey === v.key">
+                  <input
+                    v-model="envEditVal"
+                    class="input mono"
+                    style="width: 100%; font-size: 12px"
+                    :placeholder="v.secret ? t('envf.newSecretPh') : v.value"
+                    @keyup.enter="saveSecretEdit"
+                  />
+                </template>
+                <template v-else-if="v.secret"><span class="muted">{{ v.value }}</span></template>
+                <template v-else>{{ v.value }}</template>
+              </td>
+              <td style="width: 130px; text-align: right; white-space: nowrap">
+                <template v-if="envEditKey === v.key">
+                  <button class="btn sm primary" style="font-size: 10px; padding: 1px 7px" :disabled="envSaving" @click="saveSecretEdit">✓</button>
+                  <button class="btn sm" style="font-size: 10px; padding: 1px 7px" @click="envEditKey = ''">✕</button>
+                </template>
+                <template v-else>
+                  <button
+                    class="btn sm"
+                    style="font-size: 10px; padding: 1px 7px"
+                    :title="v.secret ? t('envf.overwriteSecret') : t('env.editVar')"
+                    @click="v.secret ? startSecretEdit(v.key) : envSave(v.key, v.value)"
+                  >✎</button>
+                  <button class="btn sm danger" style="font-size: 10px; padding: 1px 7px" :title="t('env.deleteVar')" @click="envDel(v.key)">🗑</button>
+                </template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-if="!envVars.length" class="empty" style="font-size: 12px">{{ t('envf.empty') }}</div>
+        <div style="display: flex; gap: 8px">
+          <input v-model="envNewKey" class="input mono" placeholder="KEY" style="width: 200px" />
+          <input v-model="envNewVal" class="input mono" :placeholder="t('envf.valuePh')" style="flex: 1" @keyup.enter="envNewKey && envSave(envNewKey, envNewVal)" />
+          <button class="btn sm primary" :disabled="envSaving || !envNewKey.trim()" @click="envSave(envNewKey, envNewVal)">
+            <span v-if="envSaving" class="spin"></span>{{ t('common.save') }}
+          </button>
+        </div>
+        <div v-if="envFiles.filter((f) => f.exists && f.name !== '.env' && f.name !== '.env.example').length" style="border-top: 1px dashed var(--border); padding-top: 10px">
+          <div class="muted" style="font-size: 11px; margin-bottom: 6px">{{ t('envf.switchTitle') }}</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button
+              v-for="f in envFiles.filter((x) => x.exists && x.name !== '.env' && x.name !== '.env.example')"
+              :key="f.name"
+              class="btn sm"
+              @click="envApply(f.name)"
+            >{{ t('envf.applyTo', { src: f.name }) }} → .env</button>
+          </div>
+        </div>
+      </template>
+      <p v-else class="muted" style="font-size: 12px; margin: 0">{{ t('envf.noFile') }}</p>
+    </div>
   </Modal>
 </template>
 
