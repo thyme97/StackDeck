@@ -615,6 +615,8 @@ pub fn run() {
             envs::env_var_delete,
             envs::env_path_get,
             envs::env_path_set,
+            envs::env_path_get_system,
+            envs::env_path_set_system,
             envs::registry_current_cmd,
             envs::registry_set_cmd,
             settings::get_recent_events,

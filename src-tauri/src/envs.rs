@@ -448,6 +448,7 @@ pub fn env_path_set(value: String) -> Result<String, String> {
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
         if out.status.success() {
+            broadcast_env_change();
             Ok(format!(
                 "PATH 已更新（REG_EXPAND_SZ；备份 logs\\path-backup-{ts}.txt）\n{}",
                 text.trim()
@@ -455,6 +456,116 @@ pub fn env_path_set(value: String) -> Result<String, String> {
         } else {
             let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
             Err(err.trim().to_string())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = value;
+        Err("Windows 专有功能".into())
+    }
+}
+
+/// r17-44：环境变量变更广播脚本（纯函数可断言）——SendMessageTimeout HWND_BROADCAST
+/// WM_SETTINGCHANGE "Environment"；reg add 不广播，写后不广播则新进程读旧值
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_env_broadcast_script() -> String {
+    "$sig = '[DllImport(\"user32.dll\", SetLastError=true, CharSet=CharSet.Auto)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);'; $t = Add-Type -MemberDefinition $sig -Name W32SMT -Namespace Win32 -PassThru; [UIntPtr]$r = [UIntPtr]::Zero; $t::SendMessageTimeout([IntPtr]0xFFFF, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$r) | Out-Null".to_string()
+}
+
+/// r17-44：写 PATH 后广播环境变更（新开终端/进程立即读到新值）
+#[cfg(windows)]
+fn broadcast_env_change() {
+    let _ = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &build_env_broadcast_script()])
+        .output();
+}
+
+/// r17-44：系统级 PATH 提权写入脚本（纯函数可断言）——reg add HKLM（PS 单引号转义）+ 广播
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn build_env_path_system_script(value: &str) -> String {
+    let esc = value.replace('\'', "''");
+    format!(
+        "$ErrorActionPreference = 'Stop'; reg add 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment' /v Path /t REG_EXPAND_SZ /d '{}' /f; {}",
+        esc,
+        build_env_broadcast_script()
+    )
+}
+
+/// r17-44：系统级 PATH 读取（HKLM Session Manager 环境；reg query 读不需要管理员）
+#[tauri::command(async)]
+pub fn env_path_get_system() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let out = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+                "/v",
+                "Path",
+            ])
+            .output()
+            .map_err(|e| format!("reg 执行失败: {e}"))?;
+        let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
+        parse_reg_path_value(&text).ok_or_else(|| {
+            "未找到系统级 Path 变量（可保存新建，将写入 HKLM，UAC 确认）".into()
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Windows 专有功能".into())
+    }
+}
+
+/// r17-44：系统级 PATH 写回（UAC 提权 reg add HKLM REG_EXPAND_SZ + 广播；写前自动备份）
+#[tauri::command(async)]
+pub fn env_path_set_system(value: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        validate_path_value(&value)?;
+        // 写前备份当前系统级值（免提权可读）
+        let cur_out = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+                "/v",
+                "Path",
+            ])
+            .output()
+            .map_err(|e| format!("reg 执行失败: {e}"))?;
+        let (cur, _, _) = encoding_rs::GBK.decode(&cur_out.stdout);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if let Some(old) = parse_reg_path_value(&cur) {
+            let data = crate::mcp_data_dir();
+            let logs = data.join("logs");
+            std::fs::create_dir_all(&logs).map_err(|e| format!("创建日志目录失败: {e}"))?;
+            std::fs::write(
+                logs.join(format!("path-backup-system-{ts}.txt")),
+                format!("# STACKDECK 系统级 PATH 自动备份 {ts}\n{old}"),
+            )
+            .ok();
+        }
+        // UAC 提权写入（util::win_run_elevated_ps1；退出码 1 = 用户取消 UAC）
+        let script = build_env_path_system_script(&value);
+        let out = crate::util::win_run_elevated_ps1(&script)
+            .map_err(|e| format!("提权执行失败: {e}"))?;
+        if out.status.success() {
+            Ok(format!(
+                "系统级 PATH 已更新（HKLM REG_EXPAND_SZ + 已广播；备份 logs\\path-backup-system-{ts}.txt）"
+            ))
+        } else {
+            let code = out.status.code().unwrap_or(-1);
+            if code == 1 {
+                Err("已取消：未获得管理员授权（UAC）".into())
+            } else {
+                let (err, _, _) = encoding_rs::GBK.decode(&out.stderr);
+                Err(format!(
+                    "系统级 PATH 写入失败（exit {code}）：{}",
+                    err.trim()
+                ))
+            }
         }
     }
     #[cfg(not(windows))]
@@ -479,6 +590,24 @@ mod win_tests {
         let empty = "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_SZ    \r\n";
         assert_eq!(parse_reg_path_value(empty).as_deref(), Some(""));
         assert!(parse_reg_path_value("no path here").is_none());
+    }
+
+    /// r17-44：环境变更广播脚本 + 系统级 PATH 提权脚本构造
+    #[test]
+    fn test_build_env_broadcast_and_system_script() {
+        let b = build_env_broadcast_script();
+        assert!(b.contains("SendMessageTimeout"), "{b}");
+        assert!(b.contains("0x1A"), "{b}");
+        assert!(b.contains("'Environment'"), "{b}");
+        let s = build_env_path_system_script("%SystemRoot%;C:\\new\\bin");
+        assert!(s.contains(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), "{s}");
+        assert!(s.contains("/t REG_EXPAND_SZ"), "{s}");
+        assert!(s.contains("/d '%SystemRoot%;C:\\new\\bin'"), "{s}");
+        // PS 单引号转义
+        let q = build_env_path_system_script("C:\\O'Brien");
+        assert!(q.contains("/d 'C:\\O''Brien'"), "{q}");
+        // 广播段存在
+        assert!(s.contains("SendMessageTimeout"), "{s}");
     }
 
     /// WIN-ENV1：setx/delete 参数构造 + 保护名单 + 名称校验

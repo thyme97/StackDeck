@@ -129,22 +129,27 @@ async function envDelete(key: string) {
   }
 }
 
-// WIN-ENVPATH：用户级 PATH 编辑（每行一条目录 → 分号串写回 REG_EXPAND_SZ；写前自动备份）
+// WIN-ENVPATH：PATH 编辑（r17-44：用户级/系统级切换——系统级走 HKLM，UAC 提权 + 写后广播）
 const showPathEdit = ref(false)
 const pathSaving = ref(false)
 const pathDraft = ref('')
-async function openPathEdit() {
+const pathScope = ref<'user' | 'system'>('user')
+async function openPathEdit(scope: 'user' | 'system') {
+  pathScope.value = scope
+  const cmd = scope === 'system' ? 'env_path_get_system' : 'env_path_get'
   try {
-    pathDraft.value = (await invoke<string>('env_path_get')).split(';').join('\n')
+    pathDraft.value = (await invoke<string>(cmd)).split(';').join('\n')
     showPathEdit.value = true
   } catch (e) {
-    // 用户级 Path 不存在 → 空草稿新建
+    // 对应级 Path 不存在 → 空草稿新建
     pathDraft.value = ''
     showPathEdit.value = true
     toasts.push(errText(e), 'info')
   }
 }
 async function saveUserPath() {
+  const isSystem = pathScope.value === 'system'
+  if (isSystem && !(await confirmDialog(t('env.pathSystemConfirm')))) return
   pathSaving.value = true
   try {
     const joined = pathDraft.value
@@ -152,8 +157,9 @@ async function saveUserPath() {
       .map((l) => l.trim())
       .filter(Boolean)
       .join(';')
-    await invoke<string>('env_path_set', { value: joined })
-    toasts.success(t('env.pathSaved'))
+    const cmd = isSystem ? 'env_path_set_system' : 'env_path_set'
+    await invoke<string>(cmd, { value: joined })
+    toasts.success(isSystem ? t('env.pathSavedSystem') : t('env.pathSaved'))
     showPathEdit.value = false
     await refreshInfo()
   } catch (e) {
@@ -234,7 +240,8 @@ onMounted(() => {
     <h3>
       {{ t('env.pathDirs') }} ({{ info.pathDirs.length }})
       <span style="margin-left: auto"></span>
-      <button v-if="isWin" class="btn sm" @click="openPathEdit">✎ {{ t('env.pathEdit') }}</button>
+      <button v-if="isWin" class="btn sm" @click="openPathEdit('user')">✎ {{ t('env.pathEdit') }}</button>
+      <button v-if="isWin" class="btn sm" :title="t('env.pathSystemTitle')" @click="openPathEdit('system')">✎ {{ t('env.pathSystem') }}</button>
     </h3>
     <div class="path-row" v-for="d in info.pathDirs" :key="d.dir">
       <span class="tag mono" :class="d.exists ? 'ok' : 'err'" style="font-size: 10.5px">
@@ -244,10 +251,12 @@ onMounted(() => {
     </div>
   </div>
 
-  <!-- WIN-ENVPATH：用户级 PATH 编辑（每行一条目录，保存转分号写回 REG_EXPAND_SZ） -->
-  <Modal v-if="showPathEdit" :title="t('env.pathEditTitle')" @close="showPathEdit = false">
+  <!-- WIN-ENVPATH：PATH 编辑（r17-44：用户级/系统级；每行一条目录，保存转分号写回 REG_EXPAND_SZ） -->
+  <Modal v-if="showPathEdit" :title="pathScope === 'system' ? t('env.pathSystemTitle') : t('env.pathEditTitle')" @close="showPathEdit = false">
     <div style="display: grid; gap: 10px">
-      <p class="muted" style="font-size: 12px; margin: 0">{{ t('env.pathEditHint') }}</p>
+      <p class="muted" style="font-size: 12px; margin: 0">
+        {{ pathScope === 'system' ? t('env.pathSystemHint') : t('env.pathEditHint') }}
+      </p>
       <textarea
         v-model="pathDraft"
         class="input mono"
@@ -258,6 +267,7 @@ onMounted(() => {
       <div style="display: flex; justify-content: flex-end; gap: 8px">
         <button class="btn sm" @click="showPathEdit = false">{{ t('common.cancel') }}</button>
         <button class="btn sm primary" :disabled="pathSaving" @click="saveUserPath">
+          <span v-if="pathScope === 'system'">🔐 </span>
           <span v-if="pathSaving" class="spin"></span>
           {{ t('common.save') }}
         </button>
