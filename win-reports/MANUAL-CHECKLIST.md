@@ -41,7 +41,7 @@
 
 ## 环境依赖项（不装重型服务则跳过）
 
-- [ ] E 组：scoop install sqlite 后 SQLite 工具实测（scoop 本机未装）
+- [x] E 组：SQLite 工具实测（r40：scoop sqlite 3.54.1 已装，sqlite_backup 对测试库出 8192B 备份 ✓）
 - [ ] SCM/scoop 包名映射回填：装任一 mysql/redis/memurai 后服务页核对 SCM 名映射（W2b2 初版清单待实机）
 - [ ] 检查 26 devcache：装 npm/pip 并产生 >5GB 缓存后体检扫描出真实大小
 

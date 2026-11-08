@@ -1,6 +1,6 @@
 # MCP Server
 
-StackDeck 内置 stdio MCP 服务器（53 个工具），AI 客户端可直接管理本地环境。
+StackDeck 内置 stdio MCP 服务器（54 个工具），AI 客户端可直接管理本地环境。
 
 ## 接入
 
@@ -19,7 +19,7 @@ StackDeck 内置 stdio MCP 服务器（53 个工具），AI 客户端可直接�
 
 | 工具 | 说明 |
 | --- | --- |
-| stackdeck_list_services / service_action | 服务目录与启停 |
+| stackdeck_list_services / service_action / uninstall_service | 服务目录 / 启停 / 卸载（卸载为破坏性操作，需 confirm 与 id 一致） |
 | stackdeck_list_sites / open_site | 站点与打开 |
 | stackdeck_list_ports / probe_port | 端口与探活 |
 | stackdeck_read_hosts / write_hosts | hosts 读写（提权） |
@@ -32,8 +32,9 @@ StackDeck 内置 stdio MCP 服务器（53 个工具），AI 客户端可直接�
 | stackdeck_read_file / write_file | 受限文件读写 |
 | stackdeck_schtasks_list / schtasks_action / schtasks_create | Windows 计划任务：清单 / 操作（run/end/enable/disable/delete）/ 新建（系统任务受保护） |
 | stackdeck_env_var_set / env_var_delete | Windows 用户级环境变量设置 / 删除（免提权，系统关键变量受保护） |
-| stackdeck_custom_path_set / custom_paths_list | 绿色版服务程序路径登记 / 清单（登记后走托管启停） |
+| stackdeck_custom_path_set / custom_paths_list | 绿色版服务程序路径/参数/环境变量登记 / 清单（登记后走托管启停） |
 | stackdeck_autostart_list / cleanup_old_reports | 自启项清单 / 旧报告清理 |
+| stackdeck_sqlite_backup / db_query / db_tables 等 | SQLite 备份 / 数据库查询 / 表清单 |
 | … | 备份 / 事件 / 快照 / 配置校验等 |
 
 全部工具经 smoke 测试（结构合法、无漏分发）。
