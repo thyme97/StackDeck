@@ -78,9 +78,12 @@ pub fn is_user_task(name: &str) -> bool {
 /// chcp 65001 包装无效——按 GBK 解码（ASCII 内容不受影响，其他语区英文输出同样兼容）
 #[cfg(windows)]
 fn schtasks_list_inner() -> Vec<SchTaskInfo> {
-    let out = std::process::Command::new("schtasks")
-        .args(["/query", "/fo", "csv", "/nh"])
-        .output();
+    // r17-68：计划任务页挂载路径——接超时（schtasks 枚举在低配机可达数秒）
+    let out = crate::util::run_capture_timeout(
+        "schtasks",
+        ["/query", "/fo", "csv", "/nh"].as_slice(),
+        std::time::Duration::from_secs(10),
+    );
     match out {
         Ok(o) => {
             let (text, _, _) = encoding_rs::GBK.decode(&o.stdout);
@@ -142,10 +145,10 @@ pub fn schtasks_task_action(action: String, name: String) -> Result<String, Stri
     #[cfg(windows)]
     {
         let args = build_schtasks_args(&action, &name)?;
-        let out = std::process::Command::new("schtasks")
-            .args(&args)
-            .output()
-            .map_err(|e| format!("执行失败: {e}"))?;
+        // r17-68：用户动作路径接超时（15s——schtasks 动作偶发慢；UAC 提权重试在 win_run_elevated_ps1 内，等用户交互刻意不限时）
+        let out =
+            crate::util::run_capture_timeout("schtasks", &args, std::time::Duration::from_secs(15))
+                .ok_or_else(|| "schtasks 超时（15s）".to_string())?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
         if out.status.success() {
             Ok(text.trim().to_string())
@@ -279,10 +282,10 @@ pub fn schtasks_task_create(
     #[cfg(windows)]
     {
         let args = build_schtasks_create_args(&name, &command, &schedule, modifier, &time, &day)?;
-        let out = std::process::Command::new("schtasks")
-            .args(&args)
-            .output()
-            .map_err(|e| format!("执行失败: {e}"))?;
+        // r17-68：同上——新建任务用户动作接超时
+        let out =
+            crate::util::run_capture_timeout("schtasks", &args, std::time::Duration::from_secs(15))
+                .ok_or_else(|| "schtasks 超时（15s）".to_string())?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
         if out.status.success() {
             return Ok(text.trim().to_string());

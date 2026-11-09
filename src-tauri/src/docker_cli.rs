@@ -495,11 +495,14 @@ pub fn daemon_ok() -> bool {
     let Some(bin) = docker_bin() else {
         return false;
     };
-    std::process::Command::new(&bin)
-        .args(["info", "--format", "ok"])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    // r17-68：checkup 17/Docker 页横幅共用——daemon 缺席时 docker info 可能僵住，5s 兜底
+    crate::util::run_capture_timeout(
+        &bin,
+        ["info", "--format", "ok"].as_slice(),
+        std::time::Duration::from_secs(5),
+    )
+    .map(|o| o.status.success())
+    .unwrap_or(false)
 }
 
 /// Docker daemon 状态（J9 命令：installed / running）
