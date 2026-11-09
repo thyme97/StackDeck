@@ -561,7 +561,8 @@ mod tests {
             ("sites.rs", 2),
             ("sqlite_tool.rs", 6),
             ("sysinfo.rs", 9),
-            ("util.rs", 9),
+            ("util.rs", 11), // 含本测试自引用字面量（matches 扫描串×2 + 报错模板×2）
+
         ];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut failures: Vec<String> = vec![];
@@ -571,6 +572,22 @@ mod tests {
             if actual > *allowed {
                 failures.push(format!(
                     "{file}: 裸 .output() {actual} 处 > 基线 {allowed}——请改走 run_capture_timeout（例外：UAC 交互/按设计长任务，需注释说明并上调基线）"
+                ));
+            }
+        }
+        // r17-77：基线外文件必须为 0——新建 .rs 文件不在表中时不得携带裸 spawn（防绕过）
+        for f in std::fs::read_dir(&src).unwrap().flatten() {
+            let name = f.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".rs") || baseline.iter().any(|(b, _)| *b == name) {
+                continue;
+            }
+            let n = std::fs::read_to_string(f.path())
+                .unwrap_or_default()
+                .matches(".output()")
+                .count();
+            if n > 0 {
+                failures.push(format!(
+                    "{name}: 基线外文件携带裸 .output() {n} 处——改走 run_capture_timeout，或连理由加入基线表"
                 ));
             }
         }
