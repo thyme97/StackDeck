@@ -347,6 +347,17 @@ pub fn parse_iostat(text: &str) -> Option<f64> {
 }
 
 /// IO-1：磁盘 IO 速率（mac=iostat 采样窗口 MB/s；Windows/其他 None 待后续实现）
+/// WIN-IO 暖场（r17-67）：Get-Counter 首查需等性能计数器注册表暖场（实测 10-30s，低配机更久）——
+/// 应用启动 5s 后后台线程空跑一次 read_disk_io（fire-and-forget），此后总览 IO 卡首查即命中暖注册表。
+/// 铁律自洽：启动路径 +1 次 spawn（无人值守、离开关键路径、复用现有 10s 超时）。
+#[cfg(windows)]
+pub fn warm_disk_counter() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        let _ = read_disk_io();
+    });
+}
+
 pub fn read_disk_io() -> Option<f64> {
     #[cfg(target_os = "macos")]
     {

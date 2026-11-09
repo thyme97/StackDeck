@@ -287,6 +287,10 @@ pub fn run() {
             }
             setup_tray(app.handle())?;
 
+            // WIN-IO 暖场（r17-67）：Get-Counter 首查注册表预热（后台线程 5s 后执行，免总览 IO 卡启动空白）
+            #[cfg(windows)]
+            sysinfo::warm_disk_counter();
+
             // 剪贴板历史采样线程（F2，开关在设置页）
             clipboard_watch::spawn_watcher();
             // 端口监听变更事件流（F6）
