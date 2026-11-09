@@ -1784,10 +1784,14 @@ fn managed_stop(id: &str) -> Result<(bool, String), String> {
         // 原「可能由应用外启动」报错让用户困惑；应用外启动的 scoop 实例由清扫层兜底
         return Ok((true, format!("{id} 未在运行（无托管记录）")));
     };
-    let out = Command::new("tasklist")
-        .args(["/FI", &format!("PID eq {}", rec.pid), "/FO", "CSV", "/NH"])
-        .output()
-        .map_err(|e| format!("执行失败: {e}"))?;
+    // r17-64（mac 审查）：铁律统一——spawn 必带超时（tasklist 极少挂但用户手动路径同样收口）
+    let Some(out) = crate::util::run_capture_timeout(
+        "tasklist",
+        ["/FI", &format!("PID eq {}", rec.pid), "/FO", "CSV", "/NH"].as_slice(),
+        std::time::Duration::from_secs(10),
+    ) else {
+        return Err("tasklist 查询超时（10s）——请稍后重试停止".into());
+    };
     let table = String::from_utf8_lossy(&out.stdout);
     // r17-36 修复：映像比对两侧归一（先小写再剥 .exe）——tasklist 对隐藏窗口派生进程返回
     // 大写映像（PING.EXE 实测），大小写敏感剥壳失效 → 恒判「PID 复用」→ 停止只清记录不杀进程
