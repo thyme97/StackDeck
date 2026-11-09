@@ -562,7 +562,6 @@ mod tests {
             ("sqlite_tool.rs", 6),
             ("sysinfo.rs", 9),
             ("util.rs", 11), // 含本测试自引用字面量（matches 扫描串×2 + 报错模板×2）
-
         ];
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut failures: Vec<String> = vec![];
