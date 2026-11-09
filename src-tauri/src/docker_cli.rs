@@ -78,8 +78,13 @@ pub fn list_containers() -> Result<Vec<ContainerInfo>, String> {
     let Some(bin) = docker_bin() else {
         return Err("未找到 docker 命令（请安装 Docker Desktop）".into());
     };
-    let out = run_capture(&bin, &["ps", "-a", "--format", "{{json .}}"])
-        .map_err(|e| format!("docker 启动失败: {e}"))?;
+    // r17-66：体检检查 27 与 Docker 页共用——docker ps 无 daemon 时可能长时间僵住，超时兜底
+    let out = crate::util::run_capture_timeout(
+        &bin,
+        ["ps", "-a", "--format", "{{json .}}"].as_slice(),
+        std::time::Duration::from_secs(10),
+    )
+    .ok_or_else(|| "docker ps 超时（10s）——daemon 可能无响应".to_string())?;
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
         return Err(if is_daemon_down(&stderr) {

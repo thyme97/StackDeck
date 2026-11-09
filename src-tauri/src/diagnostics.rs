@@ -1211,12 +1211,13 @@ pub fn run_diagnostics() -> Result<DiagnosticReport, String> {
 fn disk_free_bytes(path: &str) -> Option<u64> {
     #[cfg(windows)]
     {
-        // WIN-DISK：Get-PSDrive 系统盘剩余字节（免提权；wmic 已废弃；调用点传入的 "/" 在 win 忽略）
+        // WIN-DISK：Get-PSDrive 系统盘剩余字节（免提权）；r17-66：自动体检线程无人值守——必带超时
         let _ = path;
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", "(Get-PSDrive -Name C).Free"])
-            .output()
-            .ok()?;
+        let out = crate::util::run_capture_timeout(
+            "powershell",
+            ["-NoProfile", "-Command", "(Get-PSDrive -Name C).Free"].as_slice(),
+            std::time::Duration::from_secs(10),
+        )?;
         parse_df_free(&String::from_utf8_lossy(&out.stdout))
     }
     #[cfg(not(windows))]

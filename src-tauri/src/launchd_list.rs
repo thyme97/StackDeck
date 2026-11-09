@@ -229,17 +229,20 @@ pub fn parse_reg_run(text: &str) -> Vec<(String, String)> {
 /// WIN-W4b：单键枚举（reg query 只读；HKLM 普通用户可读）
 #[cfg(windows)]
 fn reg_run_entries(key: &str, scope: &str) -> Vec<LaunchAgentInfo> {
-    let out = std::process::Command::new("reg")
-        .args(["query", key])
-        .output()
-        .map(|o| {
-            format!(
-                "{}{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            )
-        })
-        .unwrap_or_default();
+    // r17-66：体检检查 23 与自启卡共用——reg query 接超时（无人值守路径）
+    let out = crate::util::run_capture_timeout(
+        "reg",
+        ["query", key].as_slice(),
+        std::time::Duration::from_secs(10),
+    )
+    .map(|o| {
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        )
+    })
+    .unwrap_or_default();
     parse_reg_run(&out)
         .into_iter()
         .map(|(name, data)| LaunchAgentInfo {
