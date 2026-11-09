@@ -14,10 +14,13 @@ pub fn get_crontab() -> Result<String, String> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let out = std::process::Command::new(crontab_bin())
-            .args(["-l"])
-            .output()
-            .map_err(|e| e.to_string())?;
+        // r17-70：铁律收口——mac 侧 native 快命令同样接超时（跨平台统一第 4 波）
+        let out = crate::util::run_capture_timeout(
+            crontab_bin(),
+            ["-l"].as_slice(),
+            std::time::Duration::from_secs(10),
+        )
+        .ok_or_else(|| "crontab 超时（10s）".to_string())?;
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         if out.status.success() {
             Ok(text)
@@ -476,10 +479,13 @@ pub fn save_crontab(content: String) -> Result<serde_json::Value, String> {
         let tmp =
             std::env::temp_dir().join(format!("stackdeck_crontab_{}.tmp", std::process::id()));
         std::fs::write(&tmp, &content).map_err(|e| e.to_string())?;
-        let out = std::process::Command::new(crontab_bin())
-            .arg(tmp.to_string_lossy().as_ref())
-            .output()
-            .map_err(|e| e.to_string())?;
+        // r17-68→70：写入动作同样接超时
+        let out = crate::util::run_capture_timeout(
+            crontab_bin(),
+            [tmp.to_string_lossy().as_ref()].as_slice(),
+            std::time::Duration::from_secs(10),
+        )
+        .ok_or_else(|| "crontab 写入超时（10s）".to_string())?;
         let _ = std::fs::remove_file(&tmp);
         if out.status.success() {
             Ok(serde_json::json!({ "ok": true, "output": "crontab 已保存" }))
