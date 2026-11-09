@@ -152,8 +152,8 @@ fn spawn_watcher_windows() {
                 &["-NoProfile", "-Command", "Get-Clipboard -Raw"],
                 std::time::Duration::from_secs(4),
             ) {
-                Ok(o) => o,
-                Err(_) => continue,
+                Some(o) => o,
+                None => continue,
             };
             let Ok(text) = String::from_utf8(out.stdout) else {
                 continue;

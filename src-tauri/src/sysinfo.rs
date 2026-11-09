@@ -134,7 +134,7 @@ pub fn cpu_mem_snapshot() -> (Option<f64>, f64) {
 }
 
 /// WIN-W2c：解析 LoadPercentage CSV（{"LoadPercentage"} 5 {/多行取首个非空}）→ 百分比
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 pub fn parse_load_percentage(text: &str) -> Option<f32> {
     for (i, line) in text.lines().enumerate() {
         if i == 0 {
@@ -148,7 +148,7 @@ pub fn parse_load_percentage(text: &str) -> Option<f32> {
     None
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 const LOAD_PCT_CMD: &str = "(Get-CimInstance Win32_Processor | Select-Object LoadPercentage | ConvertTo-Csv -NoTypeInformation)";
 
 /// WIN-PERF2：合并采样脚本——一次 PowerShell 冷启动取全部指标（原 4 次 spawn 顺序执行，
@@ -238,7 +238,7 @@ fn win_sys_snapshot() -> Option<WinSysSnap> {
 }
 
 /// WIN-W2c：解析 DMTF 时间（yyyymmddhhmmss.frac±bias_min）→ UTC epoch 秒
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 pub fn parse_last_boot(text: &str) -> Option<u64> {
     let v = text.lines().filter(|l| !l.trim().is_empty()).nth(1)?;
     let v = v.trim().trim_matches('"');
@@ -283,7 +283,7 @@ pub fn parse_last_boot(text: &str) -> Option<u64> {
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 const LAST_BOOT_CMD: &str = "(Get-CimInstance Win32_OperatingSystem | Select-Object LastBootUpTime | ConvertTo-Csv -NoTypeInformation)";
 
 fn read_top() -> Option<f32> {
@@ -510,7 +510,7 @@ pub fn parse_df(text: &str) -> Option<(u64, u64)> {
 
 /// WIN-W2c：解析 `Get-CimInstance Win32_OperatingSystem | Select TotalVisibleMemorySize,FreePhysicalMemory |
 /// ConvertTo-Csv -NoTypeInformation` 输出（两列 KB）→ (total, used) 字节
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 pub fn parse_cim_os_csv(text: &str) -> (Option<u64>, Option<u64>) {
     let mut total_kb: Option<u64> = None;
     let mut free_kb: Option<u64> = None;
@@ -540,7 +540,7 @@ pub fn parse_cim_os_csv(text: &str) -> (Option<u64>, Option<u64>) {
 
 /// WIN-W2c：解析 `Get-PSDrive C | Select-Object Used,Free | ConvertTo-Csv -NoTypeInformation`（两列字节）
 /// → (total_mb, used_mb, used_pct)
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 pub fn parse_psdrive_csv(text: &str) -> (Option<u64>, Option<u64>, Option<f32>) {
     let mut used_b: Option<u64> = None;
     let mut free_b: Option<u64> = None;
@@ -574,9 +574,9 @@ pub fn parse_psdrive_csv(text: &str) -> (Option<u64>, Option<u64>, Option<f32>) 
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 const CIM_OS_CMD: &str = "(Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory | ConvertTo-Csv -NoTypeInformation)";
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 const PSDRIVE_CMD: &str =
     "(Get-PSDrive C | Select-Object Used,Free | ConvertTo-Csv -NoTypeInformation)";
 
@@ -585,7 +585,7 @@ fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
     {
         // WIN-PERF2：共享合并采样快照（原独立 spawn）
         match win_sys_snapshot() {
-            Some((_, _, _, total, used, _)) => {
+            Some(s) => {
                 let pct = match (s.disk_total_mb, s.disk_used_mb) {
                     (Some(t), Some(u)) if t > 0 => {
                         Some((u as f32 / t as f32 * 100.0).clamp(0.0, 100.0))

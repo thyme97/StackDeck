@@ -530,20 +530,31 @@ mod tests {
 
     #[test]
     fn test_run_capture_timeout() {
-        // 正常完成：返回输出
-        let out = run_capture_timeout("/bin/echo", &["hello"], std::time::Duration::from_secs(5));
+        // 正常完成：返回输出（跨平台：win=cmd echo，mac=/bin/echo）
+        let (prog, args): (&str, &[&str]) = if is_windows() {
+            ("cmd", &["/C", "echo", "hello"])
+        } else {
+            ("/bin/echo", &["hello"])
+        };
+        let out = run_capture_timeout(prog, args, std::time::Duration::from_secs(5));
         assert!(out.is_some());
         assert_eq!(
             String::from_utf8_lossy(&out.unwrap().stdout).trim(),
             "hello"
         );
-        // 超时：sleep 5s / 限时 800ms → kill 返回 None（验证不挂死且明显快于 sleep）
+        // 超时：阻塞 5s / 限时 800ms → kill 返回 None（验证不挂死且明显快于阻塞）
+        // （win 用 ping -n 5 ≈4s 阻塞；mac 用 /bin/sleep 5）
+        let (prog2, args2): (&str, &[&str]) = if is_windows() {
+            ("ping", &["-n", "5", "127.0.0.1"])
+        } else {
+            ("/bin/sleep", &["5"])
+        };
         let t0 = std::time::Instant::now();
-        let out = run_capture_timeout("/bin/sleep", &["5"], std::time::Duration::from_millis(800));
+        let out = run_capture_timeout(prog2, args2, std::time::Duration::from_millis(800));
         assert!(out.is_none());
         assert!(
             t0.elapsed() < std::time::Duration::from_secs(3),
-            "应在限时附近返回而非等满 sleep"
+            "应在限时附近返回而非等满阻塞"
         );
         // 不存在的程序：None 不 panic
         assert!(

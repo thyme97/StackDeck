@@ -888,7 +888,8 @@ pub fn parse_perf_rows(text: &str) -> Vec<(u32, String, f32, f32)> {
 fn cim_perf_rows() -> Option<Vec<(u32, String, f32, f32)>> {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
-    static CACHE: Mutex<Option<(Instant, Option<Vec<(u32, String, f32, f32)>>)>> = Mutex::new(None);
+    type PerfCacheVal = Option<(Instant, Option<Vec<(u32, String, f32, f32)>>)>;
+    static CACHE: Mutex<PerfCacheVal> = Mutex::new(None);
     const TTL: Duration = Duration::from_secs(3);
     let mut slot = CACHE.lock().unwrap();
     if let Some((at, rows)) = slot.as_ref() {
@@ -979,7 +980,8 @@ fn win_process_uptime(pids: &[u32]) -> Option<u64> {
     if pids.is_empty() {
         return None;
     }
-    static CACHE: Mutex<Option<(Instant, Option<Vec<(u32, u64)>>)>> = Mutex::new(None);
+    type MemCacheVal = Option<(Instant, Option<Vec<(u32, u64)>>)>;
+    static CACHE: Mutex<MemCacheVal> = Mutex::new(None);
     const TTL: Duration = Duration::from_secs(10);
     let list = {
         let mut slot = CACHE.lock().unwrap();
