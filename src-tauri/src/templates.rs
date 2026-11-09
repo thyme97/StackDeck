@@ -14,10 +14,26 @@ pub struct EnvTemplate {
 }
 
 pub static TEMPLATES: &[EnvTemplate] = &[
-    EnvTemplate { id: "web", icon: "🌐", services: &["nginx"] },
-    EnvTemplate { id: "cache", icon: "⚡", services: &["redis", "memcached"] },
-    EnvTemplate { id: "storage", icon: "📦", services: &["minio"] },
-    EnvTemplate { id: "api", icon: "🛠", services: &["nginx", "redis", "minio"] },
+    EnvTemplate {
+        id: "web",
+        icon: "🌐",
+        services: &["nginx"],
+    },
+    EnvTemplate {
+        id: "cache",
+        icon: "⚡",
+        services: &["redis", "memcached"],
+    },
+    EnvTemplate {
+        id: "storage",
+        icon: "📦",
+        services: &["minio"],
+    },
+    EnvTemplate {
+        id: "api",
+        icon: "🛠",
+        services: &["nginx", "redis", "minio"],
+    },
 ];
 
 fn find(id: &str) -> Option<&'static EnvTemplate> {
@@ -42,10 +58,7 @@ pub fn env_templates_list_inner() -> Vec<Value> {
 }
 
 /// 一键应用：逐服务 未装则装（同步安装核心）→ 按序启动；单步失败即停（结果逐步返回）
-pub fn env_template_apply_inner(
-    app: &tauri::AppHandle,
-    id: &str,
-) -> Result<Value, String> {
+pub fn env_template_apply_inner(app: &tauri::AppHandle, id: &str) -> Result<Value, String> {
     let Some(t) = find(id) else {
         return Err(format!("未知模板: {id}"));
     };
@@ -60,20 +73,26 @@ pub fn env_template_apply_inner(
             );
             match crate::services::install_service_sync(svc) {
                 Ok((ok, out)) => {
-                    steps.push(json!({"service": svc, "action": "install", "ok": ok, "output": out}));
+                    steps.push(
+                        json!({"service": svc, "action": "install", "ok": ok, "output": out}),
+                    );
                     if !ok {
                         all_ok = false;
                         break;
                     }
                 }
                 Err(e) => {
-                    steps.push(json!({"service": svc, "action": "install", "ok": false, "output": e}));
+                    steps.push(
+                        json!({"service": svc, "action": "install", "ok": false, "output": e}),
+                    );
                     all_ok = false;
                     break;
                 }
             }
         } else {
-            steps.push(json!({"service": svc, "action": "install", "ok": true, "output": "已安装，跳过"}));
+            steps.push(
+                json!({"service": svc, "action": "install", "ok": true, "output": "已安装，跳过"}),
+            );
         }
         // 2) 启动（全形态路由：SCM / scoop 托管 / 登记托管；已在运行由去重返回「已在运行」）
         match crate::services::service_action_inner(svc, "start") {
@@ -113,10 +132,9 @@ pub async fn env_template_apply(
     id: String,
 ) -> Result<Value, String> {
     let app2 = app.clone();
-    let result =
-        tauri::async_runtime::spawn_blocking(move || env_template_apply_inner(&app2, &id))
-            .await
-            .map_err(|e| format!("模板应用任务失败: {e}"))?;
+    let result = tauri::async_runtime::spawn_blocking(move || env_template_apply_inner(&app2, &id))
+        .await
+        .map_err(|e| format!("模板应用任务失败: {e}"))?;
     if result.as_ref().map(|v| v["ok"].as_bool().unwrap_or(false)) == Ok(true) {
         crate::services::invalidate_catalog_cache(&state);
     }

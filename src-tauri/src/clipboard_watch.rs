@@ -138,9 +138,12 @@ fn spawn_watcher_macos() {
 fn spawn_watcher_windows() {
     std::thread::spawn(|| {
         // WIN-C1：PowerShell Get-Clipboard -Raw（文本剪贴板）；严格 UTF-8，非文本跳过（FB3 同策略）
+        // WIN-PERF：采样间隔 5s（mac 的 pbpaste ~1ms 可 1s；PowerShell 冷启动 ~0.3-0.8s CPU +
+        // 瞬态 50-150MB 内存——1s 节奏在低配机上等于每分钟 60 次进程风暴，是卡顿首因）
+        const INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
         let mut last = String::new();
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(1));
+            std::thread::sleep(INTERVAL);
             if !watch_enabled() {
                 continue;
             }

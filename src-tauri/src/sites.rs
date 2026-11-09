@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::util::{find_binary, run_capture};
 #[cfg(not(target_os = "windows"))]
 use crate::util::shell_quote;
+use crate::util::{find_binary, run_capture};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]

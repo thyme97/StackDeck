@@ -882,8 +882,20 @@ pub fn parse_perf_rows(text: &str) -> Vec<(u32, String, f32, f32)> {
 }
 
 /// WIN-CPU：CIM 性能计数器全进程表（单次 powershell 调用；失败 None 回退 tasklist）
+/// WIN-PERF：3s TTL 进程级缓存——一轮采样 N 个运行中服务共享同一份进程表
+/// （PowerShell 冷启动 ~0.3-0.8s CPU + 瞬态内存；无缓存时 N 服务 = N 次进程风暴）
 #[cfg(windows)]
 fn cim_perf_rows() -> Option<Vec<(u32, String, f32, f32)>> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Option<Vec<(u32, String, f32, f32)>>)>> = Mutex::new(None);
+    const TTL: Duration = Duration::from_secs(3);
+    let mut slot = CACHE.lock().unwrap();
+    if let Some((at, rows)) = slot.as_ref() {
+        if at.elapsed() < TTL {
+            return rows.clone();
+        }
+    }
     let out = Command::new("powershell")
         .args([
             "-NoProfile",
@@ -892,10 +904,13 @@ fn cim_perf_rows() -> Option<Vec<(u32, String, f32, f32)>> {
         ])
         .output()
         .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    Some(parse_perf_rows(&String::from_utf8_lossy(&out.stdout)))
+    let rows = if out.status.success() {
+        Some(parse_perf_rows(&String::from_utf8_lossy(&out.stdout)))
+    } else {
+        None
+    };
+    *slot = Some((Instant::now(), rows.clone()));
+    rows
 }
 
 /// WIN-RES：Windows 资源采样（tasklist 全表 → 映像名匹配 def.processes，.exe 归一不区分大小写）
@@ -954,20 +969,32 @@ fn collect_usage_win(def: &catalog::ServiceDef) -> ResourceUsage {
 }
 
 /// WIN-CPU 续：命中进程的最早启动时间 → uptime 秒（单次 CIM 查询；失败 None）
+/// WIN-PERF：同 cim_perf_rows——10s TTL 缓存全进程启动表（uptime 粒度秒级展示，10s 陈旧无感）
 #[cfg(windows)]
 fn win_process_uptime(pids: &[u32]) -> Option<u64> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
     if pids.is_empty() {
         return None;
     }
-    let out = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            "Get-CimInstance Win32_Process | Select-Object ProcessId,CreationDate | ConvertTo-Csv -NoTypeInformation",
-        ])
-        .output()
-        .ok()?;
-    let list = parse_process_creation(&String::from_utf8_lossy(&out.stdout));
+    static CACHE: Mutex<Option<(Instant, Option<Vec<(u32, u64)>>)>> = Mutex::new(None);
+    const TTL: Duration = Duration::from_secs(10);
+    let list = {
+        let mut slot = CACHE.lock().unwrap();
+        if let Some((at, cached)) = slot.as_ref() {
+            if at.elapsed() < TTL {
+                cached.clone()
+            } else {
+                let fresh = query_process_creation();
+                *slot = Some((Instant::now(), fresh.clone()));
+                fresh
+            }
+        } else {
+            let fresh = query_process_creation();
+            *slot = Some((Instant::now(), fresh.clone()));
+            fresh
+        }?
+    };
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -978,6 +1005,25 @@ fn win_process_uptime(pids: &[u32]) -> Option<u64> {
         .map(|(_, created)| created)
         .min()?;
     Some(now.saturating_sub(earliest))
+}
+
+/// WIN-PERF：Win32_Process 启动时间原始查询（win_process_uptime 的缓存未命中臂）
+#[cfg(windows)]
+fn query_process_creation() -> Option<Vec<(u32, u64)>> {
+    let out = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "Get-CimInstance Win32_Process | Select-Object ProcessId,CreationDate | ConvertTo-Csv -NoTypeInformation",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(parse_process_creation(&String::from_utf8_lossy(
+        &out.stdout,
+    )))
 }
 
 /// WIN-CPU 续：Win32_Process CreationDate CSV → (pid, 启动 epoch)（DMTF 前 14 位 UTC 简算，bias 误差分钟级展示可接受；纯函数）
@@ -1383,7 +1429,11 @@ pub fn build_sc_config_args(name: &str, mode: &str) -> Result<Vec<String>, Strin
         "demand" => "demand",
         "disabled" => "disabled",
         "delayed" => "delayed-auto",
-        _ => return Err(format!("未知启动类型: {mode}（允许 auto/demand/disabled/delayed）")),
+        _ => {
+            return Err(format!(
+                "未知启动类型: {mode}（允许 auto/demand/disabled/delayed）"
+            ))
+        }
     };
     Ok(vec![
         "config".into(),
@@ -1404,7 +1454,10 @@ pub fn service_config_start(id: String, mode: String) -> Result<String, String> 
             .unwrap_or(def.id);
         let args = build_sc_config_args(name, &mode)?;
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        let out = Command::new("sc").args(&argv).output().map_err(|e| format!("执行失败: {e}"))?;
+        let out = Command::new("sc")
+            .args(&argv)
+            .output()
+            .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
         if out.status.success() {
             return Ok(text.trim().to_string());
@@ -1417,7 +1470,8 @@ pub fn service_config_start(id: String, mode: String) -> Result<String, String> 
                 .map(|a| format!("'{}'", a.replace('\'', "''")))
                 .collect::<Vec<_>>()
                 .join(" ");
-            let elev = crate::util::win_run_elevated_ps1(&script).map_err(|e| format!("执行失败: {e}"))?;
+            let elev =
+                crate::util::win_run_elevated_ps1(&script).map_err(|e| format!("执行失败: {e}"))?;
             if elev.status.success() {
                 return Ok("启动类型已更新（管理员授权）".into());
             }
@@ -1451,11 +1505,20 @@ fn scm_state_all() -> HashMap<String, String> {
 }
 
 /// r17-60：tasklist 映像集合（诊断/外部模块复用；内部转调 tasklist_image_set）
+/// r17-63（mac 修复）：mac/linux 返回空集（svc_diagnose 的 running 判定自然为 false，不误报）
 pub fn tasklist_images_pub() -> std::collections::HashSet<String> {
-    tasklist_image_set()
+    #[cfg(windows)]
+    {
+        tasklist_image_set()
+    }
+    #[cfg(not(windows))]
+    {
+        Default::default()
+    }
 }
 
-/// r17-60：sc query 文案（诊断用；parse_sc_query 复用）
+/// r17-60：sc query 文案（诊断用；parse_sc_query 复用；sc 是 Windows 独有命令）
+#[cfg(windows)]
 pub fn run_sc_pub(args: &[&str]) -> Result<String, String> {
     run_sc(args)
 }
@@ -1482,7 +1545,12 @@ fn tasklist_image_set() -> std::collections::HashSet<String> {
         .unwrap_or_default();
     crate::ports::parse_tasklist_rows(&table)
         .into_iter()
-        .map(|(_, image, _)| image.to_ascii_lowercase().trim_end_matches(".exe").to_string())
+        .map(|(_, image, _)| {
+            image
+                .to_ascii_lowercase()
+                .trim_end_matches(".exe")
+                .to_string()
+        })
         .collect()
 }
 
@@ -1529,7 +1597,7 @@ struct ManagedPid {
 }
 
 /// WIN-MANAGED：登记记录（exe 路径 + 启动参数；参数按空白切分，路径含空格请登记引号内的 exe 由 Windows 解析）
-#[cfg(windows)]
+/// r17-63（mac 修复）：跨平台数据结构——custom_paths_list 命令签名双平台一致（mac 返回空表）
 #[derive(Clone, serde::Serialize, serde::Deserialize, Default)]
 #[serde(default)]
 pub struct ManagedReg {
@@ -1562,11 +1630,13 @@ fn managed_pid_alive(rec: &ManagedPid) -> bool {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    crate::ports::parse_tasklist_rows(&out).into_iter().any(|(pid, image, _)| {
-        pid == rec.pid
-            && image.to_ascii_lowercase().trim_end_matches(".exe")
-                == rec.image.to_ascii_lowercase().trim_end_matches(".exe")
-    })
+    crate::ports::parse_tasklist_rows(&out)
+        .into_iter()
+        .any(|(pid, image, _)| {
+            pid == rec.pid
+                && image.to_ascii_lowercase().trim_end_matches(".exe")
+                    == rec.image.to_ascii_lowercase().trim_end_matches(".exe")
+        })
 }
 
 /// r17-41：存活的托管记录（有记录且进程真实存活）——None = 未运行或记录已失效
@@ -1581,7 +1651,8 @@ fn managed_alive_record(id: &str) -> Option<ManagedPid> {
 }
 
 /// r17-45：登记环境变量解析（每行 KEY=VALUE；空行/# 注释跳过；首个 = 分割；纯函数可断言）
-#[cfg(windows)]
+/// r17-63（mac 修复）：纯函数跨平台保留供测试（mac 侧调用点全在 cfg(windows) 块内 → dead_code 注解）
+#[cfg_attr(not(windows), allow(dead_code))]
 fn parse_env_pairs(text: &str) -> Vec<(String, String)> {
     text.lines()
         .map(str::trim)
@@ -1618,8 +1689,8 @@ fn scoop_env_for(def: &ServiceDef, id: &str) -> Vec<(String, String)> {
 #[cfg(windows)]
 fn managed_start(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
     let _ = def; // 预留：按 def.id 关联 catalog 默认参数
-    // r17-41：启动去重——已在运行（pid 记录存活）不重复 spawn（原会开第二个实例并覆盖
-    // pid 记录，旧实例失控为「应用外启动」，r17-40 minio 双实例实测）
+                 // r17-41：启动去重——已在运行（pid 记录存活）不重复 spawn（原会开第二个实例并覆盖
+                 // pid 记录，旧实例失控为「应用外启动」，r17-40 minio 双实例实测）
     if let Some(rec) = managed_alive_record(id) {
         return Ok((true, format!("{id} 已在运行（pid={}）", rec.pid)));
     }
@@ -1670,8 +1741,10 @@ fn managed_spawn(
     for a in crate::util::parse_arg_tokens(args) {
         cmd.arg(a);
     }
-    cmd.stdout(std::process::Stdio::from(log_file.try_clone().map_err(|e| e.to_string())?))
-        .stderr(std::process::Stdio::from(log_file_err));
+    cmd.stdout(std::process::Stdio::from(
+        log_file.try_clone().map_err(|e| e.to_string())?,
+    ))
+    .stderr(std::process::Stdio::from(log_file_err));
     let child = cmd.spawn().map_err(|e| format!("启动失败: {e}"))?;
     // r17-36：写入侧归一（小写 + 剥 .exe）——与 tasklist 映像比对/前端语义一致
     let image = std::path::Path::new(exe)
@@ -1768,7 +1841,9 @@ fn managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, Strin
 #[cfg(windows)]
 fn scoop_managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, String), String> {
     let Some((rel_exe, args_t)) = crate::catalog::win_scoop_launch(def.id) else {
-        return Err(format!("{id} 暂无 scoop 一键启动参数（win_scoop_launch 无表项）"));
+        return Err(format!(
+            "{id} 暂无 scoop 一键启动参数（win_scoop_launch 无表项）"
+        ));
     };
     let root = scoop_root_dir().ok_or("无法定位 scoop 根目录（SCOOP/HOME 均未设置）")?;
     let dir = root.join("apps").join(def.id).join("current");
@@ -1820,7 +1895,13 @@ fn scoop_managed_stop(def: &ServiceDef, id: &str) -> Result<(bool, String), Stri
         "$ps = Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | Where-Object {{ $_.CommandLine -ne $null -and $_.CommandLine.ToLower().Contains('{marker}') }}; $n = ($ps | Measure-Object).Count; $ps | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; Write-Output $n"
     );
     let out = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
         .output()
         .map_err(|e| format!("清扫执行失败: {e}"))?;
     let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
@@ -1834,9 +1915,11 @@ fn scoop_managed_stop(def: &ServiceDef, id: &str) -> Result<(bool, String), Stri
     // 停止一个没在跑的服务不是错误；映像确实在跑则诚实报错并给出口
     if !had_rec && swept == 0 {
         let images = tasklist_image_set();
-        if def.processes.iter().any(|p| {
-            images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase())
-        }) {
+        if def
+            .processes
+            .iter()
+            .any(|p| images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase()))
+        {
             return Err(format!(
                 "{id} 的进程在运行但非本工具启动（命令行无托管标记）；可在端口页按端口结束，或在服务详情登记程序路径后管理"
             ));
@@ -1863,8 +1946,12 @@ pub fn build_group_cmd(group_name: &str, items: &[GroupItem]) -> String {
     // item: (id, display_name, scm_name, managed_path+args, installed)
     let mut lines = vec![
         "@echo off".to_string(),
-        format!("rem StackDeck 启动组「{group_name}」— 生成于 {}", chrono_now()),
-        "rem 逐个启动成员服务（SCM 服务 net start / 托管程序 start），单个失败不影响后续".to_string(),
+        format!(
+            "rem StackDeck 启动组「{group_name}」— 生成于 {}",
+            chrono_now()
+        ),
+        "rem 逐个启动成员服务（SCM 服务 net start / 托管程序 start），单个失败不影响后续"
+            .to_string(),
         String::new(),
     ];
     for (id, _name, scm, managed, _installed) in items {
@@ -1880,7 +1967,9 @@ pub fn build_group_cmd(group_name: &str, items: &[GroupItem]) -> String {
                 continue;
             }
         }
-        lines.push(format!("rem {id} 未安装，跳过（可在服务页登记/安装后重新导出）"));
+        lines.push(format!(
+            "rem {id} 未安装，跳过（可在服务页登记/安装后重新导出）"
+        ));
     }
     lines.push(String::new());
     lines.push("echo ==>> 启动组全部处理完成".to_string());
@@ -1906,7 +1995,9 @@ pub fn win_group_script(ids: Vec<String>, group_name: String) -> Result<String, 
         let task_images = tasklist_image_set();
         let mut items: Vec<GroupItem> = vec![];
         for id in &ids {
-            let Some(def) = catalog::find(id) else { continue };
+            let Some(def) = catalog::find(id) else {
+                continue;
+            };
             let scm_name = crate::catalog::win_scm_name(def.id)
                 .or_else(|| def.brew.first().copied())
                 .unwrap_or(def.id)
@@ -1928,7 +2019,13 @@ pub fn win_group_script(ids: Vec<String>, group_name: String) -> Result<String, 
                 })
                 .filter(|_| std::path::Path::new(&reg.as_ref().unwrap().path).is_file());
             let installed = in_scm || proc_running || managed_cmd.is_some();
-            items.push((def.id.to_string(), def.id.to_string(), Some(scm_name), managed_cmd, installed));
+            items.push((
+                def.id.to_string(),
+                def.id.to_string(),
+                Some(scm_name),
+                managed_cmd,
+                installed,
+            ));
         }
         Ok(build_group_cmd(&group_name, &items))
     }
@@ -1941,7 +2038,12 @@ pub fn win_group_script(ids: Vec<String>, group_name: String) -> Result<String, 
 
 /// WIN-MANAGED：登记/更新服务程序路径与启动参数（绿色版 exe 绝对路径；args 空串=无参）
 #[tauri::command(async)]
-pub fn custom_path_set(id: String, path: String, args: String, env: Option<String>) -> Result<String, String> {
+pub fn custom_path_set(
+    id: String,
+    path: String,
+    args: String,
+    env: Option<String>,
+) -> Result<String, String> {
     #[cfg(windows)]
     {
         if catalog::find(&id).is_none() {
@@ -2128,9 +2230,7 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
             return Err(format!(
                 "{id} 已由 scoop 安装（无 SCM 注册）；一键启动暂未适配该服务，可在服务详情登记程序路径后启动"
             ));
-        } else if !scm_found
-            && scoop_half_installed_set().contains(&def.id.to_ascii_lowercase())
-        {
+        } else if !scm_found && scoop_half_installed_set().contains(&def.id.to_ascii_lowercase()) {
             // r17-38：下载中/解压中/上次安装中断——current 未就绪，与「未安装」区分
             return Err(format!(
                 "{id} 正在通过 scoop 安装（下载/解压中）或上次安装未完成；请稍候刷新服务列表后重试"
@@ -2288,7 +2388,13 @@ pub fn scoop_setup(dir: Option<String>, gitee: Option<bool>) -> Result<String, S
         let pre = ensure_scoop_target(&target)?;
         let script = build_scoop_setup_script(dir.as_deref(), gitee.unwrap_or(false));
         let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &script,
+            ])
             .output()
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
@@ -2373,7 +2479,13 @@ pub async fn install_service(
             "(Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -ne $null -and $_.ProcessId -ne $PID -and $_.CommandLine.ToLower().Contains('scoop') -and $_.CommandLine.ToLower().Contains('install') -and $_.CommandLine.ToLower().Contains('{pkg}') }} | Measure-Object).Count"
         );
         let running = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &script,
+            ])
             .output()
             .ok()
             .and_then(|o| {
@@ -2544,7 +2656,13 @@ pub fn scoop_uninstall_inner(
             None => format!("scoop uninstall '{}' 2>&1", pkg),
         };
         let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &script,
+            ])
             .output()
             .map_err(|e| format!("执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
@@ -2598,7 +2716,7 @@ pub fn scoop_launch_suggestion(id: String) -> Option<serde_json::Value> {
                 .map(|(k, v)| format!("{k}={v}"))
                 .collect::<Vec<_>>()
                 .join("
-"),
+        "),
         }))
     }
     #[cfg(not(windows))]
@@ -2621,10 +2739,9 @@ pub fn service_installed_bool(id: &str) -> bool {
             .to_string();
         let q = run_sc(&["query", &scm_name]).unwrap_or_default();
         let in_scm = !q.trim().is_empty() && !q.contains("1060");
-        let proc_running = def
-            .processes
-            .iter()
-            .any(|p| tasklist_image_set().contains(&p.trim_end_matches(".exe").to_ascii_lowercase()));
+        let proc_running = def.processes.iter().any(|p| {
+            tasklist_image_set().contains(&p.trim_end_matches(".exe").to_ascii_lowercase())
+        });
         let managed = load_managed_paths()
             .get(def.id)
             .map(|r| std::path::Path::new(&r.path).is_file())
@@ -2677,16 +2794,34 @@ fn run_install_capture(script: &str) -> (bool, String) {
     );
     #[cfg(not(windows))]
     let (prog, pre): (&str, &[&str]) = ("/bin/sh", &["-c"]);
-    match std::process::Command::new(prog).args(pre).arg(script).output() {
+    match std::process::Command::new(prog)
+        .args(pre)
+        .arg(script)
+        .output()
+    {
         Ok(o) => {
-            let (text, _, _) = encoding_rs::GBK.decode(&o.stdout);
-            let (errt, _, _) = encoding_rs::GBK.decode(&o.stderr);
+            // r17-63（mac 修复）：encoding_rs 是 cfg(windows) 依赖——mac 走 UTF-8 lossy
+            #[cfg(windows)]
+            let (text, errt) = {
+                let (t, _, _) = encoding_rs::GBK.decode(&o.stdout);
+                let (e, _, _) = encoding_rs::GBK.decode(&o.stderr);
+                (t, e)
+            };
+            #[cfg(not(windows))]
+            let (text, errt) = (
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr),
+            );
             (
                 o.status.success(),
-                format!("{}
-{}", text.trim(), errt.trim())
-                    .trim()
-                    .to_string(),
+                format!(
+                    "{}
+{}",
+                    text.trim(),
+                    errt.trim()
+                )
+                .trim()
+                .to_string(),
             )
         }
         Err(e) => (false, format!("启动安装进程失败: {e}")),
@@ -2700,7 +2835,8 @@ pub async fn scoop_uninstall(
     state: State<'_, AppState>,
     id: String,
     formula: Option<String>,
-) -> Result<serde_json::Value, String> {    let app2 = app.clone();
+) -> Result<serde_json::Value, String> {
+    let app2 = app.clone();
     let id2 = id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let r = scoop_uninstall_inner(&id2, formula);
@@ -3045,7 +3181,11 @@ mod tests {
         let rec = pids.get("__smoke_managed").expect("pid 应落盘");
         // 进程真实存活（tasklist 按映像匹配）——args 生效（无参 ping 会 usage 退出）
         let alive = tasklist_image_set().contains(&rec.image);
-        assert!(alive, "托管进程应存活（args 生效）: {} pid={}", rec.image, rec.pid);
+        assert!(
+            alive,
+            "托管进程应存活（args 生效）: {} pid={}",
+            rec.image, rec.pid
+        );
         // 托管停止：映像校验通过 → 树杀 → 记录清除
         let (ok2, out2) = managed_stop("__smoke_managed").unwrap();
         assert!(ok2, "{out2}");
@@ -3154,8 +3294,20 @@ mod tests {
     #[test]
     fn test_build_group_cmd() {
         let items = vec![
-            ("mysql".to_string(), "mysql".to_string(), Some("MySQL80".to_string()), None, true),
-            ("redis".to_string(), "redis".to_string(), Some("Memurai".to_string()), None, false),
+            (
+                "mysql".to_string(),
+                "mysql".to_string(),
+                Some("MySQL80".to_string()),
+                None,
+                true,
+            ),
+            (
+                "redis".to_string(),
+                "redis".to_string(),
+                Some("Memurai".to_string()),
+                None,
+                false,
+            ),
             (
                 "caddy".to_string(),
                 "caddy".to_string(),
@@ -3163,13 +3315,22 @@ mod tests {
                 Some("\"D:\\soft\\caddy\\caddy.exe\" run".to_string()),
                 true,
             ),
-            ("nginx".to_string(), "nginx".to_string(), Some("nginx".to_string()), None, false),
+            (
+                "nginx".to_string(),
+                "nginx".to_string(),
+                Some("nginx".to_string()),
+                None,
+                false,
+            ),
         ];
         let s = build_group_cmd("日常开发", &items);
         assert!(s.starts_with("@echo off"), "{s}");
         assert!(s.contains("rem StackDeck 启动组「日常开发」"), "{s}");
         assert!(s.contains("net start \"MySQL80\""), "{s}");
-        assert!(s.contains("start \"\" \"D:\\soft\\caddy\\caddy.exe\" run"), "{s}");
+        assert!(
+            s.contains("start \"\" \"D:\\soft\\caddy\\caddy.exe\" run"),
+            "{s}"
+        );
         // SCM 有名但未安装 → 跳注释；SCM 未注册也未托管 → 跳注释
         assert!(s.matches("rem ").count() >= 2, "{s}");
         assert!(s.contains("rem redis 未安装"), "{s}");
@@ -3196,7 +3357,10 @@ BADLINE
             pairs,
             vec![
                 ("MINIO_ROOT_USER".to_string(), "admin".to_string()),
-                ("MINIO_ROOT_PASSWORD".to_string(), "s3cret with spaces".to_string()),
+                (
+                    "MINIO_ROOT_PASSWORD".to_string(),
+                    "s3cret with spaces".to_string()
+                ),
             ]
         );
         assert!(parse_env_pairs("").is_empty());
@@ -3221,15 +3385,24 @@ BADLINE
     fn test_build_scoop_setup_script() {
         // 自定义目录：SCOOP 用户变量持久化 + -ScoopDir 参数 + 官方源（失败自动 gitee）
         let s = build_scoop_setup_script(Some("D:\\scoop"), false);
-        assert!(s.contains("SetEnvironmentVariable('SCOOP','D:\\scoop','User')"), "{s}");
+        assert!(
+            s.contains("SetEnvironmentVariable('SCOOP','D:\\scoop','User')"),
+            "{s}"
+        );
         assert!(s.contains("-ScoopDir 'D:\\scoop'"), "{s}");
         assert!(s.contains("get.scoop.sh") && s.contains("gitee.com"), "{s}");
         // r17-35：gitee 镜像分支为 master（raw/main 404）
-        assert!(s.contains("gitee.com/scoop-installer/install/raw/master/install.ps1"), "{s}");
+        assert!(
+            s.contains("gitee.com/scoop-installer/install/raw/master/install.ps1"),
+            "{s}"
+        );
         assert!(!s.contains("raw/main/install.ps1"), "{s}");
         // gitee 直连源（raw/master）
         let g = build_scoop_setup_script(None, true);
-        assert!(g.contains("gitee.com/scoop-installer/install/raw/master/install.ps1"), "{g}");
+        assert!(
+            g.contains("gitee.com/scoop-installer/install/raw/master/install.ps1"),
+            "{g}"
+        );
         assert!(!g.contains("get.scoop.sh"), "{g}");
         // 无目录：无 -ScoopDir 参数
         assert!(!build_scoop_setup_script(None, false).contains("-ScoopDir"));

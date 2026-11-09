@@ -601,6 +601,8 @@ onMounted(() => {
   loadSys()
   loadProjects()
   timer = window.setInterval(() => {
+    // WIN-PERF：窗口隐藏（最小化/托盘）时跳过采样——netstat/Get-Counter 每拍 spawn 外部进程
+    if (typeof document !== 'undefined' && document.hidden) return
     loadSys()
     loadProjects()
     // 网络（F2）+ 磁盘（IO-1）：每拍实时差分采样

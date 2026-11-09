@@ -72,7 +72,10 @@ fn format_value(value: &str) -> String {
 }
 
 /// 目录校验：必须是已收录项目目录（防任意目录读写）
-fn ensure_project_dir(dir: &str, state: &crate::projects::ProjectsState) -> Result<PathBuf, String> {
+fn ensure_project_dir(
+    dir: &str,
+    state: &crate::projects::ProjectsState,
+) -> Result<PathBuf, String> {
     let p = PathBuf::from(dir);
     if !p.is_dir() {
         return Err(format!("目录不存在: {}", dir));
@@ -84,7 +87,11 @@ fn ensure_project_dir(dir: &str, state: &crate::projects::ProjectsState) -> Resu
     Ok(p)
 }
 
-fn resolve(dir: &str, name: &str, state: &crate::projects::ProjectsState) -> Result<PathBuf, String> {
+fn resolve(
+    dir: &str,
+    name: &str,
+    state: &crate::projects::ProjectsState,
+) -> Result<PathBuf, String> {
     if !DOTENV_NAMES.contains(&name) {
         return Err(format!("不支持的文件名: {name}（仅限 .env* 白名单）"));
     }
@@ -245,7 +252,8 @@ mod tests {
 
     #[test]
     fn test_parse_dotenv() {
-        let text = "# 注释\nDB_HOST=localhost\nexport API_KEY=\"abc-123\"\n\nEMPTY=\nPASS = 'p@ss word'\n";
+        let text =
+            "# 注释\nDB_HOST=localhost\nexport API_KEY=\"abc-123\"\n\nEMPTY=\nPASS = 'p@ss word'\n";
         let pairs = parse_dotenv(text);
         assert_eq!(pairs.len(), 4);
         assert_eq!(pairs[0], ("DB_HOST".into(), "localhost".into()));

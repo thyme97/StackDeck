@@ -127,7 +127,10 @@ pub fn win_scoop_launch(id: &str) -> Option<(&'static str, &'static str)> {
         "caddy" => Some(("caddy.exe", "run --config \"{dir}\\Caddyfile\"")),
         "redis" => Some(("redis-server.exe", "")),
         // r17-37：minio manifest 无 persist——数据落 {dir}\\data（scoop 更新切 current 前需备份，开发场景够用）
-        "minio" => Some(("minio.exe", "server \"{dir}\\data\" --console-address \":9001\"")),
+        "minio" => Some((
+            "minio.exe",
+            "server \"{dir}\\data\" --console-address \":9001\"",
+        )),
         _ => None,
     }
 }

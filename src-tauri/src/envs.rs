@@ -274,7 +274,8 @@ pub fn valid_env_name(name: &str) -> bool {
         && n.len() <= 255
         && !n.contains('=')
         && !n.starts_with(' ')
-        && n.chars().all(|c| c.is_ascii_alphanumeric() || "()._-".contains(c))
+        && n.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "()._-".contains(c))
 }
 
 /// WIN-ENV1：setx 用户级参数构造（纯函数，可断言）——免提权；保护名单拒绝；值含空格由 args 数组天然处理
@@ -399,9 +400,8 @@ pub fn env_path_get() -> Result<String, String> {
             .output()
             .map_err(|e| format!("reg 执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
-        parse_reg_path_value(&text).ok_or_else(|| {
-            "未找到用户级 Path 变量（可保存新建，将写入 HKCU\\Environment）".into()
-        })
+        parse_reg_path_value(&text)
+            .ok_or_else(|| "未找到用户级 Path 变量（可保存新建，将写入 HKCU\\Environment）".into())
     }
     #[cfg(not(windows))]
     {
@@ -481,7 +481,13 @@ pub fn build_env_broadcast_script() -> String {
 #[cfg(windows)]
 fn broadcast_env_change() {
     let _ = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &build_env_broadcast_script()])
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &build_env_broadcast_script(),
+        ])
         .output();
 }
 
@@ -511,9 +517,8 @@ pub fn env_path_get_system() -> Result<String, String> {
             .output()
             .map_err(|e| format!("reg 执行失败: {e}"))?;
         let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
-        parse_reg_path_value(&text).ok_or_else(|| {
-            "未找到系统级 Path 变量（可保存新建，将写入 HKLM，UAC 确认）".into()
-        })
+        parse_reg_path_value(&text)
+            .ok_or_else(|| "未找到系统级 Path 变量（可保存新建，将写入 HKLM，UAC 确认）".into())
     }
     #[cfg(not(windows))]
     {
@@ -554,8 +559,8 @@ pub fn env_path_set_system(value: String) -> Result<String, String> {
         }
         // UAC 提权写入（util::win_run_elevated_ps1；退出码 1 = 用户取消 UAC）
         let script = build_env_path_system_script(&value);
-        let out = crate::util::win_run_elevated_ps1(&script)
-            .map_err(|e| format!("提权执行失败: {e}"))?;
+        let out =
+            crate::util::win_run_elevated_ps1(&script).map_err(|e| format!("提权执行失败: {e}"))?;
         if out.status.success() {
             Ok(format!(
                 "系统级 PATH 已更新（HKLM REG_EXPAND_SZ + 已广播；备份 logs\\path-backup-system-{ts}.txt）"
@@ -605,7 +610,10 @@ mod win_tests {
         assert!(b.contains("0x1A"), "{b}");
         assert!(b.contains("'Environment'"), "{b}");
         let s = build_env_path_system_script("%SystemRoot%;C:\\new\\bin");
-        assert!(s.contains(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), "{s}");
+        assert!(
+            s.contains(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+            "{s}"
+        );
         assert!(s.contains("/t REG_EXPAND_SZ"), "{s}");
         assert!(s.contains("/d '%SystemRoot%;C:\\new\\bin'"), "{s}");
         // PS 单引号转义

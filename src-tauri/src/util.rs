@@ -100,7 +100,12 @@ pub fn find_binary(name: &str, force: bool) -> Option<PathBuf> {
             v.push(PathBuf::from(&home).join("scoop").join("shims"));
         }
         if let Ok(la) = std::env::var("LOCALAPPDATA") {
-            v.push(PathBuf::from(la).join("Microsoft").join("WinGet").join("Links"));
+            v.push(
+                PathBuf::from(la)
+                    .join("Microsoft")
+                    .join("WinGet")
+                    .join("Links"),
+            );
         }
         // 注册表用户 PATH 直读（进程 PATH 未刷新时兜底——scoop 安装器写入 shims 后同进程读不到）
         if let Some(path_val) = registry_user_env("Path") {
@@ -330,7 +335,9 @@ pub fn registry_user_env(name: &str) -> Option<String> {
     let (text, _, _) = encoding_rs::GBK.decode(&out.stdout);
     for line in text.lines() {
         let l = line.trim_start();
-        if l.to_ascii_uppercase().starts_with(&name.to_ascii_uppercase()) {
+        if l.to_ascii_uppercase()
+            .starts_with(&name.to_ascii_uppercase())
+        {
             // 格式：Name    REG_SZ|REG_EXPAND_SZ    <value>
             let seg = l
                 .split("REG_SZ")
@@ -403,7 +410,10 @@ mod tests {
         assert_eq!(parse_arg_tokens("  a   b  "), vec!["a", "b"]);
         assert_eq!(parse_arg_tokens("\"quoted arg\""), vec!["quoted arg"]);
         // cmd 风格 "" 转义：引号进出后 hi 为独立裸 token（与 Windows CommandLineToArgvW 语义对齐）
-        assert_eq!(parse_arg_tokens("say \"\"hi\"\" now"), vec!["say", "hi", "now"]);
+        assert_eq!(
+            parse_arg_tokens("say \"\"hi\"\" now"),
+            vec!["say", "hi", "now"]
+        );
         assert!(parse_arg_tokens("").is_empty());
         // 引号未闭合：余下全部并入当前 token（宽容语义）
         assert_eq!(parse_arg_tokens("a \"b c"), vec!["a", "b c"]);

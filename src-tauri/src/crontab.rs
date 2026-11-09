@@ -198,13 +198,23 @@ pub fn build_schtasks_create_args(
             if modifier == 0 || modifier > 1439 {
                 return Err("分钟间隔须在 1~1439 之间".into());
             }
-            vec!["/SC".into(), "MINUTE".into(), "/MO".into(), modifier.to_string()]
+            vec![
+                "/SC".into(),
+                "MINUTE".into(),
+                "/MO".into(),
+                modifier.to_string(),
+            ]
         }
         "hourly" => {
             if modifier == 0 || modifier > 23 {
                 return Err("小时间隔须在 1~23 之间".into());
             }
-            vec!["/SC".into(), "HOURLY".into(), "/MO".into(), modifier.to_string()]
+            vec![
+                "/SC".into(),
+                "HOURLY".into(),
+                "/MO".into(),
+                modifier.to_string(),
+            ]
         }
         "daily" => {
             if !valid_time(time) {
@@ -215,7 +225,9 @@ pub fn build_schtasks_create_args(
         "weekly" => {
             const DAYS: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
             if !DAYS.contains(&day.to_ascii_uppercase().as_str()) {
-                return Err(format!("星期非法: {day}（允许 MON/TUE/WED/THU/FRI/SAT/SUN）"));
+                return Err(format!(
+                    "星期非法: {day}（允许 MON/TUE/WED/THU/FRI/SAT/SUN）"
+                ));
             }
             if !valid_time(time) {
                 return Err(format!("时间格式非法: {time}（应为 HH:MM）"));
@@ -246,7 +258,10 @@ pub fn build_schtasks_create_args(
 /// 供非提权会话「拒绝访问」时的 UAC 提权重试（win_run_elevated_ps1 同 WIN-MKCERT 模式）
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn schtasks_elevated_script(args: &[String]) -> String {
-    let quoted: Vec<String> = args.iter().map(|a| format!("'{}'", a.replace('\'', "''"))).collect();
+    let quoted: Vec<String> = args
+        .iter()
+        .map(|a| format!("'{}'", a.replace('\'', "''")))
+        .collect();
     format!("schtasks {}", quoted.join(" "))
 }
 
@@ -277,7 +292,8 @@ pub fn schtasks_task_create(
         if err.contains("拒绝访问") {
             // UAC 提权重试（用户在弹窗确认；exit 1 = 用户取消）
             let script = schtasks_elevated_script(&args);
-            let elev = crate::util::win_run_elevated_ps1(&script).map_err(|e| format!("执行失败: {e}"))?;
+            let elev =
+                crate::util::win_run_elevated_ps1(&script).map_err(|e| format!("执行失败: {e}"))?;
             if elev.status.success() {
                 return Ok("计划任务已创建（管理员授权）".into());
             }
@@ -285,10 +301,7 @@ pub fn schtasks_task_create(
                 return Err("已取消：未获得管理员授权（UAC）".into());
             }
             let (eout, _, _) = encoding_rs::GBK.decode(&elev.stderr);
-            return Err(format!(
-                "创建失败（提权）: {}",
-                eout.trim()
-            ));
+            return Err(format!("创建失败（提权）: {}", eout.trim()));
         }
         Err(err)
     }
@@ -559,7 +572,10 @@ mod tests {
             "\"cmd /c echo hi\"".to_string(),
         ];
         let s = schtasks_elevated_script(&args);
-        assert!(s.starts_with("schtasks '/Create' '/TN' '\\MyTask' '/TR'"), "{s}");
+        assert!(
+            s.starts_with("schtasks '/Create' '/TN' '\\MyTask' '/TR'"),
+            "{s}"
+        );
         assert!(s.contains("'\"cmd /c echo hi\"'"), "{s}");
         // 内嵌单引号转义
         let s2 = schtasks_elevated_script(&["/TN".to_string(), "It's".to_string()]);
@@ -569,8 +585,30 @@ mod tests {
     /// WIN-CRNE2：新建任务参数构造——4 调度类型 / 校验拒绝（系统名/空命令/非法区间/非法时间星期）/ TR 引号 / F 开关
     #[test]
     fn test_build_schtasks_create_args() {
-        let mins = build_schtasks_create_args("\\Laravel", "php artisan schedule:run", "minutes", 15, "", "").unwrap();
-        assert_eq!(mins, vec!["/Create", "/TN", "\\Laravel", "/TR", "\"php artisan schedule:run\"", "/SC", "MINUTE", "/MO", "15", "/F"]);
+        let mins = build_schtasks_create_args(
+            "\\Laravel",
+            "php artisan schedule:run",
+            "minutes",
+            15,
+            "",
+            "",
+        )
+        .unwrap();
+        assert_eq!(
+            mins,
+            vec![
+                "/Create",
+                "/TN",
+                "\\Laravel",
+                "/TR",
+                "\"php artisan schedule:run\"",
+                "/SC",
+                "MINUTE",
+                "/MO",
+                "15",
+                "/F"
+            ]
+        );
         let hourly = build_schtasks_create_args("\\X", "cmd", "hourly", 2, "", "").unwrap();
         assert!(hourly.contains(&"/SC".to_string()) && hourly.contains(&"HOURLY".to_string()));
         let daily = build_schtasks_create_args("\\X", "cmd", "daily", 0, "09:30", "").unwrap();

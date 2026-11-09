@@ -46,12 +46,21 @@ pub fn build_suggestions(
     // 日志关键词扫描（首个命中即止——避免刷屏）
     let low = log_tail.to_ascii_lowercase();
     let rules: [(&str, &str); 8] = [
-        ("address already in use", "日志显示端口被占用——结束占用进程或改端口后重启"),
-        ("permission denied", "日志显示权限不足——尝试管理员运行或检查文件权限"),
+        (
+            "address already in use",
+            "日志显示端口被占用——结束占用进程或改端口后重启",
+        ),
+        (
+            "permission denied",
+            "日志显示权限不足——尝试管理员运行或检查文件权限",
+        ),
         ("access denied", "日志显示拒绝访问——检查文件/端口权限"),
         ("bind", "日志含绑定失败——检查端口与监听地址配置"),
         ("no such file", "日志显示文件缺失——检查配置路径与安装完整性"),
-        ("can't open", "日志显示无法打开文件——检查配置/数据目录是否存在"),
+        (
+            "can't open",
+            "日志显示无法打开文件——检查配置/数据目录是否存在",
+        ),
         ("fatal", "日志含致命错误——建议打开完整日志定位"),
         ("error", "日志含 error 字样——查看日志详情定位"),
     ];
@@ -132,9 +141,12 @@ pub fn service_diagnose_inner(id: &str) -> Result<Value, String> {
     let (managed_pid, orphan_managed): (Option<Value>, bool) = {
         match crate::services::managed_pid_info(id) {
             Some((pid, image, started_at)) => {
-                let alive = task_images.contains(&image.trim_end_matches(".exe").to_ascii_lowercase());
+                let alive =
+                    task_images.contains(&image.trim_end_matches(".exe").to_ascii_lowercase());
                 (
-                    Some(json!({"pid": pid, "image": image, "startedAt": started_at, "alive": alive})),
+                    Some(
+                        json!({"pid": pid, "image": image, "startedAt": started_at, "alive": alive}),
+                    ),
                     !alive && !running && false, // 记录失效且映像不在 → 仅记录陈旧，不算孤儿
                 )
             }
@@ -162,8 +174,14 @@ pub fn service_diagnose_inner(id: &str) -> Result<Value, String> {
         })
         .collect();
 
-    let suggestions =
-        build_suggestions(installed, running, scm_state.as_deref(), &port_conflicts, &log_tail, orphan_managed);
+    let suggestions = build_suggestions(
+        installed,
+        running,
+        scm_state.as_deref(),
+        &port_conflicts,
+        &log_tail,
+        orphan_managed,
+    );
 
     Ok(json!({
         "service": id,
@@ -205,14 +223,26 @@ mod tests {
             true,
             false,
             None,
-            &[(80, "httpd".into()), (80, "iis".into()), (80, "x".into()), (80, "y".into())],
+            &[
+                (80, "httpd".into()),
+                (80, "iis".into()),
+                (80, "x".into()),
+                (80, "y".into()),
+            ],
             "",
             false,
         );
         assert_eq!(s.len(), 3);
         assert!(s[0].contains("80") && s[0].contains("httpd"));
         // 日志关键词：address already in use
-        let s = build_suggestions(true, false, None, &[], "bind() to 0.0.0.0:80 failed\nAddress already in use", false);
+        let s = build_suggestions(
+            true,
+            false,
+            None,
+            &[],
+            "bind() to 0.0.0.0:80 failed\nAddress already in use",
+            false,
+        );
         assert!(s.iter().any(|x| x.contains("端口被占用")));
         // SCM 禁用
         let s = build_suggestions(true, false, Some("DISABLED"), &[], "", false);

@@ -8,7 +8,15 @@ use std::path::{Path, PathBuf};
 
 const KEEP: usize = 20;
 const CONFIG_EXTS: [&str; 9] = [
-    "conf", "ini", "yaml", "yml", "toml", "json", "xml", "properties", "cfg",
+    "conf",
+    "ini",
+    "yaml",
+    "yml",
+    "toml",
+    "json",
+    "xml",
+    "properties",
+    "cfg",
 ];
 
 /// FNV-1a 64 → 16 hex（路径→安全目录名；无新依赖）
@@ -28,8 +36,11 @@ fn snap_dir(path: &str) -> PathBuf {
 }
 
 /// 是否配置类文件（扩展名白名单 + .env* 前缀）
+/// r17-63（mac 修复）：平台无关——Windows 反斜杠路径（测试样例/登记数据）归一为 / 再解析
+/// （Unix 上 Path 不认 \ 分隔符，"D:\proj\.env" 被当成单文件名 → .env 前缀判定失败）
 pub fn is_config_like(path: &str) -> bool {
-    let p = Path::new(path);
+    let normalized = path.replace('\\', "/");
+    let p = Path::new(&normalized);
     let name = p
         .file_name()
         .map(|f| f.to_string_lossy().to_ascii_lowercase())
@@ -139,7 +150,9 @@ pub fn snapshot_restore(path: &str, ts_ms: u128) -> Result<String, String> {
     let content = snapshot_read(path, ts_ms)?;
     let _ = snapshot_file(path); // 恢复前留存当前状态（失败不阻塞）
     std::fs::write(Path::new(path), &content).map_err(|e| format!("回滚写入失败: {e}"))?;
-    Ok(format!("已回滚到快照 {ts_ms}（当前状态已先快照，可再次回滚撤销）"))
+    Ok(format!(
+        "已回滚到快照 {ts_ms}（当前状态已先快照，可再次回滚撤销）"
+    ))
 }
 
 // ---------------- 命令 ----------------

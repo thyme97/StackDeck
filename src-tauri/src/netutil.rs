@@ -57,7 +57,8 @@ pub fn parse_ping_summary(out: &str) -> Option<String> {
 /// en-US 样本：`Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),` + `Average = 0ms`
 pub fn parse_windows_ping_summary(out: &str) -> Option<String> {
     let stat_line = out.lines().find(|l| {
-        (l.contains("已发送") && l.contains("已接收")) || (l.contains("Sent =") && l.contains("Received ="))
+        (l.contains("已发送") && l.contains("已接收"))
+            || (l.contains("Sent =") && l.contains("Received ="))
     })?;
     // 「已发送 = 4，…」→ 键后截段、剥「= 」前导、按全角/半角逗号截尾取数
     let num_after = |line: &str, key: &str| -> Option<u32> {
@@ -69,10 +70,8 @@ pub fn parse_windows_ping_summary(out: &str) -> Option<String> {
             .parse()
             .ok()
     };
-    let sent = num_after(stat_line, "已发送")
-        .or_else(|| num_after(stat_line, "Sent ="))?;
-    let recv = num_after(stat_line, "已接收")
-        .or_else(|| num_after(stat_line, "Received ="))?;
+    let sent = num_after(stat_line, "已发送").or_else(|| num_after(stat_line, "Sent ="))?;
+    let recv = num_after(stat_line, "已接收").or_else(|| num_after(stat_line, "Received ="))?;
     let pct: Option<u32> = stat_line
         .split('(')
         .nth(1)
@@ -113,8 +112,7 @@ pub fn ping_host(host: String) -> PingResult {
     let ping = Command::new("/sbin/ping")
         .args(["-c", "4", "-W", "1000", &host])
         .output();
-    match ping
-    {
+    match ping {
         Ok(o) => {
             // WIN-PING2：zh-CN Windows 的 ping 输出走 OEM 代码页（GBK）——GBK 解码 + 中文统计解析；
             // mac 输出 UTF-8，英文统计解析不变
@@ -122,13 +120,15 @@ pub fn ping_host(host: String) -> PingResult {
             let (text, summary) = {
                 let (decoded, _, _) = encoding_rs::GBK.decode(&o.stdout);
                 let decoded = decoded.into_owned();
-                let s = parse_windows_ping_summary(&decoded).unwrap_or_else(ping_fallback(o.status.success()));
+                let s = parse_windows_ping_summary(&decoded)
+                    .unwrap_or_else(ping_fallback(o.status.success()));
                 (decoded, s)
             };
             #[cfg(not(target_os = "windows"))]
             let (text, summary) = {
                 let decoded = String::from_utf8_lossy(&o.stdout).into_owned();
-                let s = parse_ping_summary(&decoded).unwrap_or_else(ping_fallback(o.status.success()));
+                let s =
+                    parse_ping_summary(&decoded).unwrap_or_else(ping_fallback(o.status.success()));
                 (decoded, s)
             };
             PingResult {
@@ -311,7 +311,10 @@ mod tests {
         // 丢包场景（en）
         let loss = "    Packets: Sent = 4, Received = 2, Lost = 2 (50% loss),\r\n    Minimum = 1ms, Maximum = 3ms, Average = 2ms\r\n";
         let s3 = parse_windows_ping_summary(loss).unwrap();
-        assert!(s3.contains("4/2") && s3.contains("丢 50%") && s3.contains("平均 2ms"), "{s3}");
+        assert!(
+            s3.contains("4/2") && s3.contains("丢 50%") && s3.contains("平均 2ms"),
+            "{s3}"
+        );
         assert!(parse_windows_ping_summary("no stats here").is_none());
     }
 

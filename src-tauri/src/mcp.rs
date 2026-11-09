@@ -634,10 +634,7 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
                 .get("action")
                 .and_then(|v| v.as_str())
                 .unwrap_or("list");
-            let ts = args
-                .get("ts")
-                .and_then(|v| v.as_u64())
-                .map(|v| v as u128);
+            let ts = args.get("ts").and_then(|v| v.as_u64()).map(|v| v as u128);
             match action {
                 "list" => Ok(text_content(json!({
                     "ok": true,
@@ -668,10 +665,7 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
         "stackdeck_uninstall_service" => {
             // r17-40：卸载（win=scoop 停服前置+残留清理 / mac=brew uninstall）；破坏性——需 formula 确认同 id
             let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("");
-            let confirm = args
-                .get("confirm")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let confirm = args.get("confirm").and_then(|v| v.as_str()).unwrap_or("");
             if id.is_empty() {
                 return Err((-32602, "id 必填".into()));
             }
@@ -763,23 +757,52 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
         }
         "stackdeck_schtasks_create" => {
-            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let command = args.get("command").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let schedule = args.get("schedule").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let command = args
+                .get("command")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let schedule = args
+                .get("schedule")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             if name.is_empty() || command.is_empty() || schedule.is_empty() {
                 return Err((-32602, "name / command / schedule 必填".into()));
             }
             let modifier = args.get("modifier").and_then(|v| v.as_u64()).unwrap_or(15) as u32;
-            let time = args.get("time").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let day = args.get("day").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            match crate::crontab::schtasks_task_create(name, command, schedule, modifier, time, day) {
+            let time = args
+                .get("time")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let day = args
+                .get("day")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            match crate::crontab::schtasks_task_create(name, command, schedule, modifier, time, day)
+            {
                 Ok(r) => Ok(text_content(json!({ "ok": true, "output": r }))),
                 Err(e) => Ok(text_content(json!({ "ok": false, "error": e }))),
             }
         }
         "stackdeck_env_var_set" => {
-            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let value = args.get("value").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let value = args
+                .get("value")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             if name.is_empty() {
                 return Err((-32602, "name 必填".into()));
             }
@@ -789,7 +812,11 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
         }
         "stackdeck_env_var_delete" => {
-            let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             if name.is_empty() {
                 return Err((-32602, "name 必填".into()));
             }
@@ -799,10 +826,25 @@ fn call_tool(params: &Value) -> Result<Value, (i32, String)> {
             }
         }
         "stackdeck_custom_path_set" => {
-            let id = args.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let margs = args.get("args").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let menv = args.get("env").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let id = args
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let path = args
+                .get("path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let margs = args
+                .get("args")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let menv = args
+                .get("env")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
             if id.is_empty() {
                 return Err((-32602, "id 必填".into()));
             }
