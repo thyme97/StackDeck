@@ -1501,15 +1501,16 @@ pub fn service_config_start(id: String, mode: String) -> Result<String, String> 
 /// WIN-W2b 状态层：`sc query state= all` 一次全表 → 服务名(小写) → 状态（catalog 状态层用）
 #[cfg(windows)]
 fn scm_state_all() -> HashMap<String, String> {
-    let out = Command::new("sc")
-        .args(["query", "state=", "all"])
-        .output()
-        .map(|o| {
-            let (decoded, _, _) = encoding_rs::GBK.decode(&o.stdout);
-            decoded.into_owned()
-        })
-        .unwrap_or_default();
-    parse_sc_all(&out)
+    // r17-65（mac 侧铁律收口）：get_catalog 每 5s 轮询路径——sc.exe 虽快但低配机/AV 下也可能 stalls
+    let Some(out) = crate::util::run_capture_timeout(
+        "sc",
+        ["query", "state=", "all"].as_slice(),
+        std::time::Duration::from_secs(10),
+    ) else {
+        return HashMap::new();
+    };
+    let (decoded, _, _) = encoding_rs::GBK.decode(&out.stdout);
+    parse_sc_all(&decoded)
 }
 
 /// r17-60：tasklist 映像集合（诊断/外部模块复用；内部转调 tasklist_image_set）
@@ -1548,11 +1549,15 @@ pub fn managed_pid_info(_id: &str) -> Option<(u32, String, u64)> {
 /// WIN-W2b 状态层：tasklist 全表映像名（小写、.exe 归一）集合——进程级 running 回退
 #[cfg(windows)]
 fn tasklist_image_set() -> std::collections::HashSet<String> {
-    let table = Command::new("tasklist")
-        .args(["/FO", "CSV", "/NH"])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
+    // r17-65（mac 侧铁律收口）：同 scm_state_all——5s 轮询路径必带超时
+    let Some(out) = crate::util::run_capture_timeout(
+        "tasklist",
+        ["/FO", "CSV", "/NH"].as_slice(),
+        std::time::Duration::from_secs(10),
+    ) else {
+        return Default::default();
+    };
+    let table = String::from_utf8_lossy(&out.stdout).into_owned();
     crate::ports::parse_tasklist_rows(&table)
         .into_iter()
         .map(|(_, image, _)| {

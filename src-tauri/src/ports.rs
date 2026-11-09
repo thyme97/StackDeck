@@ -155,14 +155,20 @@ pub fn parse_tasklist_rows(text: &str) -> Vec<(u32, String, f32)> {
 
 #[cfg(windows)]
 fn win_entries() -> Vec<PortEntry> {
-    let Ok(o) = Command::new("netstat").args(["-ano", "-p", "tcp"]).output() else {
+    // r17-65（mac 侧铁律收口）：端口页轮询路径双 spawn 全接超时
+    let Some(o) = crate::util::run_capture_timeout(
+        "netstat",
+        ["-ano", "-p", "tcp"].as_slice(),
+        std::time::Duration::from_secs(10),
+    ) else {
         return vec![];
     };
     let mut entries = parse_netstat_ano(&String::from_utf8_lossy(&o.stdout));
-    if let Ok(t) = Command::new("tasklist")
-        .args(["/FO", "CSV", "/NH"])
-        .output()
-    {
+    if let Some(t) = crate::util::run_capture_timeout(
+        "tasklist",
+        ["/FO", "CSV", "/NH"].as_slice(),
+        std::time::Duration::from_secs(10),
+    ) {
         let names = parse_tasklist_csv(&String::from_utf8_lossy(&t.stdout));
         for e in &mut entries {
             if let Some(n) = names.get(&e.pid) {
