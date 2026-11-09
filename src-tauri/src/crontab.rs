@@ -84,15 +84,16 @@ fn schtasks_list_inner() -> Vec<SchTaskInfo> {
         ["/query", "/fo", "csv", "/nh"].as_slice(),
         std::time::Duration::from_secs(10),
     );
+    // r17-69（mac 自查修复）：run_capture_timeout 返回 Option——原 Ok/Err 匹配是 cfg(windows) 盲区编译错
     match out {
-        Ok(o) => {
+        Some(o) => {
             let (text, _, _) = encoding_rs::GBK.decode(&o.stdout);
             parse_schtasks_csv(&text)
                 .into_iter()
                 .filter(|t| is_user_task(&t.name))
                 .collect()
         }
-        Err(_) => vec![],
+        None => vec![],
     }
 }
 
