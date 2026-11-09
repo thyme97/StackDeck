@@ -464,14 +464,54 @@ pub fn parse_netstat_ib(text: &str) -> (u64, u64) {
 
 /// 全接口累计收发字节（netstat -ib）
 pub fn read_net_totals() -> Option<(u64, u64)> {
-    let out = std::process::Command::new("/usr/sbin/netstat")
-        .args(["-ib"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
+    #[cfg(windows)]
+    {
+        // WIN-NET4：netstat -e（原生快速命令，非 PowerShell——铁律：5s tick 采样禁 PS spawn）；
+        // 输出双语（en=Bytes / zh-CN=字节）由 parse_netstat_e 容错；8s 超时兜底
+        let out = crate::util::run_capture_timeout(
+            "netstat",
+            ["-e"].as_slice(),
+            std::time::Duration::from_secs(8),
+        )?;
+        if !out.status.success() {
+            return None;
+        }
+        let (rx, tx) = parse_netstat_e(&String::from_utf8_lossy(&out.stdout));
+        if rx == 0 && tx == 0 {
+            return None;
+        }
+        Some((rx, tx))
     }
-    Some(parse_netstat_ib(&String::from_utf8_lossy(&out.stdout)))
+    #[cfg(not(windows))]
+    {
+        let out = std::process::Command::new("/usr/sbin/netstat")
+            .args(["-ib"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        Some(parse_netstat_ib(&String::from_utf8_lossy(&out.stdout)))
+    }
+}
+
+/// WIN-NET4：解析 `netstat -e` 接口统计 → (rx_bytes, tx_bytes)（纯函数，mac 可测）。
+/// 定位「Bytes/字节」行的前两个数字列；en-US 与 zh-CN 样本都覆盖，其余 locale 首数字行兜底。
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_netstat_e(text: &str) -> (u64, u64) {
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with("Bytes") || t.starts_with("字节") {
+            let nums: Vec<u64> = t
+                .split_whitespace()
+                .filter_map(|tok| tok.replace(',', "").parse::<u64>().ok())
+                .collect();
+            if nums.len() >= 2 {
+                return (nums[0], nums[1]);
+            }
+        }
+    }
+    (0, 0)
 }
 
 /// 网络累计字节实时采样（F2）：前端每 tick 差分算速率
@@ -719,6 +759,18 @@ mod tests {
         let empty = WinSysSnap::default();
         assert_eq!(parse_sys_combined("1|2"), empty);
         assert_eq!(parse_sys_combined(""), empty);
+    }
+
+    #[test]
+    fn test_parse_netstat_e() {
+        // en-US 样本
+        let en = "Interface Statistics\n\n                           Received            Sent\n\nBytes                  12345678        87654321\n\nUnicast packets          123456           234567\n";
+        assert_eq!(parse_netstat_e(en), (12345678, 87654321));
+        // zh-CN 样本（千分位逗号容错）
+        let zh = "接口统计\n\n                           已接收               已发送\n\n字节                    1,234,567,890        987,654,321\n";
+        assert_eq!(parse_netstat_e(zh), (1234567890, 987654321));
+        // 无匹配行：全零（调用方判零返回 None）
+        assert_eq!(parse_netstat_e("no data here"), (0, 0));
     }
 
     #[test]
