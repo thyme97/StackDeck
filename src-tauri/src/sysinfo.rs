@@ -159,7 +159,8 @@ const SYS_COMBINED_CMD: &str = concat!(
     "$p=(Get-CimInstance Win32_Processor | Select-Object -First 1).LoadPercentage;",
     "$m=Get-CimInstance Win32_OperatingSystem;",
     "$d=Get-PSDrive C;",
-    "Write-Output (\"{0}|{1}|{2}|{3}|{4}|{5}\" -f $p,$m.TotalVisibleMemorySize,$m.FreePhysicalMemory,$d.Used,$d.Free,$m.LastBootUpTime.ToString('o'))"
+    "$r=Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object { $_.Name -eq '_Total' };",
+    "Write-Output (\"{0}|{1}|{2}|{3}|{4}|{5}|{6}\" -f $p,$m.TotalVisibleMemorySize,$m.FreePhysicalMemory,$d.Used,$d.Free,$m.LastBootUpTime.ToString('o'),[math]::Round(($r.DiskReadBytesPerSec + $r.DiskWriteBytesPerSec)/1048576,3))"
 );
 
 /// WIN-PERF2：合并采样快照字段组（结构体避免 6 元组 type_complexity）
@@ -172,6 +173,8 @@ pub struct WinSysSnap {
     pub disk_total_mb: Option<u64>,
     pub disk_used_mb: Option<u64>,
     pub boot_secs: Option<u64>,
+    /// r17-74：磁盘 IO 累计字节（读+写）MB——disk_io_sample 差分用（tick PS 2→1）
+    pub io_mb: Option<f64>,
 }
 
 /// WIN-PERF2：合并采样单行解析（纯函数，mac 可测）——字段允许为空（单项失败不拖垮其余）
@@ -181,6 +184,8 @@ pub fn parse_sys_combined(line: &str) -> WinSysSnap {
     if parts.len() < 6 {
         return WinSysSnap::default();
     }
+    // r17-74：第 7 段磁盘 IO 累计 MB（旧 6 段格式容错为 None）
+    let io_mb = parts.get(6).and_then(|t| t.trim().parse::<f64>().ok());
     let load_pct = parts[0].trim().parse::<f32>().ok();
     // 内存：Total/Free KB → MB（used = total - free）
     let (mem_total_mb, mem_used_mb) = match (
@@ -209,6 +214,7 @@ pub fn parse_sys_combined(line: &str) -> WinSysSnap {
         disk_total_mb,
         disk_used_mb,
         boot_secs,
+        io_mb,
     }
 }
 
@@ -430,19 +436,8 @@ pub fn disk_io_sample() -> Option<f64> {
     }
     #[cfg(windows)]
     {
-        // WIN-IO：RawData 累计字节（读+写）→ MB，供前端差分
-        let out = std::process::Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "$d = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk | Where-Object { $_.Name -eq '_Total' }; [math]::Round(($d.DiskReadBytesPerSec + $d.DiskWriteBytesPerSec) / 1048576, 3)",
-            ])
-            .output()
-            .ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        parse_counter_value(&String::from_utf8_lossy(&out.stdout))
+        // r17-74：读合并采样快照的 io 字段（原独立 PS spawn——tick PS 2→1，快照 3s TTL 内共享）
+        win_sys_snapshot()?.io_mb
     }
     #[cfg(all(not(target_os = "macos"), not(windows)))]
     {
@@ -761,6 +756,14 @@ mod tests {
         assert_eq!(snap.disk_total_mb, Some(307200));
         assert_eq!(snap.disk_used_mb, Some(204800));
         assert!(snap.boot_secs.is_some(), "ISO8601 应解析成功");
+        // r17-74：7 段格式（含 io 累计 MB）
+        let snap7 = parse_sys_combined(
+            "12|16777216|8388608|214748364800|107374182400|2026-11-10T09:30:00.0000000+08:00|45.25",
+        );
+        assert_eq!(snap7.io_mb, Some(45.25));
+        assert_eq!(snap7.mem_total_mb, Some(16384));
+        // 6 段旧格式：io 容错 None
+        assert_eq!(snap.io_mb, None);
         // 单项缺失（$p 为空 → 空串）：其余字段不受影响
         let snap2 = parse_sys_combined("|16777216|8388608|1|1|2026-11-10T09:30:00.0000000+08:00");
         assert_eq!(snap2.load_pct, None);
