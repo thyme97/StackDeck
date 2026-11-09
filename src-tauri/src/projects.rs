@@ -445,20 +445,37 @@ fn pid_owned(pid: u32, recorded_lstart: &str) -> bool {
 }
 
 /// 进程存活判定：ps stat 排除僵尸态（kill -0 对已死未回收的进程仍返回成功）
-/// r17-72：批量进程存活表（单次 `ps -axo pid=` 全表 → HashSet）——
-/// list_projects 每 tick 对 N 项目逐个 spawn /bin/ps 违反铁律（N spawn/拍）；单查全表压到 1 次
+/// r17-72：批量进程存活表（单次全表查询 → HashSet）——
+/// list_projects 每 tick 对 N 项目逐个 spawn /bin/ps 违反铁律（N spawn/拍）；单查全表压到 1 次。
+/// r17-73：平台分支——win=tasklist 全表（/bin/ps 在 Windows 不存在，项目运行态曾恒 false 的潜伏缺口）
 fn alive_pid_set() -> std::collections::HashSet<u32> {
-    let out = crate::util::run_capture_timeout(
-        "/bin/ps",
-        ["-axo", "pid="].as_slice(),
-        std::time::Duration::from_secs(10),
-    );
-    match out {
-        Some(o) => String::from_utf8_lossy(&o.stdout)
-            .split_whitespace()
-            .filter_map(|t| t.parse::<u32>().ok())
-            .collect(),
-        None => Default::default(),
+    #[cfg(windows)]
+    {
+        match crate::util::run_capture_timeout(
+            "tasklist",
+            ["/FO", "CSV", "/NH"].as_slice(),
+            std::time::Duration::from_secs(10),
+        ) {
+            Some(o) => crate::ports::parse_tasklist_rows(&String::from_utf8_lossy(&o.stdout))
+                .into_iter()
+                .map(|(pid, _, _)| pid)
+                .collect(),
+            None => Default::default(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        match crate::util::run_capture_timeout(
+            "/bin/ps",
+            ["-axo", "pid="].as_slice(),
+            std::time::Duration::from_secs(10),
+        ) {
+            Some(o) => String::from_utf8_lossy(&o.stdout)
+                .split_whitespace()
+                .filter_map(|t| t.parse::<u32>().ok())
+                .collect(),
+            None => Default::default(),
+        }
     }
 }
 
