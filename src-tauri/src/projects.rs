@@ -317,10 +317,14 @@ pub fn scan_projects_inner(
     }
     save_projects(&path, &projects)?;
     let running = load_running(&path);
+    let alive = alive_pid_set(); // r17-76：扫描 N 项目单查全表
     Ok(projects
         .into_iter()
         .map(|p| {
-            let running = running.get(&p.id).cloned().filter(|r| pid_alive(r.pid));
+            let running = running
+                .get(&p.id)
+                .cloned()
+                .filter(|r| alive.contains(&r.pid));
             ProjectWithState {
                 project: p,
                 running,
@@ -465,14 +469,24 @@ fn alive_pid_set() -> std::collections::HashSet<u32> {
     }
     #[cfg(not(windows))]
     {
+        // 僵尸态排除（doc 语义）：kill 后未回收的子进程仍在 ps 表中——stat 以 Z 开头不算存活
         match crate::util::run_capture_timeout(
             "/bin/ps",
-            ["-axo", "pid="].as_slice(),
+            ["-axo", "pid=,stat="].as_slice(),
             std::time::Duration::from_secs(10),
         ) {
             Some(o) => String::from_utf8_lossy(&o.stdout)
-                .split_whitespace()
-                .filter_map(|t| t.parse::<u32>().ok())
+                .lines()
+                .filter_map(|l| {
+                    let mut it = l.split_whitespace();
+                    let pid = it.next()?.parse::<u32>().ok()?;
+                    let stat = it.next().unwrap_or("");
+                    if stat.starts_with('Z') {
+                        None
+                    } else {
+                        Some(pid)
+                    }
+                })
                 .collect(),
             None => Default::default(),
         }
@@ -480,16 +494,8 @@ fn alive_pid_set() -> std::collections::HashSet<u32> {
 }
 
 fn pid_alive(pid: u32) -> bool {
-    let out = Command::new("/bin/ps")
-        .args(["-p", &pid.to_string(), "-o", "stat="])
-        .output();
-    match out {
-        Ok(o) => {
-            let stat = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            o.status.success() && !stat.is_empty() && !stat.starts_with('Z')
-        }
-        Err(_) => false,
-    }
+    // r17-76：复用批量全表（1 spawn + 超时 + Windows 分支）——原 /bin/ps 裸调用在 Windows 恒 false 且无超时
+    alive_pid_set().contains(&pid)
 }
 
 fn logs_dir(base: &Path) -> PathBuf {

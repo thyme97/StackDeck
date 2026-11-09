@@ -528,6 +528,59 @@ mod tests {
         assert_eq!(exe_name("mongosh"), format!("mongosh{}", exe_suffix()));
     }
 
+    /// 铁律第 2 条的机械守护（r17-76）：裸 `.output()` 基线棘轮——
+    /// 各文件计数不得超过基线；新增违规即红，提示改走 run_capture_timeout
+    /// （或带理由下调/上调基线：例外仅限 UAC 等用户交互、按设计长任务两类）。
+    #[test]
+    fn test_spawn_discipline_baseline() {
+        let baseline: &[(&str, usize)] = &[
+            ("brew_maintain.rs", 2),
+            ("certs.rs", 2),
+            ("db.rs", 3),
+            ("db_backup.rs", 2),
+            ("db_browser.rs", 1),
+            ("db_reset.rs", 2),
+            ("devcache.rs", 3),
+            ("diagnostics.rs", 4),
+            ("disk_scan.rs", 1),
+            ("dnsmasq.rs", 4),
+            ("envs.rs", 15),
+            ("files.rs", 5),
+            ("hosts.rs", 3),
+            ("httpshare.rs", 3),
+            ("netproxy.rs", 5),
+            ("netutil.rs", 6),
+            ("notify.rs", 1),
+            ("php_ext.rs", 1),
+            ("ports.rs", 3),
+            ("probe.rs", 1),
+            ("projects.rs", 11),
+            ("redis_browser.rs", 5),
+            ("services.rs", 18),
+            ("settings.rs", 2),
+            ("sites.rs", 2),
+            ("sqlite_tool.rs", 6),
+            ("sysinfo.rs", 9),
+            ("util.rs", 9),
+        ];
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut failures: Vec<String> = vec![];
+        for (file, allowed) in baseline {
+            let text = std::fs::read_to_string(src.join(file)).unwrap_or_default();
+            let actual = text.matches(".output()").count();
+            if actual > *allowed {
+                failures.push(format!(
+                    "{file}: 裸 .output() {actual} 处 > 基线 {allowed}——请改走 run_capture_timeout（例外：UAC 交互/按设计长任务，需注释说明并上调基线）"
+                ));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "spawn 纪律基线被突破：\n{}",
+            failures.join("\n")
+        );
+    }
+
     #[test]
     fn test_run_capture_timeout() {
         // 正常完成：返回输出（跨平台：win=cmd echo，mac=/bin/echo）
