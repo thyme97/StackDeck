@@ -616,6 +616,15 @@ onMounted(() => {
     .catch(() => {})
   loadSys()
   loadProjects()
+  restartSampling()
+  loadEvents()
+  // r17-71：采样节奏跟随设置 refreshSec（低配机一键预设调到 10s 后，本页 netstat/Get-Counter 采样同步放缓）
+  watch(() => settings.settings.refreshSec, () => restartSampling())
+})
+function restartSampling() {
+  if (timer) window.clearInterval(timer)
+  // 钳制 5~60s：下限防打爆后端，上限防趋势线断流
+  const ms = Math.min(Math.max(settings.settings.refreshSec || 5, 5), 60) * 1000
   timer = window.setInterval(() => {
     // WIN-PERF：窗口隐藏（最小化/托盘）时跳过采样——netstat/Get-Counter 每拍 spawn 外部进程
     if (typeof document !== 'undefined' && document.hidden) return
@@ -625,9 +634,8 @@ onMounted(() => {
     tickN.value++
     sampleNet()
     sampleIo()
-  }, 5000)
-  loadEvents()
-})
+  }, ms)
+}
 onBeforeUnmount(() => {
   if (evTimer) window.clearInterval(evTimer)
   if (timer) window.clearInterval(timer)
