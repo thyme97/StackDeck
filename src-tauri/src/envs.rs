@@ -383,6 +383,8 @@ pub fn parse_reg_path_value(text: &str) -> Option<String> {
 }
 
 /// WIN-ENVPATH：PATH 值校验（纯函数）——禁 \r\n（破坏分号结构）；分号首尾归一校验；其余宽松（路径合法字符由用户负责）
+/// r17-64（mac 修复）：Windows 专有 helper——mac 视角无调用点
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn validate_path_value(v: &str) -> Result<(), String> {
     if v.contains('\r') || v.contains('\n') {
         return Err("PATH 值不能包含换行符".into());

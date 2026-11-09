@@ -896,14 +896,16 @@ fn cim_perf_rows() -> Option<Vec<(u32, String, f32, f32)>> {
             return rows.clone();
         }
     }
-    let out = Command::new("powershell")
-        .args([
+    let out = crate::util::run_capture_timeout(
+        "powershell",
+        [
             "-NoProfile",
             "-Command",
             "Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Select-Object IDProcess,Name,PercentProcessorTime,WorkingSet | ConvertTo-Csv -NoTypeInformation",
-        ])
-        .output()
-        .ok()?;
+        ]
+        .as_slice(),
+        std::time::Duration::from_secs(8),
+    )?;
     let rows = if out.status.success() {
         Some(parse_perf_rows(&String::from_utf8_lossy(&out.stdout)))
     } else {
@@ -1010,14 +1012,16 @@ fn win_process_uptime(pids: &[u32]) -> Option<u64> {
 /// WIN-PERF：Win32_Process 启动时间原始查询（win_process_uptime 的缓存未命中臂）
 #[cfg(windows)]
 fn query_process_creation() -> Option<Vec<(u32, u64)>> {
-    let out = Command::new("powershell")
-        .args([
+    let out = crate::util::run_capture_timeout(
+        "powershell",
+        [
             "-NoProfile",
             "-Command",
             "Get-CimInstance Win32_Process | Select-Object ProcessId,CreationDate | ConvertTo-Csv -NoTypeInformation",
-        ])
-        .output()
-        .ok()?;
+        ]
+        .as_slice(),
+        std::time::Duration::from_secs(8),
+    )?;
     if !out.status.success() {
         return None;
     }
@@ -1326,6 +1330,8 @@ pub fn start_type_desc(code: u32, delayed: bool) -> String {
 }
 
 /// WIN-SVCQC：解析 `sc qc <name>` 输出（GBK 解码后传入；纯函数）
+/// r17-64（mac 修复）：Windows 专有 helper
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn parse_sc_qc(text: &str) -> ScQcDetail {
     let mut d = ScQcDetail::default();
     let mut start_code: Option<u32> = None;
@@ -1530,6 +1536,8 @@ pub fn managed_pid_info(id: &str) -> Option<(u32, String, u64)> {
     Some((rec.pid, rec.image, rec.started_at))
 }
 
+/// r17-64（mac 修复）：mac 桩无调用点（Windows 侧才消费）
+#[cfg_attr(not(windows), allow(dead_code))]
 #[cfg(not(windows))]
 pub fn managed_pid_info(_id: &str) -> Option<(u32, String, u64)> {
     None
@@ -2076,7 +2084,7 @@ pub fn custom_path_set(
     }
     #[cfg(not(windows))]
     {
-        let _ = (id, path, env);
+        let _ = (id, path, env, args);
         Err("Windows 专有功能".into())
     }
 }
@@ -2306,6 +2314,8 @@ fn scoop_apps_set(f: impl Fn(&std::path::Path) -> bool) -> std::collections::Has
 
 /// WIN-ScoopSetup：scoop 代装脚本构造（纯函数，可断言；双源：官方失败自动 gitee 镜像）
 /// dir 指定时持久化 SCOOP 用户变量 + 以 -ScoopDir 参数传入安装器（官方与 gitee 脚本同签名）
+/// r17-64（mac 修复）：Windows 专有 helper
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn build_scoop_setup_script(dir: Option<&str>, gitee: bool) -> String {
     let ps_quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
     const OFFICIAL: &str = "https://get.scoop.sh";

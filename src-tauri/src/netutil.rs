@@ -55,6 +55,8 @@ pub fn parse_ping_summary(out: &str) -> Option<String> {
 /// WIN-PING2：解析 Windows ping.exe 统计行（zh-CN GBK 与 en-US 双语兼容；纯函数）
 /// zh-CN 实机样本（0.38.0 Windows 机采集）：`数据包: 已发送 = 4，已接收 = 4，丢失 = 0 (0% 丢失)，` + `平均 = 0ms`
 /// en-US 样本：`Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),` + `Average = 0ms`
+/// r17-64（mac 修复）：Windows ping 输出解析（mac 无此调用路径）
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn parse_windows_ping_summary(out: &str) -> Option<String> {
     let stat_line = out.lines().find(|l| {
         (l.contains("已发送") && l.contains("已接收"))

@@ -29,10 +29,14 @@ const isWin = computed(() => settings.appInfo?.os === 'windows')
 
 let pollTimer: number | undefined
 let lastTitleCount = -1
+let pollInFlight = false
 
 async function poll() {
   // 省电：窗口隐藏（最小化/托盘）时跳过轮询
   if (typeof document !== 'undefined' && document.hidden) return
+  // WIN-PERF2：在飞保护——上一拍未返回（后端慢/采样超时边缘）不再堆叠调用，防线程池饿死
+  if (pollInFlight) return
+  pollInFlight = true
   try {
     await services.load()
     // 回传运行状态，刷新托盘菜单 ●/○ 标记（失败静默）
@@ -51,6 +55,8 @@ async function poll() {
     }
   } catch (e) {
     console.warn('catalog poll failed', e)
+  } finally {
+    pollInFlight = false
   }
 }
 

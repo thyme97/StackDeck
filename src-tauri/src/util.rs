@@ -294,6 +294,8 @@ pub fn open_with_system(target: &str) -> std::io::Result<std::process::Output> {
 
 /// WIN-MANAGED：argv 行解析（纯函数，可断言）——空白切分 + 双引号包裹保留空格，"" 内嵌引号转义
 /// `--conf "C:\My Dir\x.conf" --port 6379` → ["--conf", "C:\My Dir\x.conf", "--port", "6379"]
+/// r17-64（mac 修复）：Windows 专有 helper
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn parse_arg_tokens(line: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
@@ -349,6 +351,8 @@ pub fn registry_user_env(name: &str) -> Option<String> {
     None
 }
 
+/// r17-64（mac 修复）：mac 桩无调用点
+#[cfg_attr(not(windows), allow(dead_code))]
 #[cfg(not(windows))]
 pub fn registry_user_env(_name: &str) -> Option<String> {
     None
@@ -356,6 +360,66 @@ pub fn registry_user_env(_name: &str) -> Option<String> {
 
 pub fn run_capture(program: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new(program).args(args).output()
+}
+
+/// WIN-PERF2：带超时的外部命令捕获——超时 kill 子进程返回 None。
+/// 背景：低配机/AV 实时扫描下 PowerShell/WMI 冷启动可达数十秒甚至挂死；
+/// 无超时的 output() 会把 tauri async 线程池耗尽（5s 轮询持续堆叠挂死调用），
+/// 症状即「所有列表/指标加载不出来」。stdout/stderr 由独立线程收容防管道满死锁。
+/// （mac 侧仅测试消费——调用点全在 cfg(windows)）
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn run_capture_timeout(
+    program: &str,
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Option<std::process::Output> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child = Command::new(program)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    // 管道收容线程：子进程写满管道也不会卡住自身
+    let mut stdout_pipe = child.stdout.take()?;
+    let mut stderr_pipe = child.stderr.take()?;
+    let so = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = stdout_pipe.read_to_end(&mut v);
+        v
+    });
+    let se = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = stderr_pipe.read_to_end(&mut v);
+        v
+    });
+    let start = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    break None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(_) => break None,
+        }
+    };
+    let Some(status) = status else {
+        let _ = child.kill();
+        let _ = child.wait();
+        // 收容线程自然读到 EOF（kill 后管道关闭）
+        let _ = so.join();
+        let _ = se.join();
+        return None;
+    };
+    Some(std::process::Output {
+        status,
+        stdout: so.join().unwrap_or_default(),
+        stderr: se.join().unwrap_or_default(),
+    })
 }
 
 /// 展开路径中的 `~`
@@ -462,6 +526,30 @@ mod tests {
         // 各平台自洽：macOS 下后缀空、分隔 ':'、is_windows=false
         assert_eq!(exe_suffix() == ".exe", is_windows());
         assert_eq!(exe_name("mongosh"), format!("mongosh{}", exe_suffix()));
+    }
+
+    #[test]
+    fn test_run_capture_timeout() {
+        // 正常完成：返回输出
+        let out = run_capture_timeout("/bin/echo", &["hello"], std::time::Duration::from_secs(5));
+        assert!(out.is_some());
+        assert_eq!(
+            String::from_utf8_lossy(&out.unwrap().stdout).trim(),
+            "hello"
+        );
+        // 超时：sleep 5s / 限时 800ms → kill 返回 None（验证不挂死且明显快于 sleep）
+        let t0 = std::time::Instant::now();
+        let out = run_capture_timeout("/bin/sleep", &["5"], std::time::Duration::from_millis(800));
+        assert!(out.is_none());
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(3),
+            "应在限时附近返回而非等满 sleep"
+        );
+        // 不存在的程序：None 不 panic
+        assert!(
+            run_capture_timeout("sd-no-such-bin-xyz", &[], std::time::Duration::from_secs(1))
+                .is_none()
+        );
     }
 
     #[test]

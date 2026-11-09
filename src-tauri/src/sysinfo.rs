@@ -32,14 +32,8 @@ pub fn parse_boottime_secs(out: &str) -> Option<u64> {
 pub fn read_boot_secs() -> Option<u64> {
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", LAST_BOOT_CMD])
-            .output()
-            .ok();
-        match out {
-            Some(o) => parse_last_boot(&String::from_utf8_lossy(&o.stdout)),
-            None => None,
-        }
+        // WIN-PERF2：共享合并采样快照（原独立 spawn——Win32_OperatingSystem 是 WMI 慢查询重灾区）
+        win_sys_snapshot()?.boot_secs
     }
     #[cfg(not(windows))]
     {
@@ -157,6 +151,92 @@ pub fn parse_load_percentage(text: &str) -> Option<f32> {
 #[cfg_attr(not(windows), allow(dead_code))]
 const LOAD_PCT_CMD: &str = "(Get-CimInstance Win32_Processor | Select-Object LoadPercentage | ConvertTo-Csv -NoTypeInformation)";
 
+/// WIN-PERF2：合并采样脚本——一次 PowerShell 冷启动取全部指标（原 4 次 spawn 顺序执行，
+/// 低配机/WMI 病态时数十秒甚至挂死且 5s 轮询持续堆叠 = 「总览永远加载不出来」+ 内存满载主因）。
+/// 输出单行竖分隔：LoadPercentage|MemTotalKB|MemFreeKB|DiskUsedBytes|DiskFreeBytes|LastBootUpTime(ISO8601)
+#[cfg_attr(not(windows), allow(dead_code))]
+const SYS_COMBINED_CMD: &str = concat!(
+    "$p=(Get-CimInstance Win32_Processor | Select-Object -First 1).LoadPercentage;",
+    "$m=Get-CimInstance Win32_OperatingSystem;",
+    "$d=Get-PSDrive C;",
+    "Write-Output (\"{0}|{1}|{2}|{3}|{4}|{5}\" -f $p,$m.TotalVisibleMemorySize,$m.FreePhysicalMemory,$d.Used,$d.Free,$m.LastBootUpTime.ToString('o'))"
+);
+
+/// WIN-PERF2：合并采样快照字段组（结构体避免 6 元组 type_complexity）
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct WinSysSnap {
+    pub load_pct: Option<f32>,
+    pub mem_total_mb: Option<u64>,
+    pub mem_used_mb: Option<u64>,
+    pub disk_total_mb: Option<u64>,
+    pub disk_used_mb: Option<u64>,
+    pub boot_secs: Option<u64>,
+}
+
+/// WIN-PERF2：合并采样单行解析（纯函数，mac 可测）——字段允许为空（单项失败不拖垮其余）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn parse_sys_combined(line: &str) -> WinSysSnap {
+    let parts: Vec<&str> = line.trim().split('|').collect();
+    if parts.len() < 6 {
+        return WinSysSnap::default();
+    }
+    let load_pct = parts[0].trim().parse::<f32>().ok();
+    // 内存：Total/Free KB → MB（used = total - free）
+    let (mem_total_mb, mem_used_mb) = match (
+        parts[1].trim().parse::<u64>().ok(),
+        parts[2].trim().parse::<u64>().ok(),
+    ) {
+        (Some(t), Some(f)) if t >= f => (Some(t / 1024), Some((t - f) / 1024)),
+        _ => (None, None),
+    };
+    // 磁盘：Used/Free 字节 → MB（total = used + free）
+    let (disk_total_mb, disk_used_mb) = match (
+        parts[3].trim().parse::<u64>().ok(),
+        parts[4].trim().parse::<u64>().ok(),
+    ) {
+        (Some(u), Some(f)) => (Some((u + f) / 1024 / 1024), Some(u / 1024 / 1024)),
+        _ => (None, None),
+    };
+    // 启动时间：本地 ISO8601（.ToString('o') 带时区偏移）→ epoch 秒
+    let boot_secs = chrono::DateTime::parse_from_rfc3339(parts[5].trim())
+        .ok()
+        .map(|dt| dt.timestamp() as u64);
+    WinSysSnap {
+        load_pct,
+        mem_total_mb,
+        mem_used_mb,
+        disk_total_mb,
+        disk_used_mb,
+        boot_secs,
+    }
+}
+
+/// WIN-PERF2：Windows 系统指标快照（单 spawn + 3s TTL 进程级缓存——
+/// get_sysinfo 的 4 个字段读取共享一次采样；挂死由 run_capture_timeout 10s 兜底返回 None）
+#[cfg(windows)]
+fn win_sys_snapshot() -> Option<WinSysSnap> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Option<WinSysSnap>)>> = Mutex::new(None);
+    const TTL: Duration = Duration::from_secs(3);
+    let mut slot = CACHE.lock().unwrap();
+    if let Some((at, snap)) = slot.as_ref() {
+        if at.elapsed() < TTL {
+            return snap.clone();
+        }
+    }
+    let snap = crate::util::run_capture_timeout(
+        "powershell",
+        ["-NoProfile", "-Command", SYS_COMBINED_CMD].as_slice(),
+        Duration::from_secs(10),
+    )
+    .filter(|o| o.status.success())
+    .map(|o| parse_sys_combined(&String::from_utf8_lossy(&o.stdout)));
+    *slot = Some((Instant::now(), snap.clone()));
+    snap
+}
+
 /// WIN-W2c：解析 DMTF 时间（yyyymmddhhmmss.frac±bias_min）→ UTC epoch 秒
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn parse_last_boot(text: &str) -> Option<u64> {
@@ -209,14 +289,8 @@ const LAST_BOOT_CMD: &str = "(Get-CimInstance Win32_OperatingSystem | Select-Obj
 fn read_top() -> Option<f32> {
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", LOAD_PCT_CMD])
-            .output()
-            .ok();
-        match out {
-            Some(o) => parse_load_percentage(&String::from_utf8_lossy(&o.stdout)),
-            None => None,
-        }
+        // WIN-PERF2：共享合并采样快照（原独立 spawn）
+        win_sys_snapshot()?.load_pct
     }
     #[cfg(not(windows))]
     {
@@ -231,17 +305,9 @@ fn read_top() -> Option<f32> {
 fn read_memory() -> (Option<u64>, Option<u64>) {
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", CIM_OS_CMD])
-            .output()
-            .ok();
-        match out {
-            // r17-42 修复：parse_cim_os_csv 返回 (total, used)，调用方约定 (used, total)——
-            // 原直接透传致两字段互换（主页内存恒 100%+ 实测 127.8%：17.0GB 当已用/13.3GB 当总量）
-            Some(o) => {
-                let (total, used) = parse_cim_os_csv(&String::from_utf8_lossy(&o.stdout));
-                (used, total)
-            }
+        // WIN-PERF2：共享合并采样快照（原独立 spawn）；调用方约定 (used, total)
+        match win_sys_snapshot() {
+            Some(s) => (s.mem_used_mb, s.mem_total_mb),
             None => (None, None),
         }
     }
@@ -292,15 +358,17 @@ pub fn read_disk_io() -> Option<f64> {
     }
     #[cfg(windows)]
     {
-        // WIN-IO：性能计数器即时速率（Bytes/s → MB/s）
-        let out = std::process::Command::new("powershell")
-            .args([
+        // WIN-IO：性能计数器即时速率（Bytes/s → MB/s）；WIN-PERF2 Get-Counter 首查可达 10-30s——必须超时
+        let out = crate::util::run_capture_timeout(
+            "powershell",
+            [
                 "-NoProfile",
                 "-Command",
                 "(Get-Counter '\\PhysicalDisk(_Total)\\Disk Bytes/sec').CounterSamples[0].CookedValue",
-            ])
-            .output()
-            .ok()?;
+            ]
+            .as_slice(),
+            std::time::Duration::from_secs(10),
+        )?;
         if !out.status.success() {
             return None;
         }
@@ -515,12 +583,17 @@ const PSDRIVE_CMD: &str =
 fn read_disk() -> (Option<u64>, Option<u64>, Option<f32>) {
     #[cfg(windows)]
     {
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", PSDRIVE_CMD])
-            .output()
-            .ok();
-        match out {
-            Some(o) => parse_psdrive_csv(&String::from_utf8_lossy(&o.stdout)),
+        // WIN-PERF2：共享合并采样快照（原独立 spawn）
+        match win_sys_snapshot() {
+            Some((_, _, _, total, used, _)) => {
+                let pct = match (s.disk_total_mb, s.disk_used_mb) {
+                    (Some(t), Some(u)) if t > 0 => {
+                        Some((u as f32 / t as f32 * 100.0).clamp(0.0, 100.0))
+                    }
+                    _ => None,
+                };
+                (s.disk_total_mb, s.disk_used_mb, pct)
+            }
             None => (None, None, None),
         }
     }
@@ -624,6 +697,29 @@ mod win_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_parse_sys_combined() {
+        // 全字段：Load%|MemTotalKB|MemFreeKB|DiskUsedB|DiskFreeB|BootISO(本地+08:00)
+        let line =
+            "12|16777216|8388608|214748364800|107374182400|2026-11-10T09:30:00.0000000+08:00";
+        let snap = parse_sys_combined(line);
+        assert_eq!(snap.load_pct, Some(12.0));
+        assert_eq!(snap.mem_total_mb, Some(16384));
+        assert_eq!(snap.mem_used_mb, Some(8192));
+        assert_eq!(snap.disk_total_mb, Some(307200));
+        assert_eq!(snap.disk_used_mb, Some(204800));
+        assert!(snap.boot_secs.is_some(), "ISO8601 应解析成功");
+        // 单项缺失（$p 为空 → 空串）：其余字段不受影响
+        let snap2 = parse_sys_combined("|16777216|8388608|1|1|2026-11-10T09:30:00.0000000+08:00");
+        assert_eq!(snap2.load_pct, None);
+        assert_eq!(snap2.mem_total_mb, Some(16384));
+        assert!(snap2.boot_secs.is_some());
+        // 列数不足：全 None 不 panic
+        let empty = WinSysSnap::default();
+        assert_eq!(parse_sys_combined("1|2"), empty);
+        assert_eq!(parse_sys_combined(""), empty);
+    }
 
     #[test]
     fn test_parse_iostat() {

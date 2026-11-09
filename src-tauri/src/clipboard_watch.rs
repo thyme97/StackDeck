@@ -147,9 +147,10 @@ fn spawn_watcher_windows() {
             if !watch_enabled() {
                 continue;
             }
-            let out = match crate::util::run_capture(
+            let out = match crate::util::run_capture_timeout(
                 "powershell",
                 &["-NoProfile", "-Command", "Get-Clipboard -Raw"],
+                std::time::Duration::from_secs(4),
             ) {
                 Ok(o) => o,
                 Err(_) => continue,

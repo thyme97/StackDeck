@@ -60,14 +60,18 @@ pub fn scoop_shim_path(name: &str) -> Option<std::path::PathBuf> {
         .ok()
         .map(std::path::PathBuf::from)
         .or_else(|| {
-            #[cfg(windows)]
-            {
-                crate::util::registry_user_env("SCOOP").map(std::path::PathBuf::from)
-            }
-            #[cfg(not(windows))]
-            {
-                None
-            }
+            // 注册表兜底（r17-36）；双平台闭包体形状一致（mac 恒 None），避免 clippy trivial-or_else
+            let reg: Option<String> = {
+                #[cfg(windows)]
+                {
+                    crate::util::registry_user_env("SCOOP")
+                }
+                #[cfg(not(windows))]
+                {
+                    None
+                }
+            };
+            reg.map(std::path::PathBuf::from)
         })
         .or_else(|| {
             std::env::var("HOME")

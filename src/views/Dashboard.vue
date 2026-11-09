@@ -524,7 +524,10 @@ loadScore()
 
 // F2：每 tick 对 net_sample 差分 → 实时速率（不依赖 60s 落盘采样）
 let lastTotals: { rx: number; tx: number; at: number } | null = null
+let netInFlight = false
 async function sampleNet() {
+  if (netInFlight) return
+  netInFlight = true
   try {
     const s = await invoke<[number, number]>('net_sample')
     if (!s || s.length !== 2) return
@@ -542,11 +545,16 @@ async function sampleNet() {
     lastTotals = { rx: s[0], tx: s[1], at: now }
   } catch {
     /* ignore */
+  } finally {
+    netInFlight = false
   }
 }
 
 let lastIo: { mb: number; at: number } | null = null
+let ioInFlight = false
 async function sampleIo() {
+  if (ioInFlight) return
+  ioInFlight = true
   try {
     const mb = await invoke<number | null>('disk_io_sample')
     if (mb == null) return
@@ -563,10 +571,16 @@ async function sampleIo() {
     lastIo = { mb, at: now }
   } catch {
     /* ignore */
+  } finally {
+    ioInFlight = false
   }
 }
 
+// WIN-PERF2：在飞保护——采样命令在低配机可能贴近超时上限，不堆叠调用
+let sysInFlight = false
 async function loadSys() {
+  if (sysInFlight) return
+  sysInFlight = true
   try {
     sys.value = await invoke<SysInfo>('get_sysinfo')
     pushHistory(
@@ -577,6 +591,8 @@ async function loadSys() {
     )
   } catch {
     /* ignore */
+  } finally {
+    sysInFlight = false
   }
 }
 
