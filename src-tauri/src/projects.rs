@@ -260,10 +260,14 @@ pub fn get_projects(state: tauri::State<'_, ProjectsState>) -> Vec<ProjectWithSt
 pub fn list_projects(state: &ProjectsState) -> Vec<ProjectWithState> {
     let path = projects_path(state);
     let running = load_running(&path);
+    let alive = alive_pid_set(); // r17-72：单次全表代替 N 次 /bin/ps
     load_projects(&path)
         .into_iter()
         .map(|p| {
-            let running = running.get(&p.id).cloned().filter(|r| pid_alive(r.pid));
+            let running = running
+                .get(&p.id)
+                .cloned()
+                .filter(|r| alive.contains(&r.pid));
             ProjectWithState {
                 project: p,
                 running,
@@ -441,6 +445,23 @@ fn pid_owned(pid: u32, recorded_lstart: &str) -> bool {
 }
 
 /// 进程存活判定：ps stat 排除僵尸态（kill -0 对已死未回收的进程仍返回成功）
+/// r17-72：批量进程存活表（单次 `ps -axo pid=` 全表 → HashSet）——
+/// list_projects 每 tick 对 N 项目逐个 spawn /bin/ps 违反铁律（N spawn/拍）；单查全表压到 1 次
+fn alive_pid_set() -> std::collections::HashSet<u32> {
+    let out = crate::util::run_capture_timeout(
+        "/bin/ps",
+        ["-axo", "pid="].as_slice(),
+        std::time::Duration::from_secs(10),
+    );
+    match out {
+        Some(o) => String::from_utf8_lossy(&o.stdout)
+            .split_whitespace()
+            .filter_map(|t| t.parse::<u32>().ok())
+            .collect(),
+        None => Default::default(),
+    }
+}
+
 fn pid_alive(pid: u32) -> bool {
     let out = Command::new("/bin/ps")
         .args(["-p", &pid.to_string(), "-o", "stat="])
