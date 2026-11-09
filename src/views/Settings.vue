@@ -729,6 +729,11 @@ async function save(patch: Parameters<typeof settings.save>[0]) {
   }
 }
 
+// 低配机一键优化（r17-69）：刷新间隔 10s + 关剪贴板历史采样（Windows 上 PS 冷启动最重的后台项）
+async function applyLowSpecPreset() {
+  await save({ refreshSec: 10, clipboardWatch: false })
+}
+
 function openDataDir() {
   invoke('open_data_dir').catch((e) => toasts.error(String(e)))
 }
@@ -836,6 +841,12 @@ const tabs: { id: Tab; label: () => string }[] = [
         >
           {{ sec }} {{ t('settings.seconds') }}
         </button>
+      </div>
+
+      <!-- 低配机一键优化（r17-69）：低配/高内存占用机器一键应用省资源预设 -->
+      <div style="margin-top: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <button class="btn" @click="applyLowSpecPreset">{{ t('settings.lowSpecBtn') }}</button>
+        <span class="muted" style="font-size: 11.5px">{{ t('settings.lowSpecHint') }}</span>
       </div>
 
       <h3 style="margin-top: 20px">{{ t('settings.autoStartGroup') }}</h3>
