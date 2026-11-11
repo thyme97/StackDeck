@@ -76,7 +76,28 @@ pub struct ServiceInfo {
     /// B4：用户自定义服务（只读纳管，无 brew 启停）
     #[serde(default)]
     pub custom: bool,
+    /// FB：StackDeck 托管数据目录（Windows 托管/scoop 便携启动的 cwd 与数据落点，
+    /// 服务详情自定义页回填用；mac 上 brew 服务数据归 brew 管，恒空）
+    #[serde(default)]
+    pub managed_data_dir: String,
     pub error: Option<String>,
+}
+
+/// FB：托管数据目录（Windows 托管启动 cwd/数据落点）；mac 恒空（brew 管理数据目录）
+#[cfg(windows)]
+fn managed_data_dir(id: &str) -> String {
+    service_data_dir(id).to_string_lossy().into_owned()
+}
+
+#[cfg(not(windows))]
+fn managed_data_dir(_id: &str) -> String {
+    String::new()
+}
+
+/// FB：Windows 托管启动的服务数据目录（services::<id>；spawn cwd 与 redis --dir 落点）
+#[cfg(windows)]
+pub fn service_data_dir(id: &str) -> std::path::PathBuf {
+    crate::mcp_data_dir().join("services").join(id)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -257,9 +278,10 @@ fn detect_version_fallback(def: &ServiceDef) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 /// 展开配置/日志候选路径。
-/// `include_missing`：非 glob 的显式路径不存在时也返回（exists=false）——
-/// 已安装但尚未首次启动的服务（如 minio 数据目录）也能在 UI 里看到预定位置；
-/// 未安装的服务传 false，避免一堆无关的缺失路径造成噪声。glob 命中必然存在。
+/// `include_missing`：非 glob 的显式路径不存在时也返回（exists=false）。
+/// FB：内置目录改为恒传 false——预定义候选（minio plist、Windows 候选路径等）未生成
+/// 就展示成一片「未创建」是噪声而非信息（用户报告）；自定义覆盖路径仍显式展示缺失
+/// （用户显式意图）。glob 命中必然存在。
 fn expand_paths(patterns: &[&str], limit: usize, include_missing: bool) -> Vec<PathInfo> {
     let mut out = Vec::new();
     for pat in patterns {
@@ -381,21 +403,29 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
         let brew_name = resolve_brew_name(def, &brew_installed);
         // WIN-W2b 状态层：Windows 的 installed/brewState 走 SCM 注册表 + scoop apps + 托管登记 + 进程回退
         #[cfg(windows)]
-        let (installed, brew_state) = {
+        let (mut installed, mut brew_state) = {
             let scm_name = crate::catalog::win_scm_name(def.id)
                 .or_else(|| def.brew.first().copied())
                 .unwrap_or(def.id);
             let in_scm = scm_map.contains_key(&scm_name.to_ascii_lowercase());
+            // FB：共享进程名（java 等）不算安装证据——任意 java.exe 存活曾把 kafka/ES 判成已装
             let proc_running = def
                 .processes
                 .iter()
+                .filter(|p| !crate::catalog::is_shared_process(p))
                 .any(|p| task_images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase()));
             let managed = managed_paths
                 .get(def.id)
                 .map(|r| std::path::Path::new(&r.path).is_file())
                 .unwrap_or(false);
             let in_scoop_apps = scoop_installed_set().contains(&def.id.to_ascii_lowercase());
-            let installed = in_scm || proc_running || managed || in_scoop_apps;
+            // FB：binaries 命中（PATH/winget Links/choco shims/常见安装目录）也计为已安装——
+            // minio 官方 exe 非 scoop 安装曾恒判「未安装」
+            let bin_present = def
+                .binaries
+                .iter()
+                .any(|b| crate::util::find_binary(b, false).is_some());
+            let installed = in_scm || proc_running || managed || in_scoop_apps || bin_present;
             let brew_state = scm_map
                 .get(&scm_name.to_ascii_lowercase())
                 .map(|s| if s == "RUNNING" { "started" } else { "stopped" })
@@ -463,7 +493,15 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
         let mut detected_pid: Option<u32> = None;
         for p in &ports_list {
             if let Some((name, pid)) = listen.get(p) {
-                let name_matches = name.to_lowercase().contains(&family.to_lowercase());
+                let name_l = name.to_lowercase();
+                // FB：映像名与声明进程名一致也认可——java 监听 9092 即 kafka（家族关键词
+                // 匹配不到共享进程名，且 Windows 上 ps 归属校验不可用）；端口 + 进程名
+                // 双声明条件足够特异，不会把无关端口算进来
+                let name_matches = name_l.contains(&family.to_lowercase())
+                    || def.processes.iter().any(|pr| {
+                        name_l.trim_end_matches(".exe")
+                            == pr.trim_end_matches(".exe").to_lowercase()
+                    });
                 if name_matches || process_belongs_to(*pid, family) {
                     listening_ports.push(*p);
                     running = true;
@@ -492,14 +530,25 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             running = true;
         }
         // WIN-W2b 状态层：Windows 无 pgrep（unix 命令必失败）——tasklist 映像命中补 running
+        // （FB：共享进程名除外——任意 java.exe 不构成 kafka 运行证据）
+        // WIN-W2b 状态层：Windows 无 pgrep（unix 命令必失败）——tasklist 映像命中补 running
+        // （FB：共享进程名除外——任意 java.exe 不构成 kafka 运行证据）
         #[cfg(windows)]
         if !running
             && def
                 .processes
                 .iter()
+                .filter(|p| !crate::catalog::is_shared_process(p))
                 .any(|p| task_images.contains(&p.trim_end_matches(".exe").to_ascii_lowercase()))
         {
             running = true;
+        }
+        // FB：端口归属命中的运行态 → 已安装（zip 便携形态无 SCM/scoop 登记源；
+        // java 等共享映像已过滤，能命中即本尊在监听声明端口）
+        #[cfg(windows)]
+        if running && !installed {
+            installed = true;
+            brew_state = "started";
         }
 
         // 版本：缓存 → 实时探测 → brew 列表回退
@@ -539,8 +588,9 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                     })
                 })
                 .collect(),
-            configs: expand_paths(def.configs, 12, installed),
-            logs: expand_paths(def.logs, 12, installed),
+            // FB：内置候选不再展示「未创建」（见 expand_paths doc）
+            configs: expand_paths(def.configs, 12, false),
+            logs: expand_paths(def.logs, 12, false),
             binaries: def
                 .binaries
                 .iter()
@@ -549,6 +599,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                 .collect(),
             web_url: catalog::web_url(def.id).map(|s| s.to_string()),
             custom: false,
+            managed_data_dir: managed_data_dir(def.id),
             error: None,
         };
         // 用户自定义覆盖路径（按 schema 类型进 configs/logs；缺失也展示——用户显式意图）
@@ -729,6 +780,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
                 .collect(),
             web_url: None,
             custom: true,
+            managed_data_dir: String::new(),
             error: None,
         };
         match groups.iter_mut().find(|g| g.key == "custom") {
@@ -1756,6 +1808,11 @@ fn managed_spawn(
     for a in crate::util::parse_arg_tokens(args) {
         cmd.arg(a);
     }
+    // FB：cwd 指向托管数据目录——原继承应用进程 cwd（= StackDeck 安装目录），
+    // redis 等按相对路径写数据的服务把 dump.rdb 落进了安装目录
+    let svc_data = service_data_dir(id);
+    std::fs::create_dir_all(&svc_data).map_err(|e| format!("创建服务数据目录失败: {e}"))?;
+    cmd.current_dir(&svc_data);
     cmd.stdout(std::process::Stdio::from(
         log_file.try_clone().map_err(|e| e.to_string())?,
     ))
@@ -1853,6 +1910,51 @@ fn managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, Strin
     }
 }
 
+/// FB：便携形态可启停判定（非 SCM/scoop/登记；binaries 命中且有便携启动参数表）
+#[cfg(windows)]
+fn portable_launchable(def: &ServiceDef) -> bool {
+    crate::catalog::win_portable_launch(def.id).is_some()
+        && def
+            .binaries
+            .iter()
+            .any(|b| crate::util::find_binary(b, false).is_some())
+}
+
+/// FB：便携形态启停（PATH/winget/choco 安装、无 SCM 注册）——数据目录用托管
+/// services::<id>，复用托管 spawn/stop（pid 落盘 + 映像校验 taskkill 树杀）
+#[cfg(windows)]
+fn portable_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool, String), String> {
+    match verb {
+        "start" => {
+            // 启动去重（同 managed_start——已在运行不重复 spawn 防双实例）
+            if let Some(rec) = managed_alive_record(id) {
+                return Ok((true, format!("{id} 已在运行（pid={}）", rec.pid)));
+            }
+            let bin = def
+                .binaries
+                .iter()
+                .find_map(|b| crate::util::find_binary(b, false))
+                .ok_or_else(|| format!("未找到 {} 可执行文件", def.binaries.join("/")))?;
+            let args_t = crate::catalog::win_portable_launch(def.id)
+                .ok_or_else(|| format!("{id} 暂无便携启动参数"))?;
+            let data = service_data_dir(id);
+            std::fs::create_dir_all(&data).map_err(|e| format!("创建数据目录失败: {e}"))?;
+            let args = args_t.replace("{data}", data.to_string_lossy().as_ref());
+            let envs = crate::catalog::win_scoop_env(def.id)
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            managed_spawn(id, bin.to_string_lossy().as_ref(), &args, envs)
+        }
+        "stop" => managed_stop(id),
+        "restart" => {
+            let _ = managed_stop(id);
+            portable_action(def, id, "start")
+        }
+        _ => Err(format!("便携层不支持: {verb}")),
+    }
+}
+
 /// WIN-W2b4（r17-36）：scoop 形态服务进程级启停（SCM 未注册时兜底，nginx/caddy 等绿色形态）
 /// start：catalog::win_scoop_launch 表派生 apps/<id>/current/<exe> + 参数模板（{dir}=current
 /// 目录），复用托管 spawn 核心（日志重定向 + pid 落盘）；stop/restart：托管层同款
@@ -1873,7 +1975,13 @@ fn scoop_managed_action(def: &ServiceDef, id: &str, verb: &str) -> Result<(bool,
             dir.display()
         ));
     }
-    let args = args_t.replace("{dir}", &dir.to_string_lossy());
+    let mut args = args_t.replace("{dir}", &dir.to_string_lossy());
+    // FB：{data} = 托管数据目录（redis --dir 指过去，数据文件不再落进程 cwd）
+    if args.contains("{data}") {
+        let data = service_data_dir(id);
+        let _ = std::fs::create_dir_all(&data);
+        args = args.replace("{data}", data.to_string_lossy().as_ref());
+    }
     let exe_s = exe.to_string_lossy().into_owned();
     match verb {
         // r17-41：启动去重（同 managed_start——已在运行不重复 spawn 防失控双实例）
@@ -2254,6 +2362,10 @@ pub fn service_action_inner(id: &str, action: &str) -> Result<serde_json::Value,
             return Err(format!(
                 "{id} 正在通过 scoop 安装（下载/解压中）或上次安装未完成；请稍候刷新服务列表后重试"
             ));
+        } else if !scm_found && portable_launchable(def) {
+            // FB：便携形态（PATH/winget/choco 等，非 scoop/SCM）——官方 minio.exe 曾
+            // 已装却恒报「未安装」无法启停；binaries 命中且有启动参数表即托管启停
+            portable_action(def, id, verb)?
         } else {
             service_backend().action(def, verb)?
         }
@@ -2760,15 +2872,25 @@ pub fn service_installed_bool(id: &str) -> bool {
             .to_string();
         let q = run_sc(&["query", &scm_name]).unwrap_or_default();
         let in_scm = !q.trim().is_empty() && !q.contains("1060");
-        let proc_running = def.processes.iter().any(|p| {
-            tasklist_image_set().contains(&p.trim_end_matches(".exe").to_ascii_lowercase())
-        });
+        let proc_running = def
+            .processes
+            .iter()
+            // FB：与 build_catalog 同口径——共享进程名（java 等）不算安装证据
+            .filter(|p| !crate::catalog::is_shared_process(p))
+            .any(|p| {
+                tasklist_image_set().contains(&p.trim_end_matches(".exe").to_ascii_lowercase())
+            });
         let managed = load_managed_paths()
             .get(def.id)
             .map(|r| std::path::Path::new(&r.path).is_file())
             .unwrap_or(false);
         let in_scoop = scoop_installed_set().contains(&def.id.to_ascii_lowercase());
-        in_scm || proc_running || managed || in_scoop
+        // FB：与 build_catalog 同口径——binaries 命中也计为已安装（便携形态）
+        let bin_present = def
+            .binaries
+            .iter()
+            .any(|b| crate::util::find_binary(b, false).is_some());
+        in_scm || proc_running || managed || in_scoop || bin_present
     }
     #[cfg(not(windows))]
     {

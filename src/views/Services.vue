@@ -927,17 +927,64 @@ async function saveNote(svc: ServiceInfo) {
 }
 
 // ---- 自定义覆盖：按服务 schema 渲染字段（脚本启动实例纳管）----
+// FB：从服务实测数据回填（端口/配置/日志/数据目录），不再只有占位提示；
+// 只提交相对基线有变化的字段，防止把回填默认值静默固化成覆盖
 const customFields = ref<Record<string, string>>({})
+let customOriginal: Record<string, string> = {}
+let customSeeded: Record<string, string> = {}
 function loadCustom(svc: ServiceInfo) {
   const ov = settings.settings.serviceOverrides?.[svc.id] ?? {}
-  customFields.value = { ...ov }
+  customOriginal = { ...ov }
+  const seeded: Record<string, string> = { ...ov }
+  const keys = new Set(overrideFields(svc.id).map((f) => f.key))
+  const setIfEmpty = (key: string, val?: string) => {
+    if (val && !seeded[key]) seeded[key] = val
+  }
+  const liveCfgs = svc.configs.filter((c) => c.exists !== false)
+  const liveLogs = svc.logs.filter((l) => l.exists !== false)
+  if (keys.has('port')) setIfEmpty('port', svc.ports.length ? String(svc.ports[0]) : '')
+  if (keys.has('consolePort')) setIfEmpty('consolePort', svc.ports.length > 1 ? String(svc.ports[1]) : '')
+  if (keys.has('confFile')) setIfEmpty('confFile', liveCfgs.find((c) => !c.isDir)?.path)
+  if (keys.has('dataDir')) {
+    // scoop 形态 minio 数据目录 = current\data（与 win_scoop_launch 启动参数同源）
+    let scoopData = ''
+    const sp = scoopSuggestion.value?.path
+    if (svc.id === 'minio' && sp) {
+      const dir = sp.slice(0, Math.max(sp.lastIndexOf('\\'), sp.lastIndexOf('/')))
+      if (dir) scoopData = `${dir}\\data`
+    }
+    setIfEmpty('dataDir', liveCfgs.find((c) => c.isDir)?.path || scoopData || svc.managedDataDir)
+  }
+  if (keys.has('certsDir')) setIfEmpty('certsDir', liveCfgs.find((c) => c.isDir && /cert/i.test(c.path))?.path)
+  if (keys.has('logFile')) setIfEmpty('logFile', liveLogs.find((l) => !l.isDir)?.path)
+  if (keys.has('logDir')) setIfEmpty('logDir', liveLogs.find((l) => l.isDir)?.path)
+  customSeeded = { ...seeded }
+  customFields.value = seeded
 }
+const customDirty = computed(() => {
+  const s = selected.value
+  if (!s) return false
+  for (const f of overrideFields(s.id)) {
+    const v = (customFields.value[f.key] ?? '').trim()
+    const saved = customOriginal[f.key]
+    if (saved !== undefined) {
+      if (v !== saved) return true
+    } else if (v && v !== (customSeeded[f.key] ?? '')) {
+      return true
+    }
+  }
+  return false
+})
 async function saveCustom(svc: ServiceInfo) {
   const map = { ...(settings.settings.serviceOverrides ?? {}) }
   const fields: Record<string, string> = {}
   for (const f of overrideFields(svc.id)) {
     const v = (customFields.value[f.key] ?? '').trim()
-    if (v) fields[f.key] = v
+    if (!v) continue
+    // 已保存字段原值原样保留；未保存字段仅在与回填基线不同时提交
+    if (customOriginal[f.key] !== undefined || v !== (customSeeded[f.key] ?? '')) {
+      fields[f.key] = v
+    }
   }
   if (Object.keys(fields).length) map[svc.id] = fields
   else delete map[svc.id]
@@ -1450,10 +1497,11 @@ onMounted(() => {
         <button class="tab" :class="{ active: tab === 'custom' }" @click="tab = 'custom'; loadCustom(selected)">
           {{ t('svc.customTab') }}
         </button>
-        <button class="tab" :class="{ active: tab === 'configs' }" @click="tab = 'configs'">
+        <!-- FB：无配置/日志（python、java 等 runtime）不再渲染空 tab -->
+        <button v-if="selected.configs.length" class="tab" :class="{ active: tab === 'configs' }" @click="tab = 'configs'">
           {{ t('svc.configs') }} ({{ selected.configs.length }})
         </button>
-        <button class="tab" :class="{ active: tab === 'logs' }" @click="tab = 'logs'">
+        <button v-if="selected.logs.length" class="tab" :class="{ active: tab === 'logs' }" @click="tab = 'logs'">
           {{ t('svc.logs') }} ({{ selected.logs.length }})
         </button>
       </div>
@@ -1908,7 +1956,7 @@ onMounted(() => {
           </div>
         </div>
         <div style="margin-top: 12px; display: flex; gap: 8px; align-items: center">
-          <button class="btn sm primary" @click="saveCustom(selected)">{{ t('common.save') }}</button>
+          <button class="btn sm primary" :disabled="!customDirty" @click="saveCustom(selected)">{{ t('common.save') }}</button>
           <span class="muted" style="font-size: 11px">{{ t('svc.customEffected') }}</span>
         </div>
       </div>

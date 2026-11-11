@@ -106,7 +106,13 @@ pub fn find_binary(name: &str, force: bool) -> Option<PathBuf> {
                     .join("WinGet")
                     .join("Links"),
             );
+            // FB：官方 exe 便携落点（minio 官方下载解压常见位置；已装恒判「未安装」的补源）
+            v.push(PathBuf::from(&la).join("MinIO"));
+            v.push(PathBuf::from(&la).join("Programs").join("MinIO"));
         }
+        // FB：官方 MSI/winget 落点与手动放置常见根目录
+        v.push(PathBuf::from(r"C:\Program Files\MinIO"));
+        v.push(PathBuf::from(r"C:\minio"));
         // 注册表用户 PATH 直读（进程 PATH 未刷新时兜底——scoop 安装器写入 shims 后同进程读不到）
         if let Some(path_val) = registry_user_env("Path") {
             for seg in path_val.split(';') {

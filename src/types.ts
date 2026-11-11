@@ -28,6 +28,8 @@ export interface ServiceInfo {
   logs: PathInfo[]
   binaries: string[]
   webUrl: string | null
+  /** StackDeck 托管数据目录（Windows 托管/便携启动的数据落点；自定义页回填用，mac 恒空） */
+  managedDataDir?: string
   error: string | null
 }
 

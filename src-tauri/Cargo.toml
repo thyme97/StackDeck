@@ -37,6 +37,8 @@ tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-autostart = "2"
+# FB：单实例锁（Windows 实测可同时开两个进程 → 双托盘图标 + 退出混乱）
+tauri-plugin-single-instance = "2"
 
 [profile.release]
 strip = true

@@ -364,6 +364,7 @@
 | M116 Services 左栏服务组折叠（同 M97 模式，localStorage） | 界面美化 | P2 | 自主规划（服务多时降噪） | ✅ 1.26.0 |
 | M43 Hosts diff 弹窗内一键「应用此方案」（预览即切换，免二次找按钮） | 操作性 | P3 | 自主规划（M42 闭环） | ✅ 1.5.12 |
 | M44 项目运行中自动提取 dev server URL（日志正则）→ 可点击打开 | 操作性 | P3 | 自主规划 | ✅ 1.5.12 |
+| FB5 用户反馈 8 项修复批（0.39.0）：①单实例锁（tauri-plugin-single-instance——Windows 可双开进程→双托盘图标+旧图标残留「退出不干净」；二次启动唤起主窗）+ 托盘菜单签名去重（前端 2~5s 轮询 set_menu，菜单打开中被重建打断点击→「右键无法完全退出」）②托管 spawn cwd 指向托管数据目录 services::<id>（原继承应用 cwd=安装目录，redis dump.rdb 落进 StackDeck 安装目录）+ scoop/便携 redis `--dir {data}` 显式落点 + ServiceInfo.managedDataDir 回填源 ③is_shared_process 共享进程名判定（java/python/node/dotnet——任意 java.exe 存活曾把 kafka/ES 判成已装且运行中）+ 端口归属映像名匹配（java 监听 9092 即 kafka）+ 端口运行态补 installed（zip 便携形态无登记源）④bin_present 入 Windows installed 判定（PATH/winget Links/choco shims/常见目录——官方 minio.exe 已装恒判「未安装」）+ win_portable_launch 便携启停表（minio/redis，数据落托管目录）+ find_binary 补 MinIO 常见落点 ⑤内置配置候选不再展示「未创建」（预定义路径未生成是噪声；用户显式覆盖路径保留缺失展示）⑥空配置/日志 tab 不再渲染（python/java 等 runtime 不再出现空 tab）⑦服务自定义 tab 实测回填（端口/consolePort/配置/日志/数据目录 live 值，scoop minio 取 current\data、其余回落托管目录；基线 diff 保存——回填默认值不固化成覆盖，保存按钮脏态门控）⑧健康采样只记 service+installed 并清理历史误采样（runtime/未安装恒 false 曾污染成「近期停机 40 次」假数据）+ 总览收纳（体检健康分并入 hero 瓦片删独立卡/环境模板卡默认收纳记忆/健康总览只看已装且默认前 6 行折叠/动态卡工具行拆行可换行防溢出 + 「加载更多」按钮漏传 {n} 渲染字面量修复） | 稳定性 | P1 | 用户反馈（Windows 实测 8 项） | ✅ 0.39.0 |
 
 ### L 批：1.3.0 后迭代（自主规划，按优先级滚动）
 | 条目 | 维度 | 优先级 | 来源 | 状态 |

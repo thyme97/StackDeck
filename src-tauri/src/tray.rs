@@ -203,6 +203,8 @@ pub fn build_tray_menu(
 }
 
 /// 前端轮询目录后回传运行中服务 id 列表，刷新托盘菜单状态（含语言跟随）
+/// FB：菜单内容按签名去重——前端每 2~5s 轮询一次 set_menu，Windows 上用户正打开
+/// 右键菜单时被重建会导致点击事件丢失（实测「右键无法完全退出」），内容未变不重建
 #[tauri::command]
 pub fn update_tray_menu(app: tauri::AppHandle, running: Vec<String>) -> Result<(), String> {
     let Some(tray) = app.tray_by_id("main-tray") else {
@@ -234,6 +236,41 @@ pub fn update_tray_menu(app: tauri::AppHandle, running: Vec<String>) -> Result<(
             )
         })
         .collect::<Vec<_>>();
+    // FB：签名去重——全部菜单入参拼接，内容未变不重建（前端 2~5s 轮询一次，
+    // Windows 上用户正打开右键菜单时 set_menu 会打断点击 →「右键无法完全退出」）
+    let mut sig = running.join(",");
+    sig.push('|');
+    sig.push_str(&locale);
+    sig.push('|');
+    sig.push_str(&enabled.clone().unwrap_or_default().join(","));
+    sig.push('|');
+    sig.push_str(&order.join(","));
+    sig.push('|');
+    sig.push_str(&format!("{proxy_on}{proxy_has_last}"));
+    sig.push('|');
+    sig.push_str(&clips.join("\u{1}"));
+    sig.push('|');
+    sig.push_str(
+        &bookmarks
+            .iter()
+            .map(|(l, u)| format!("{l}\u{2}{u}"))
+            .collect::<Vec<_>>()
+            .join("\u{1}"),
+    );
+    sig.push('|');
+    sig.push_str(
+        &projects
+            .iter()
+            .map(|(n, i, r)| format!("{n}\u{2}{i}\u{2}{r}"))
+            .collect::<Vec<_>>()
+            .join("\u{1}"),
+    );
+    if let Ok(mut last) = TRAY_MENU_SIG.lock() {
+        if last.as_deref() == Some(sig.as_str()) {
+            return Ok(());
+        }
+        *last = Some(sig);
+    }
     let menu = build_tray_menu(
         &app,
         &running,
@@ -250,6 +287,9 @@ pub fn update_tray_menu(app: tauri::AppHandle, running: Vec<String>) -> Result<(
     tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
     Ok(())
 }
+
+/// 上次托盘菜单内容签名（update_tray_menu 跨调用去重用）
+static TRAY_MENU_SIG: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 #[cfg(test)]
 mod tray_tests {

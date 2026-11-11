@@ -266,6 +266,11 @@ fn show_main(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // FB：单实例锁——必须最先注册（Windows 实测可同时开两个进程：双托盘图标 +
+        // 旧实例图标残留致「右键退出不干净」；二次启动改为唤起已有窗口）
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            show_main(app);
+        }))
         .plugin(tauri_plugin_notification::init())
         // ⬆ updater 插件（v2）注册已暂缓：无 plugins.updater 配置时插件 setup 失败导致进程启动即退（r_260 观察）。
         // 启用步骤：①GitHub Secrets 配 TAURI_SIGNING_PRIVATE_KEY/PASSWORD ②tauri.conf.json 加 plugins.updater 段（pubkey 见 build.yml 注释）③此处恢复两行注册 ④Windows 测试机构建时也需签名密钥环境（届时与用户确认私钥分发方式）
@@ -385,6 +390,13 @@ pub fn run() {
                             let mut map = settings::load_health_from(&dir);
                             for group in services::build_catalog(&state) {
                                 for svc in group.services {
+                                    // FB：只采样「常驻且已安装」的服务——runtime（python/java 等
+                                    // 非常驻）与未安装服务恒为 false，曾把健康条带污染成
+                                    // 「近期停机 40 次」假数据；同时清掉历史误采样
+                                    if svc.kind != "service" || !svc.installed {
+                                        map.remove(&svc.id);
+                                        continue;
+                                    }
                                     map.entry(svc.id).or_default().push(svc.running);
                                 }
                             }

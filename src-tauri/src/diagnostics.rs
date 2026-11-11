@@ -1994,6 +1994,7 @@ mod tests {
                 binaries: vec![],
                 web_url: None,
                 custom: false,
+                managed_data_dir: String::new(),
                 error: None,
             }],
         };
@@ -2081,6 +2082,7 @@ mod tests {
                 binaries: vec![],
                 web_url: None,
                 custom: false,
+                managed_data_dir: String::new(),
                 error: None,
             };
         let catalog = [crate::services::CatalogGroup {

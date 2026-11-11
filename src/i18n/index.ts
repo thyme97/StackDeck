@@ -693,6 +693,7 @@ const zh: Dict = {
   'tools.shareStarted': '目录分享已启动：',
   'tools.shareStopped': '目录分享已停止',
   'dash.evMore': '还有 {n} 条…',
+  'dash.evLoadMore': '加载更多',
   'env.shellFiles': '关键配置文件：',
 
   'dash.evClearConfirm': '清空全部事件时间线（最多 200 条）？此操作不可恢复。',
@@ -702,6 +703,8 @@ const zh: Dict = {
   'dash.healthOverview': '健康总览',
   'dash.healthAllUp': '全部存活',
   'dash.healthHadDown': '近期停机 {n} 次',
+  'dash.healthExpand': '展开其余 {n} 个',
+  'dash.healthCollapse': '收起',
   'dash.groupEmptyHint': '还没有启动组。可以到设置页按「日常开发」等场景自由分组，之后在总览页一键启停整组。',
   'dash.groupCreateNow': '去创建',
   'dash.groupAddMember': '添加服务',
@@ -2204,6 +2207,7 @@ const en: Dict = {
   'tools.shareStarted': 'Directory share started: ',
   'tools.shareStopped': 'Directory share stopped',
   'dash.evMore': '+{n} more…',
+  'dash.evLoadMore': 'Load more',
   'env.shellFiles': 'Key config files:',
 
   'dash.evClearConfirm': 'Clear the whole event timeline (up to 200 entries)? This cannot be undone.',
@@ -2213,6 +2217,8 @@ const en: Dict = {
   'dash.healthOverview': 'Health overview',
   'dash.healthAllUp': 'all up',
   'dash.healthHadDown': '{n} down sample(s)',
+  'dash.healthExpand': 'Show {n} more',
+  'dash.healthCollapse': 'Collapse',
   'dash.groupEmptyHint': 'No start groups yet. Create groups in Settings (e.g. "Daily dev") and start/stop them with one click from Overview.',
   'dash.groupCreateNow': 'Create now',
   'dash.groupAddMember': 'Add service',

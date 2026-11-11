@@ -119,17 +119,18 @@ pub fn win_presence_with(scm_query_found: bool, def: &ServiceDef) -> WinPresence
 }
 
 /// WIN-W2b4（r17-36）：scoop 形态服务的进程级启动参数表
-/// 返回 (exe 相对 apps/<id>/current 的路径, 参数模板)；模板中 {dir} = current 目录绝对路径。
+/// 返回 (exe 相对 apps/<id>/current 的路径, 参数模板)；模板中 {dir} = current 目录绝对路径，
+/// {data} = StackDeck 托管数据目录（services::<id>，services 层替换）。
 /// exe 缺省取同名（<id>.exe）由 services 层兜底；无表项的服务（mysql 等需 datadir 初始化）
 /// 不进一键启动，回落 SCM/登记卡路径。
 /// 实测数据：nginx（-p 前缀指向 persist 后的 conf/logs）、caddy（--config 显式指定）；
-/// redis 为 main bucket 便携版常识形态，待装机实测后校准。
+/// redis（FB：空参数时数据文件落进程 cwd——曾把 dump.rdb 写进应用安装目录，改 --dir 显式指托管目录）
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn win_scoop_launch(id: &str) -> Option<(&'static str, &'static str)> {
     match id {
         "nginx" => Some(("nginx.exe", "-p \"{dir}\"")),
         "caddy" => Some(("caddy.exe", "run --config \"{dir}\\Caddyfile\"")),
-        "redis" => Some(("redis-server.exe", "")),
+        "redis" => Some(("redis-server.exe", "--dir \"{data}\"")),
         // r17-37：minio manifest 无 persist——数据落 {dir}\\data（scoop 更新切 current 前需备份，开发场景够用）
         "minio" => Some((
             "minio.exe",
@@ -137,6 +138,30 @@ pub fn win_scoop_launch(id: &str) -> Option<(&'static str, &'static str)> {
         )),
         _ => None,
     }
+}
+
+/// FB：非 scoop/SCM 形态（PATH/winget/choco 等便携安装）的启动参数表。
+/// exe 由 find_binary 定位；{data} = StackDeck 托管数据目录（启动时创建）。
+/// 仅收录参数可默认推导的服务；无表项回落原 SCM 后端（报未注册引导登记）。
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn win_portable_launch(id: &str) -> Option<&'static str> {
+    match id {
+        "redis" => Some("--dir \"{data}\""),
+        "minio" => Some("server \"{data}\" --console-address \":9001\""),
+        _ => None,
+    }
+}
+
+/// FB：共享/泛化进程名——不能作为「已安装/运行中」的独立证据（任意同名进程都会误判，
+/// 实测：任意 java.exe 存活 → kafka/ES 显示运行中）。仍可用于端口归属校验
+/// （声明端口 + 声明进程名双条件足够特异：java 监听 9092 即 kafka）。
+/// （调用点全在 cfg(windows) 块，mac 构建标 dead_code）
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn is_shared_process(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().trim_end_matches(".exe"),
+        "java" | "javaw" | "python" | "python3" | "node" | "dotnet"
+    )
 }
 
 /// r17-43：scoop 托管启动需注入的环境变量（minio RELEASE 版要求 root 凭据；
@@ -415,10 +440,12 @@ pub const SERVICES: &[ServiceDef] = &[
         &["minio"],
         &[9000, 9001],
         // 数据目录/证书目录来自 formula service 定义；plist 在首次 brew services start 时生成
+        // FB：补 scoop 形态数据目录（win_scoop_launch 的 {dir}\data；自定义页数据目录回填源）
         &[
             "/opt/homebrew/var/minio",
             "/opt/homebrew/etc/minio/certs",
             "~/Library/LaunchAgents/sh.brew.minio.plist",
+            "~/scoop/apps/minio/current/data",
         ],
         &["/opt/homebrew/var/log/minio.log"],
         &["--version"],
@@ -839,9 +866,10 @@ mod w2b3_tests {
         let (exe, args) = win_scoop_launch("caddy").unwrap();
         assert_eq!(exe, "caddy.exe");
         assert_eq!(args, "run --config \"{dir}\\Caddyfile\"");
+        // FB：redis 数据文件显式落托管目录（原空参数致 dump.rdb 落进程 cwd=应用安装目录）
         let (exe, args) = win_scoop_launch("redis").unwrap();
         assert_eq!(exe, "redis-server.exe");
-        assert_eq!(args, "");
+        assert_eq!(args, "--dir \"{data}\"");
         // r17-37：minio（manifest 无 persist，数据落 {dir}\data）
         let (exe, args) = win_scoop_launch("minio").unwrap();
         assert_eq!(exe, "minio.exe");
@@ -849,6 +877,24 @@ mod w2b3_tests {
         // 需 datadir 初始化的服务不进一键启动（回落 SCM/登记卡）
         assert_eq!(win_scoop_launch("mysql"), None);
         assert_eq!(win_scoop_launch("nonexistent"), None);
+    }
+
+    /// FB：便携启动表（非 scoop/SCM 安装形态）+ 共享进程名判定
+    #[test]
+    fn test_win_portable_launch_and_shared_process() {
+        assert_eq!(win_portable_launch("redis"), Some("--dir \"{data}\""));
+        let args = win_portable_launch("minio").unwrap();
+        assert!(args.contains("server \"{data}\"") && args.contains(":9001"));
+        assert_eq!(win_portable_launch("nginx"), None);
+        assert_eq!(win_portable_launch("nonexistent"), None);
+
+        // 共享进程名：不能作为安装/运行独立证据（任意 java.exe 曾误判 kafka 运行中）
+        for generic in ["java", "JAVA.EXE", "javaw", "python", "node", "dotnet"] {
+            assert!(is_shared_process(generic), "{generic} 应判为共享进程名");
+        }
+        for specific in ["redis-server", "mysqld", "nginx", "minio"] {
+            assert!(!is_shared_process(specific));
+        }
     }
 }
 

@@ -145,6 +145,12 @@ interface TplService { id: string; installed: boolean }
 interface EnvTemplate { id: string; icon: string; services: TplService[] }
 const tplList = ref<EnvTemplate[]>([])
 const tplBusy = ref('')
+// FB：模板卡默认收纳（总览卡片过多；展开状态记忆）
+const tplOpen = ref(localStorage.getItem('dashTplOpen') === '1')
+function toggleTplOpen() {
+  tplOpen.value = !tplOpen.value
+  localStorage.setItem('dashTplOpen', tplOpen.value ? '1' : '0')
+}
 async function loadTemplates() {
   try {
     tplList.value = await invoke<EnvTemplate[]>('env_templates_list')
@@ -391,9 +397,11 @@ async function clearEvents() {
 }
 
 // 健康总览行：可见服务按「有停机采样在前」排序（后端每 30s 采样一轮）
+// FB：只看「常驻且已安装」——runtime（python/java 等非常驻）与未安装服务的历史误采样
+// 曾把条带污染成「近期停机 40 次」（后端同步只采样这两类并清理旧数据）
 const healthRows = computed(() => {
   const rows = services.flat
-    .filter((s) => isVisible(s.id) && (services.health[s.id]?.length ?? 0) > 0)
+    .filter((s) => isVisible(s.id) && s.kind === 'service' && s.installed && (services.health[s.id]?.length ?? 0) > 0)
     .map((s) => {
       const samples = services.health[s.id] ?? []
       const down = samples.filter((x) => !x).length
@@ -403,6 +411,13 @@ const healthRows = computed(() => {
   return rows
 })
 const maxSamples = computed(() => healthRows.value.reduce((m, r) => Math.max(m, r.samples.length), 0))
+// FB：默认只展示前 6 行（停机行优先），其余收纳进展开按钮
+const HEALTH_VISIBLE = 6
+const healthExpanded = ref(false)
+const downCount = computed(() => healthRows.value.filter((r) => r.down > 0).length)
+const visibleHealthRows = computed(() =>
+  healthExpanded.value ? healthRows.value : healthRows.value.slice(0, HEALTH_VISIBLE)
+)
 
 // 一键重启全部停机服务（L8）
 const restartDownBusy = ref(false)
@@ -719,6 +734,15 @@ async function toggle(id: string, running: boolean) {
       </div>
     </div>
     <div class="dash-hero-tiles">
+      <!-- M89（FB 收纳）：体检健康分并入 hero 瓦片（原独立卡片是总览卡片过多的来源之一） -->
+      <div v-if="latestScore !== null" class="dash-tile" style="cursor: pointer" :title="t('dash.checkupLatest', { n: scoreTrend.length })" @click="router.push('/checkup')">
+        <div class="num" :style="latestScore < 85 ? (latestScore < 60 ? 'color: var(--err)' : 'color: #d98a1f') : ''">{{ latestScore }}</div>
+        <div class="label">
+          {{ t('dash.checkupScore') }}
+          <span v-if="scoreDelta !== null" :style="scoreDelta >= 0 ? 'color: var(--ok)' : 'color: var(--err)'"> {{ scoreDelta >= 0 ? '↑' : '↓' }}{{ Math.abs(scoreDelta) }}</span>
+        </div>
+        <Sparkline v-if="scoreTrend.length >= 2" :values="scoreTrend.map((s) => s.score)" :max="100" :height="24" show-latest />
+      </div>
       <div class="dash-tile">
         <div class="num">{{ portsCount }}</div>
         <div class="label">{{ t('dash.listeningPorts') }}</div>
@@ -766,13 +790,15 @@ async function toggle(id: string, running: boolean) {
   </div>
 
   <div class="card" style="margin-bottom: 14px" v-if="isWin || services.brewAvailable">
-    <h3>
+    <!-- FB：环境模板默认收纳（总览卡片过多；展开状态记忆） -->
+    <h3 style="cursor: pointer" @click="toggleTplOpen">
+      <span style="font-size: 11px; color: var(--text-3); margin-right: 4px">{{ tplOpen ? '▾' : '▸' }}</span>
       {{ t('tpl.title') }}
       <span class="muted" style="font-weight: 400; font-size: 11px">{{ t('tpl.subtitle') }}</span>
       <span style="margin-left: auto"></span>
-      <button class="btn sm" @click="loadTemplates">↻</button>
+      <button class="btn sm" @click.stop="loadTemplates">↻</button>
     </h3>
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px">
+    <div v-if="tplOpen" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px">
       <div v-for="tpl in tplList" :key="tpl.id" style="border: 1px solid var(--border-soft); border-radius: 10px; padding: 10px 12px; background: var(--panel-2)">
         <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px">
           <span style="font-size: 16px">{{ tpl.icon }}</span>
@@ -834,6 +860,14 @@ async function toggle(id: string, running: boolean) {
     <h3>
       {{ t('dash.recentEvents') }}
       <span style="margin-left: auto; display: flex; gap: 4px">
+        <button class="btn sm" :class="{ primary: evAuto }" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evAutoTip')" @click="toggleEvAuto">
+          {{ evAuto ? '⏸' : '▶' }} {{ t('dash.evAuto') }}
+        </button>
+      </span>
+    </h3>
+    <!-- FB：工具行拆两行可换行——原 h3 内塞 4 筛选 + 3 动作按钮，窄侧栏溢出卡片 -->
+    <div class="ev-toolbar">
+      <div style="display: flex; gap: 4px; flex-wrap: wrap">
         <button
           v-for="f in (['all', 'service', 'config', 'alerts'] as const)"
           :key="f"
@@ -842,17 +876,16 @@ async function toggle(id: string, running: boolean) {
           style="font-size: 10.5px; padding: 2px 8px"
           @click="eventFilter = f"
         >{{ t('dash.ev' + f) }}</button>
+      </div>
+      <div style="display: flex; gap: 4px">
         <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evCopyMd')" @click="copyEventsMd">⧉</button>
         <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evExport')" @click="exportEvents">⤓</button>
         <button class="btn sm" style="font-size: 10.5px; padding: 2px 8px" :title="t('dash.evClear')" @click="clearEvents">🗑</button>
-      </span>
-    </h3>
-    <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px">
-      <input class="input" v-model="eventQuery" :placeholder="t('dash.evSearchPh')" style="font-size: 11.5px; flex: 1" />
-      <button class="btn sm" style="font-size: 10.5px" :disabled="eventCount >= 200" @click="eventCount += 100; loadEvents()">{{ t('dash.evMore') }}</button>
-      <button class="btn sm" :class="{ primary: evAuto }" style="font-size: 10.5px" :title="t('dash.evAutoTip')" @click="toggleEvAuto">
-        {{ evAuto ? '⏸' : '▶' }} {{ t('dash.evAuto') }}
-      </button>
+      </div>
+    </div>
+    <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap">
+      <input class="input" v-model="eventQuery" :placeholder="t('dash.evSearchPh')" style="font-size: 11.5px; flex: 1; min-width: 100px" />
+      <button class="btn sm" style="font-size: 10.5px; flex: none" :disabled="eventCount >= 200" @click="eventCount += 100; loadEvents()">{{ t('dash.evLoadMore') }}</button>
     </div>
     <div v-if="!filteredEvents.length" class="muted" style="font-size: 11.5px; padding: 6px 0">{{ t('dash.evNone') }}</div>
     <div v-for="(e, i) in filteredEvents.slice(0, 4)" :key="i" style="display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px; cursor: pointer" :title="t('dash.evJump')" @click="services.byId(e.service) && openService(e.service)">
@@ -993,21 +1026,6 @@ async function toggle(id: string, running: boolean) {
   </div>
   </div>
 
-  <!-- M89：最新体检健康分 -->
-  <div class="card" v-if="latestScore !== null" style="margin-bottom: 14px">
-    <h3>
-      🩺 {{ t('dash.checkupScore') }}
-      <span class="tag" :class="latestScore >= 85 ? 'ok' : latestScore >= 60 ? 'warn' : 'err'" style="font-size: 14px">{{ latestScore }}</span>
-      <span v-if="scoreDelta !== null" class="tag" :class="scoreDelta >= 0 ? 'ok' : 'err'" style="font-size: 10.5px">
-        {{ scoreDelta >= 0 ? '↑' : '↓' }}{{ Math.abs(scoreDelta) }}
-      </span>
-      <Sparkline v-if="scoreTrend.length >= 2" :values="scoreTrend.map((s) => s.score)" :max="100" style="margin-left: 10px; width: 90px" />
-      <span class="muted" style="margin-left: 8px; font-weight: 400; font-size: 11px">{{ t('dash.checkupLatest', { n: scoreTrend.length }) }}</span>
-      <span style="margin-left: auto"></span>
-      <router-link to="/checkup"><button class="btn sm" style="font-weight: 500">{{ t('dash.goCheckup') }}</button></router-link>
-    </h3>
-  </div>
-
   <div class="card" v-if="runningProjects.length" style="margin-bottom: 14px">
     <h3>
       <a href="#" @click.prevent="router.push('/projects')">{{ t('dash.runningProjects') }} ({{ runningProjects.length }}) →</a>
@@ -1080,10 +1098,11 @@ async function toggle(id: string, running: boolean) {
     </div>
   </div>
 
-  <!-- 健康总览：全部服务条带一屏总览（有停机采样的服务标红置顶） -->
+  <!-- 健康总览：常驻已安装服务条带总览（有停机采样的服务标红置顶；默认前 6 行其余收纳） -->
   <div class="card" v-if="healthRows.length" style="margin-top: 14px">
     <h3>
       🫀 {{ t('dash.healthOverview') }}
+      <span class="tag" :class="downCount ? 'err' : 'ok'" style="font-size: 10.5px">{{ downCount }}</span>
       <span class="muted" style="margin-left: auto; font-weight: 400; font-size: 11px">
         {{ healthRows.length }} · 30s × {{ maxSamples }}
       </span>
@@ -1092,7 +1111,7 @@ async function toggle(id: string, running: boolean) {
       </button>
     </h3>
     <div
-      v-for="r in healthRows"
+      v-for="r in visibleHealthRows"
       :key="r.id"
       style="display: flex; align-items: center; gap: 10px; padding: 5px 0; cursor: pointer; border-radius: 8px"
       @click="openService(r.id)"
@@ -1110,6 +1129,11 @@ async function toggle(id: string, running: boolean) {
           :title="ok ? '✓' : '✕'"
         ></span>
       </span>
+    </div>
+    <div v-if="healthRows.length > HEALTH_VISIBLE" style="text-align: center; padding-top: 6px">
+      <button class="btn sm" style="font-size: 11px" @click="healthExpanded = !healthExpanded">
+        {{ healthExpanded ? t('dash.healthCollapse') : t('dash.healthExpand', { n: healthRows.length - HEALTH_VISIBLE }) }}
+      </button>
     </div>
   </div>
 </template>
@@ -1204,6 +1228,16 @@ async function toggle(id: string, running: boolean) {
 .dash-side-b {
   grid-column: 2;
   grid-row: 2;
+}
+
+/* FB：动态卡工具行——筛选与动作按钮拆行 + 可换行，防窄侧栏溢出卡片 */
+.ev-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
 }
 @media (max-width: 1020px) {
   .dash-cols {
