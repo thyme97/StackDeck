@@ -80,6 +80,10 @@ pub struct ServiceInfo {
     /// 服务详情自定义页回填用；mac 上 brew 服务数据归 brew 管，恒空）
     #[serde(default)]
     pub managed_data_dir: String,
+    /// FB：配置文件真实端口（nginx listen / redis 等四服务 port 指令解析）——
+    /// 用户改过 conf 时与 catalog 静态候选区分，服务页展示以此优先
+    #[serde(default)]
+    pub config_ports: Vec<u16>,
     pub error: Option<String>,
 }
 
@@ -600,8 +604,14 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             web_url: catalog::web_url(def.id).map(|s| s.to_string()),
             custom: false,
             managed_data_dir: managed_data_dir(def.id),
+            config_ports: Vec::new(),
             error: None,
         };
+        // FB：配置文件真实端口（nginx listen / redis 等四服务 port 指令）——
+        // 已安装且配置文件存在时解析，供服务页展示与静态候选对齐
+        if installed && crate::svcport::supported(def.id) {
+            info.config_ports = crate::svcport::config_ports(def.id);
+        }
         // 用户自定义覆盖路径（按 schema 类型进 configs/logs；缺失也展示——用户显式意图）
         if let Some(ov) = ov {
             for (key, value) in ov {
@@ -781,6 +791,7 @@ pub fn build_catalog(app_state: &AppState) -> Vec<CatalogGroup> {
             web_url: None,
             custom: true,
             managed_data_dir: String::new(),
+            config_ports: Vec::new(),
             error: None,
         };
         match groups.iter_mut().find(|g| g.key == "custom") {

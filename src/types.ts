@@ -30,6 +30,8 @@ export interface ServiceInfo {
   webUrl: string | null
   /** StackDeck 托管数据目录（Windows 托管/便携启动的数据落点；自定义页回填用，mac 恒空） */
   managedDataDir?: string
+  /** 配置文件真实端口（nginx listen / redis 等四服务 port 指令解析；展示优先于静态候选） */
+  configPorts?: number[]
   error: string | null
 }
 
@@ -140,6 +142,15 @@ export interface PortEditInfo {
   current: number | null
   active: boolean
   note: string
+  /** nginx：全部 listen 行（含注释形态）；其余服务空 */
+  listens?: ListenInfo[]
+}
+
+export interface ListenInfo {
+  lineNo: number
+  port: number
+  active: boolean
+  raw: string
 }
 
 export interface CertEntry {

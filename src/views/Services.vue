@@ -396,19 +396,29 @@ const installFormula = ref<string | null>(null)
 const installLogs = ref<string[]>([])
 const installDone = ref<null | boolean>(null)
 
-// ---- 端口可视化修改（redis/mysql/mariadb/postgresql）----
-const PORT_EDIT_IDS = ['redis', 'mysql', 'mariadb', 'postgresql']
+// ---- 端口可视化修改（redis/mysql/mariadb/postgresql/nginx；写配置文件并备份）----
+const PORT_EDIT_IDS = ['redis', 'mysql', 'mariadb', 'postgresql', 'nginx']
 const portEditSupported = computed(() => !!selected.value && PORT_EDIT_IDS.includes(selected.value.id))
 const portEdit = ref<PortEditInfo | null>(null)
 const portEditOpen = ref(false)
 const newPort = ref<number | null>(null)
 const portSaving = ref(false)
+// FB：nginx 多端口（listen 指令）——oldPort → 新端口 的编辑表
+const nginxEdits = ref<Record<number, number | null>>({})
+// nginx 生效 listen 按端口去重（ipv4/ipv6 同端口成对，保存时一次替换）
+const nginxActiveListens = computed(() => {
+  const seen = new Set<number>()
+  return (portEdit.value?.listens ?? []).filter((l) => l.active && (seen.has(l.port) ? false : (seen.add(l.port), true)))
+})
 
 async function openPortEdit() {
   if (!selected.value) return
   try {
     portEdit.value = await invoke<PortEditInfo>('svc_port_edit_info', { id: selected.value.id })
     newPort.value = portEdit.value.current ?? selected.value.ports[0] ?? null
+    // nginx：每个生效端口预填原值
+    nginxEdits.value = {}
+    for (const l of nginxActiveListens.value) nginxEdits.value[l.port] = l.port
     portEditOpen.value = true
   } catch (e) {
     toasts.error(errText(e))
@@ -416,14 +426,42 @@ async function openPortEdit() {
 }
 
 async function savePortEdit() {
-  if (!selected.value || !newPort.value || newPort.value < 1 || newPort.value > 65535) {
-    toasts.error(t('svc.portRange'))
-    return
-  }
+  if (!selected.value) return
+  const isNginx = !!portEdit.value?.listens?.length
   portSaving.value = true
   try {
+    if (isNginx) {
+      // nginx：逐个改动端口调用（后端按旧端口成对替换 listen 行）
+      const changes = Object.entries(nginxEdits.value)
+        .map(([o, n]) => ({ old: Number(o), nw: n }))
+        .filter((c) => c.nw != null && c.nw >= 1 && c.nw <= 65535 && c.nw !== c.old)
+      if (!changes.length) {
+        toasts.error(t('svc.portRange'))
+        return
+      }
+      const notes: string[] = []
+      for (const c of changes) {
+        const r = await invoke<{ ok: boolean; note: string }>('svc_port_edit_save', {
+          id: selected.value.id,
+          oldPort: c.old,
+          newPort: c.nw
+        })
+        notes.push(`${c.old} → ${c.nw}（${r.note}）`)
+      }
+      portEditOpen.value = false
+      toasts.success(notes.join('\n'))
+      if (await confirmDialog(t('svc.portRestartConfirm'))) {
+        await services.act(selected.value.id, 'restart')
+      }
+      return
+    }
+    if (!newPort.value || newPort.value < 1 || newPort.value > 65535) {
+      toasts.error(t('svc.portRange'))
+      return
+    }
     const r = await invoke<{ ok: boolean; note: string }>('svc_port_edit_save', {
       id: selected.value.id,
+      oldPort: null,
       newPort: newPort.value
     })
     portEditOpen.value = false
@@ -845,6 +883,16 @@ function isCustomPort(p: number): boolean {
   )
 }
 
+// FB：配置文件真实端口优先展示（nginx listen / redis 等四服务 port 指令解析）——
+// 与 catalog 静态候选（用户改过 conf 时不一致）区分；自定义覆盖端口附加在后
+const displayPorts = computed(() => {
+  const s = selected.value
+  if (!s) return []
+  const base = s.configPorts?.length ? s.configPorts : s.ports
+  const custom = s.ports.filter((p) => !base.includes(p) && isCustomPort(p))
+  return [...base, ...custom]
+})
+
 // 健康历史采样（后端每 30s 一轮；cell title 给出估算采样时间）
 const HEALTH_INTERVAL = 30
 function healthSamples(id: string): boolean[] {
@@ -880,7 +928,7 @@ async function exportHealthCsv(id: string) {
 const preferredPort = computed(() => {
   const svc = selected.value
   if (!svc) return 0
-  return svc.listeningPorts[0] ?? svc.ports[0] ?? 0
+  return svc.listeningPorts[0] ?? (svc.configPorts?.length ? svc.configPorts[0] : (svc.ports[0] ?? 0))
 })
 
 // ---- 服务备注（settings.serviceNotes，详情信息 tab 编辑）----
@@ -1511,13 +1559,17 @@ onMounted(() => {
         <div class="kv"><span class="k">{{ t('svc.version') }}</span><span class="v mono">{{ selected.version ?? t('common.none') }}</span></div>
         <div class="kv"><span class="k">{{ t('svc.brewName') }}</span><span class="v mono">{{ selected.brewName ?? '—' }}</span></div>
         <div class="kv"><span class="k">{{ t('svc.ports') }}</span><span class="v mono">
-          <template v-if="selected.ports.length">
-            <span v-for="p in selected.ports" :key="p" class="tag mono" style="margin-right: 6px; font-size: 10.5px; cursor: pointer"
+          <template v-if="displayPorts.length">
+            <span v-for="p in displayPorts" :key="p" class="tag mono" style="margin-right: 6px; font-size: 10.5px; cursor: pointer"
               :class="selected.listeningPorts.includes(p) ? 'ok' : ''"
               :title="t('svc.portCopy')"
               @click="copy(String(p))">
               {{ p }}{{ selected.listeningPorts.includes(p) ? ' ●' : '' }}
               <span v-if="isCustomPort(p)" style="color: var(--accent)"> ★</span>
+            </span>
+            <!-- FB：配置文件解析端口与 catalog 静态候选不一致时给出来源标注 -->
+            <span v-if="selected.configPorts?.length" class="muted" style="font-size: 10px; margin-left: 4px">
+              {{ t('svc.portsFromConfig') }}
             </span>
           </template>
           <template v-else>—</template>
@@ -1943,6 +1995,10 @@ onMounted(() => {
           <p class="muted" style="font-size: 11px; margin: 6px 0 0">{{ t('svc.managedHint') }}</p>
         </div>
         <p class="muted" style="font-size: 12px; margin-bottom: 12px">{{ t('svc.customHint') }}</p>
+        <!-- FB：澄清自定义 tab 端口语义（写配置文件走信息 tab ✎）——用户曾误以为此处改端口会生效 -->
+        <p v-if="overrideFields(selected.id).some((f) => f.kind === 'port')" class="muted" style="font-size: 11.5px; margin: -6px 0 12px; color: var(--warn)">
+          💡 {{ t('svc.customPortNote') }}
+        </p>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px">
           <div v-for="f in overrideFields(selected.id, overrideCtx)" :key="f.key">
             <div class="muted" style="font-size: 11px; margin-bottom: 4px">{{ t(f.labelKey) }}</div>
@@ -2113,22 +2169,45 @@ onMounted(() => {
   <!-- 修改服务端口 -->
   <Modal v-if="portEditOpen && selected" :title="t('svc.portEditTitle')" :subtitle="selected.id" @close="portEditOpen = false">
     <div style="display: flex; flex-direction: column; gap: 12px">
-      <div class="kv" style="display: flex; gap: 10px; font-size: 12.5px">
-        <span class="muted" style="width: 80px; flex: none">{{ t('svc.portCurrent') }}</span>
-        <span class="mono">
-          {{ portEdit?.current ?? '—' }}
-          <span v-if="portEdit && !portEdit.active && portEdit.current" class="tag warn" style="font-size: 10px">{{ t('svc.portCommented') }}</span>
-        </span>
-      </div>
-      <div class="kv" style="display: flex; gap: 10px; font-size: 12.5px">
-        <span class="muted" style="width: 80px; flex: none">{{ t('svc.portFile') }}</span>
-        <span class="mono" style="word-break: break-all">{{ portEdit?.configFile || '—' }}</span>
-      </div>
-      <label style="display: flex; align-items: center; gap: 10px">
-        <span class="muted" style="width: 80px; flex: none">{{ t('svc.portNew') }}</span>
-        <input class="input mono" type="number" min="1" max="65535" v-model.number="newPort" style="width: 120px" @keyup.enter="savePortEdit" />
-      </label>
-      <div class="muted" style="font-size: 11.5px">{{ portEdit?.note }} {{ t('svc.portBackupHint') }}</div>
+      <!-- FB：nginx 多 listen 指令——按生效端口逐行编辑（ipv4/ipv6 成对替换由后端处理） -->
+      <template v-if="portEdit?.listens?.length">
+        <div class="kv" style="display: flex; gap: 10px; font-size: 12.5px">
+          <span class="muted" style="width: 80px; flex: none">{{ t('svc.portFile') }}</span>
+          <span class="mono" style="word-break: break-all">{{ portEdit?.configFile || '—' }}</span>
+        </div>
+        <div v-for="li in nginxActiveListens" :key="li.lineNo" style="display: flex; align-items: center; gap: 10px; font-size: 12.5px">
+          <span class="mono muted" style="flex: 1; text-align: right; word-break: break-all">{{ li.raw }}</span>
+          <span style="flex: none">→</span>
+          <input
+            class="input mono"
+            type="number"
+            min="1"
+            max="65535"
+            v-model.number="nginxEdits[li.port]"
+            style="width: 110px; flex: none"
+            @keyup.enter="savePortEdit"
+          />
+        </div>
+        <div class="muted" style="font-size: 11.5px">{{ portEdit?.note }} {{ t('svc.portBackupHint') }}</div>
+      </template>
+      <template v-else>
+        <div class="kv" style="display: flex; gap: 10px; font-size: 12.5px">
+          <span class="muted" style="width: 80px; flex: none">{{ t('svc.portCurrent') }}</span>
+          <span class="mono">
+            {{ portEdit?.current ?? '—' }}
+            <span v-if="portEdit && !portEdit.active && portEdit.current" class="tag warn" style="font-size: 10px">{{ t('svc.portCommented') }}</span>
+          </span>
+        </div>
+        <div class="kv" style="display: flex; gap: 10px; font-size: 12.5px">
+          <span class="muted" style="width: 80px; flex: none">{{ t('svc.portFile') }}</span>
+          <span class="mono" style="word-break: break-all">{{ portEdit?.configFile || '—' }}</span>
+        </div>
+        <label style="display: flex; align-items: center; gap: 10px">
+          <span class="muted" style="width: 80px; flex: none">{{ t('svc.portNew') }}</span>
+          <input class="input mono" type="number" min="1" max="65535" v-model.number="newPort" style="width: 120px" @keyup.enter="savePortEdit" />
+        </label>
+        <div class="muted" style="font-size: 11.5px">{{ portEdit?.note }} {{ t('svc.portBackupHint') }}</div>
+      </template>
     </div>
     <template #footer>
       <button class="btn" @click="portEditOpen = false">{{ t('common.cancel') }}</button>

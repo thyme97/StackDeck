@@ -31,6 +31,7 @@ const groups: CatalogGroup[] = [
         version: '1.27.4',
         brewState: 'started',
         ports: [80, 443, 8080],
+        configPorts: [8092],
         portProcesses: [{ port: 80, process: 'nginx' }, { port: 443, process: 'nginx' }],
         running: true,
         listeningPorts: [80, 443],
@@ -1248,16 +1249,35 @@ export async function mockInvoke<T>(
       return [true, `${name} 已停用，CLI 立即生效；Web（php-fpm）需重启 PHP 后生效`] as unknown as T
     }
     case 'svc_port_edit_info':
+      if (args.id === 'nginx') {
+        return {
+          supported: true,
+          configFile: '/opt/homebrew/etc/nginx/nginx.conf',
+          lineNo: 36,
+          current: 8092,
+          active: true,
+          note: '保存时将替换所有监听该端口的 listen 行（含 [::] ipv6 形态）并自动备份',
+          listens: [
+            { lineNo: 36, port: 8092, active: true, raw: 'listen       8092;' },
+            { lineNo: 37, port: 8092, active: true, raw: 'listen [::]:8092;' },
+            { lineNo: 84, port: 8000, active: false, raw: '#    listen       8000;' },
+            { lineNo: 98, port: 443, active: false, raw: '#    listen       443 ssl;' }
+          ]
+        } as T
+      }
       return {
         supported: true,
-        config_file: '/opt/homebrew/etc/redis.conf',
-        line_no: 8,
+        configFile: '/opt/homebrew/etc/redis.conf',
+        lineNo: 8,
         current: 6379,
         active: true,
         note: '保存时将替换该行并自动备份原文件'
       } as T
     case 'svc_port_edit_save':
-      return { ok: true, config_file: '/opt/homebrew/etc/redis.conf', backup_file: '/opt/homebrew/etc/redis.conf.stackdeck-bak', note: `已替换端口行（${args.newPort}），重启服务后生效` } as T
+      if (args.id === 'nginx') {
+        return { ok: true, configFile: '/opt/homebrew/etc/nginx/nginx.conf', backupFile: '/opt/homebrew/etc/nginx/nginx.conf.stackdeck-bak', note: `已替换 listen 行为 ${args.newPort}（ipv4/ipv6 成对），重启服务后生效` } as T
+      }
+      return { ok: true, configFile: '/opt/homebrew/etc/redis.conf', backupFile: '/opt/homebrew/etc/redis.conf.stackdeck-bak', note: `已替换端口行（${args.newPort}），重启服务后生效` } as T
     case 'aes_cbc_encrypt':
       return btoa('mockcbc-' + String(args.text).slice(0, 8) + '-iv0123456789abcdef') as T
     case 'aes_cbc_decrypt':
