@@ -1300,27 +1300,257 @@ impl ServiceBackend for BrewBackend {
             return Err("未找到 Homebrew，无法管理服务".into());
         };
 
-        // 单次 brew services list 同时解析出已安装服务的 formula 名（省去 brew list 预检查）
-        let out = run_capture(brew.to_string_lossy().as_ref(), &["services", "list"])
-            .map_err(|e| e.to_string())?;
-        let services = parse_brew_services_table(&String::from_utf8_lossy(&out.stdout));
-        let Some(name) = def.brew.iter().copied().find(|c| services.contains_key(*c)) else {
+        // FB7：安装判定与目录页同源（brew list --formula --versions）。
+        // 原实现用 brew services list——它只含「有 service 定义」的 formula：
+        // minio/aistor tap 实测无 service 块 → 已装运行中仍恒判「未安装」，
+        // 且用户手动启动的实例（自定义数据目录/参数）brew services 也停不掉。
+        let installed = brew_installed_map();
+        // resolve_brew_name 要求 &'static ServiceDef（trait 方法里 def 生命周期更短），内联同逻辑
+        let name = def
+            .brew
+            .iter()
+            .copied()
+            .find(|c| installed.contains_key(*c))
+            .or_else(|| def.brew.first().copied())
+            .ok_or_else(|| format!("{} 未注册 brew formula", def.id))?;
+        if !installed.contains_key(name) {
             return Err(format!(
                 "{} 尚未安装，请先安装（brew install {}）",
                 def.id,
                 def.brew.first().unwrap_or(&def.id)
             ));
-        };
+        }
 
-        let out = run_capture(brew.to_string_lossy().as_ref(), &["services", verb, name])
-            .map_err(|e| e.to_string())?;
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        Ok((out.status.success(), text.trim().to_string()))
+        let services = brew_services_map();
+        if services.contains_key(name) {
+            // 有 service 定义（含从未启动的 status=none 行）→ brew services 管理
+            let out = run_capture(brew.to_string_lossy().as_ref(), &["services", verb, name])
+                .map_err(|e| e.to_string())?;
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            return Ok((out.status.success(), text.trim().to_string()));
+        }
+
+        // FB7：brew 安装但无 brew services 定义（minio 等）→ 进程级管理：
+        // 停止按端口归属/进程名精确 TERM（顺带记住启动命令），启动优先如实报已在运行，
+        // 否则按上次记录的启动命令拉起（保留用户自定义数据目录/license 等参数）
+        match verb {
+            "start" => start_manual_service(def, def.id),
+            "stop" => stop_manual_service(def, def.id),
+            "restart" => {
+                let _ = stop_manual_service(def, def.id);
+                start_manual_service(def, def.id)
+            }
+            _ => Err(format!("不支持的操作: {verb}")),
+        }
     }
+}
+
+// ---------------------------------------------------------------------------
+// FB7：无 brew services 定义的服务——进程级启停（macOS 手动实例托管）
+// 背景：minio/aistor formula 无 service 块，用户常以自定义数据目录手动启动；
+// 原动作链路「brew services list 判安装」把这类已装运行实例判成未安装。
+// ---------------------------------------------------------------------------
+
+/// 服务运行 PID：监听端口归属（含自定义覆盖端口）+ 声明进程名 pgrep 两源，
+/// 均经进程命令行 family 归属校验（同族服务不误杀）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+fn running_service_pids(def: &ServiceDef) -> Vec<u32> {
+    let family = def
+        .brew
+        .first()
+        .copied()
+        .unwrap_or(def.id)
+        .split('@')
+        .next()
+        .unwrap_or(def.id);
+    // 覆盖端口并入（用户自定义实例可能换端口）
+    let overrides = crate::settings::load_service_overrides(&crate::mcp_data_dir());
+    let mut extra: Vec<u16> = Vec::new();
+    if let Some(ov) = overrides.get(def.id) {
+        for (key, value) in ov {
+            for f in crate::catalog::override_schema(def.id) {
+                if f.key == key && f.kind == crate::catalog::OverrideKind::Port {
+                    for v in value.split(',') {
+                        if let Ok(p) = v.trim().parse::<u16>() {
+                            extra.push(p);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let ports = crate::settings::merge_ports(def.ports, &extra);
+
+    let listen = scan_listening();
+    let mut pids: Vec<u32> = Vec::new();
+    for p in &ports {
+        if let Some((name, pid)) = listen.get(p) {
+            let name_l = name.to_lowercase();
+            let name_matches = name_l.contains(&family.to_lowercase())
+                || def.processes.iter().any(|pr| {
+                    name_l.trim_end_matches(".exe") == pr.trim_end_matches(".exe").to_lowercase()
+                });
+            if name_matches || process_belongs_to(*pid, family) {
+                pids.push(*pid);
+            }
+        }
+    }
+    if pids.is_empty() {
+        for proc_name in def.processes {
+            if let Ok(out) = run_capture("/usr/bin/pgrep", &["-x", proc_name]) {
+                for line in String::from_utf8_lossy(&out.stdout).lines() {
+                    if let Ok(pid) = line.trim().parse::<u32>() {
+                        if process_belongs_to(pid, family) {
+                            pids.push(pid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+/// 启动命令记忆文件（id → {cmd, ts}）：手动实例停止时记录，供下次一键启动按原参数拉起
+fn launch_cmds_file() -> std::path::PathBuf {
+    crate::mcp_data_dir().join("service_launch_cmds.json")
+}
+
+fn load_launch_cmd_from(path: &std::path::Path, id: &str) -> Option<String> {
+    let s = std::fs::read_to_string(path).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&s).ok()?;
+    v.get(id)?
+        .get("cmd")?
+        .as_str()
+        .filter(|c| !c.trim().is_empty())
+        .map(str::to_string)
+}
+
+fn save_launch_cmd_to(path: &std::path::Path, id: &str, cmd: &str) {
+    let mut v: serde_json::Value = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    if v.get(id)
+        .and_then(|x| x.get("cmd"))
+        .and_then(|x| x.as_str())
+        == Some(cmd)
+    {
+        return; // 未变化不重写
+    }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    v[id] = serde_json::json!({ "cmd": cmd, "ts": ts });
+    let _ = std::fs::write(path, v.to_string());
+}
+
+fn load_launch_cmd(id: &str) -> Option<String> {
+    load_launch_cmd_from(&launch_cmds_file(), id)
+}
+
+fn save_launch_cmd(id: &str, cmd: &str) {
+    save_launch_cmd_to(&launch_cmds_file(), id, cmd);
+}
+
+/// 进程级停止：记录主进程启动命令 → TERM →（300ms 未退）KILL
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+fn stop_manual_service(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
+    let pids = running_service_pids(def);
+    if pids.is_empty() {
+        return Ok((true, format!("{id} 未在运行")));
+    }
+    let main_pid = pids[0].to_string();
+    if let Ok(out) = run_capture("/bin/ps", &["-o", "command=", "-p", &main_pid]) {
+        let cmd = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if !cmd.is_empty() {
+            save_launch_cmd(id, &cmd);
+        }
+    }
+    for pid in &pids {
+        let pid_s = pid.to_string();
+        let _ = run_capture("/bin/kill", &["-TERM", &pid_s]);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut survivors: Vec<u32> = Vec::new();
+    for pid in &pids {
+        let pid_s = pid.to_string();
+        if run_capture("/bin/kill", &["-0", &pid_s])
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+        {
+            let _ = run_capture("/bin/kill", &["-KILL", &pid_s]);
+            survivors.push(*pid);
+        }
+    }
+    Ok((
+        true,
+        format!(
+            "已停止 {id}（进程 {}，非 brew services 管理实例）{}",
+            pids.iter()
+                .map(|p| p.to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+            if survivors.is_empty() {
+                String::new()
+            } else {
+                format!("；{} 已强制结束", survivors.len())
+            }
+        ),
+    ))
+}
+
+/// 进程级启动：已在运行如实返回；否则按上次记录的启动命令拉起（nohup + 日志重定向）
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+fn start_manual_service(def: &ServiceDef, id: &str) -> Result<(bool, String), String> {
+    let pids = running_service_pids(def);
+    if !pids.is_empty() {
+        return Ok((
+            true,
+            format!(
+                "{id} 已在运行（PID {}，应用外部启动）",
+                pids.iter()
+                    .map(|p| p.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ));
+    }
+    let Some(cmd) = load_launch_cmd(id) else {
+        return Err(format!(
+            "{id} 的 brew formula 未提供 brew services 定义，无法自动构建启动命令；\
+             请先在终端手动启动一次（应用会在你下次点「停止」时记住启动命令，之后即可一键启停）"
+        ));
+    };
+    let first = cmd.split_whitespace().next().unwrap_or("");
+    if first.is_empty() || !std::path::Path::new(first).is_file() {
+        return Err(format!(
+            "上次记录的启动命令不可用（{first} 不存在），请手动启动一次重新记录"
+        ));
+    }
+    let logs = crate::mcp_data_dir().join("logs");
+    std::fs::create_dir_all(&logs).map_err(|e| format!("创建日志目录失败: {e}"))?;
+    let log_path = logs.join(format!("{id}.log"));
+    let log_q = log_path.to_string_lossy().replace('\'', "'\\''");
+    let script = format!("nohup {cmd} >> '{log_q}' 2>&1 &");
+    let out = run_capture("/bin/sh", &["-c", &script]).map_err(|e| format!("启动失败: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "启动失败: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok((
+        true,
+        format!("已按上次运行命令启动 {id}（日志 logs/{id}.log）"),
+    ))
 }
 
 /// WIN-W2b：解析 `sc query <name>` 输出 → STATE 码（4=RUNNING 1=STOPPED）
@@ -3677,5 +3907,62 @@ BADLINE
 
         // glob 未命中：始终为空（不产生 exists=false 条目）
         assert!(expand_paths(&["/tmp/stackdeck-test-nonexistent-8f3a/*.log"], 12, true).is_empty());
+    }
+
+    /// FB7：手动实例启动命令记忆（停止时记录 → 下次启动按原参数拉起）
+    #[test]
+    fn test_launch_cmd_memory_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("stackdeck-launchcmd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("cmds.json");
+
+        assert_eq!(load_launch_cmd_from(&p, "minio"), None);
+        save_launch_cmd_to(&p, "minio", "/opt/homebrew/bin/minio server /data/x");
+        assert_eq!(
+            load_launch_cmd_from(&p, "minio").as_deref(),
+            Some("/opt/homebrew/bin/minio server /data/x")
+        );
+        // 多服务互不覆盖
+        save_launch_cmd_to(&p, "kafka", "/usr/bin/java -jar /opt/kafka.jar");
+        assert_eq!(
+            load_launch_cmd_from(&p, "minio").as_deref(),
+            Some("/opt/homebrew/bin/minio server /data/x")
+        );
+        // 覆盖更新（同一 id 换参数）
+        save_launch_cmd_to(&p, "minio", "/opt/homebrew/bin/minio server /data/y");
+        assert_eq!(
+            load_launch_cmd_from(&p, "minio").as_deref(),
+            Some("/opt/homebrew/bin/minio server /data/y")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// FB7 实机 E2E（显式 `-- --ignored` 运行；仅 mac + 本机已装 minio 场景）：
+    /// stop → 进程消失 → start（按记录命令拉起）→ 进程回来。
+    /// 会真实中断本机 minio 约 2 秒后自动恢复。
+    #[test]
+    #[cfg(unix)]
+    #[ignore]
+    fn fb7_manual_minio_stop_start_roundtrip() {
+        let Some(def) = crate::catalog::find("minio") else {
+            return;
+        };
+        let before = running_service_pids(def);
+        if before.is_empty() {
+            eprintln!("[fb7] minio 未在运行，跳过实机往返");
+            return;
+        }
+        let r = service_action_inner("minio", "stop").expect("stop 应成功");
+        assert!(r["ok"].as_bool().unwrap_or(false), "{r}");
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        assert!(running_service_pids(def).is_empty(), "stop 后进程应消失");
+
+        let r = service_action_inner("minio", "start").expect("start 应成功");
+        assert!(r["ok"].as_bool().unwrap_or(false), "{r}");
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let after = running_service_pids(def);
+        assert!(!after.is_empty(), "start 后进程应存活");
+        eprintln!("[fb7] ok before={before:?} after={after:?}");
     }
 }
